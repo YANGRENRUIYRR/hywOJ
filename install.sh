@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # hywOJ one-click installer (Linux / macOS / Git Bash)
 # Installs Node.js 22 LTS into the local .node directory (no sudo), then installs dependencies and builds the frontend.
+# On systemd-based Linux hosts it also installs (overwrites) the hywOJ.service unit; sudo may be required.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -133,6 +134,51 @@ say "构建前端 SPA…"
 
 say "编译冬日绘版后端（Rust，首次较慢）…"
 (cd paintboard && cargo build --release)
+
+# ---------- 5. Install systemd service (Linux only, overwrite existing unit) ----------
+# Skip on macOS / Git Bash and in containers where systemd is not PID 1.
+if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+  SERVICE_NAME="hywOJ.service"
+  SERVICE_FILE="/etc/systemd/system/$SERVICE_NAME"
+  SERVICE_TMP="$(mktemp)"
+  cat > "$SERVICE_TMP" <<EOF
+[Unit]
+Description=hywOJ Online Judge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=$PWD
+Environment=NODE_ENV=production
+ExecStart=/bin/bash "$PWD/start.sh"
+Restart=on-failure
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  say "安装 systemd 服务并覆盖已有配置：$SERVICE_FILE"
+  if [ "$(id -u)" -eq 0 ]; then
+    install -m 644 "$SERVICE_TMP" "$SERVICE_FILE"
+    systemctl daemon-reload
+    systemctl enable "$SERVICE_NAME"
+    systemctl restart "$SERVICE_NAME"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo install -m 644 "$SERVICE_TMP" "$SERVICE_FILE"
+    sudo systemctl daemon-reload
+    sudo systemctl enable "$SERVICE_NAME"
+    sudo systemctl restart "$SERVICE_NAME"
+  else
+    cp -f "$SERVICE_TMP" "$PWD/hywOJ.service"
+    say "未找到 root 或 sudo 权限，服务单元已写入 $PWD/hywOJ.service；请用 sudo 覆盖到 $SERVICE_FILE 后执行 systemctl daemon-reload && systemctl enable --now $SERVICE_NAME"
+  fi
+  rm -f "$SERVICE_TMP"
+else
+  say "当前系统无可用 systemd，跳过服务安装"
+fi
 
 say "安装完成！"
 say "启动： bash start.sh   （或 cd server && npm start）"

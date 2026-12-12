@@ -33,7 +33,8 @@ bash start.sh
 1. 在项目本地 `.node/` 安装 **Node.js 22 LTS**（无需管理员权限，不改系统 Node）；
 2. 在项目本地 `.rust/` 安装 **Rust 稳定版工具链**（无需 sudo / 管理员权限）；
 3. 在 `server/` 与 `web/` 执行 `npm install`；
-4. 构建前端到 `web/dist/`，并以 `--release` 编译冬日绘版后端到 `paintboard/target/release/`。
+4. 构建前端到 `web/dist/`，并以 `--release` 编译冬日绘版后端到 `paintboard/target/release/`；
+5. 在启用 systemd 的 Linux 上覆盖写入 `/etc/systemd/system/hywOJ.service`，执行 `daemon-reload`、`enable` 并 `restart`，使 OJ 开机自启、异常退出自动拉起（无 root/sudo 时改为把单元写到项目根目录的 `hywOJ.service` 并提示手动安装）。
 
 **下载镜像**：安装脚本默认使用国内镜像加速（Node/npm 走 npmmirror，Rust 工具链与 crates.io 走 rsproxy），无需额外配置。如需改用官方源，运行时加 `--official` 参数或设置环境变量 `HYWOJ_MIRROR=0`：
 
