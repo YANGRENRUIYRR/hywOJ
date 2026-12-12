@@ -72,6 +72,7 @@ export function publicUser(u) {
     uid: u.uid, username: u.username, nickname: u.nickname || u.username,
     is_admin: !!u.is_admin, is_senior: !!u.is_senior, is_banned: !!u.is_banned,
     is_muted: !!u.is_muted, credit: u.credit ?? 100, is_cheater: !!u.is_cheater,
+    pm_off: !!Number(u.pm_off || 0),
     rating: u.rating ?? 1500, rating_max: u.rating_max ?? 1500,
     created_at: u.created_at, home_text: u.home_text || '',
     level: userLevel(u),
@@ -136,6 +137,20 @@ export function punish(actorUid, uid, reason = '') {
     .run(after, String(reason || '').slice(0, 500), nowStr(), uid);
   db.prepare('INSERT INTO punishments(uid,by_uid,reason,credit_before,credit_after,credit_delta,action,created_at) VALUES(?,?,?,?,?,?,?,?)')
     .run(uid, actorUid, String(reason || '').slice(0, 500), before, after, after - before, 'punish', nowStr());
+  return true;
+}
+
+// System-originated punishment (e.g. contest cheat by a per-contest manager who has
+// no global admin perms). Skips the management chain by design.
+export function punishAsSystem(uid, reason = '', byUid = 0) {
+  const u = userRow(uid);
+  if (!u) return false;
+  const before = Number(u.credit || 100);
+  const after = Math.max(0, before - 20);
+  db.prepare('UPDATE users SET credit=?,is_cheater=1,cheat_reason=?,cheated_at=?,cheat_count=cheat_count+1 WHERE uid=?')
+    .run(after, String(reason || '').slice(0, 500), nowStr(), uid);
+  db.prepare('INSERT INTO punishments(uid,by_uid,reason,credit_before,credit_after,credit_delta,action,created_at) VALUES(?,?,?,?,?,?,?,?)')
+    .run(uid, byUid || 0, String(reason || '').slice(0, 500), before, after, after - before, 'punish', nowStr());
   return true;
 }
 

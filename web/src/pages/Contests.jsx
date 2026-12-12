@@ -10,7 +10,7 @@ export default function Contests() {
   const [page, setPage] = useState(1);
   const [rules, setRules] = useState([]);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ title: '', description: '', start_time: '', end_time: '', problem_ids: '', rule: 'ioi', rated: false, hack_enabled: false });
+  const [form, setForm] = useState({ title: '', description: '', start_time: '', end_time: '', problem_ids: '', rule: 'ioi', rated: false, hack_enabled: false, require_signup: false, invite_only: false });
 
   useEffect(() => { get('/contests/rules').then(r => setRules(r.rules || [])); }, []);
   useEffect(() => { get(`/contests?page=${page}&size=20`).then(setData).catch(() => {}); }, [page]);
@@ -51,6 +51,8 @@ export default function Contests() {
       <div className="row" style={{ marginBottom: 14 }}>
         <label><input type="checkbox" checked={form.rated} onChange={e => setForm(f => ({ ...f, rated: e.target.checked }))} /> 计入 Rating</label>
         <label><input type="checkbox" checked={form.hack_enabled} onChange={e => setForm(f => ({ ...f, hack_enabled: e.target.checked }))} /> 启用 Hack</label>
+        <label><input type="checkbox" checked={form.require_signup || form.invite_only} onChange={e => setForm(f => ({ ...f, require_signup: e.target.checked, invite_only: e.target.checked ? f.invite_only : false }))} /> 需要报名</label>
+        <label><input type="checkbox" checked={form.invite_only} onChange={e => setForm(f => ({ ...f, invite_only: e.target.checked, require_signup: e.target.checked ? true : f.require_signup }))} /> 邀请赛（4 位邀请码）</label>
       </div>
       <div className="text-right"><button className="btn primary" onClick={create}>创建</button></div>
     </Modal>}

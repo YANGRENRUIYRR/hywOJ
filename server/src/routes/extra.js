@@ -148,7 +148,7 @@ export function registerExtraRoutes(r) {
   r.post('/api/admin/rejudge-jobs', ctx => {
     needPerm(ctx, 'rejudge');
     const job = jobCreate('rejudge');
-    const [okay, result] = startRejudgeJob(ctx.body.kind, ctx.body.target, ctx.body.label, ctx.body.status_filter, job);
+    const [okay, result] = startRejudgeJob(ctx.body.kind, ctx.body.target, ctx.body.label, ctx.body.status_filter, job, ctx.body.problem_id || 0);
     if (!okay) { jobFinish(job, 'error', String(result)); fail(String(result), 400); }
     return ok(result, { status: 201 });
   });

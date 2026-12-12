@@ -8,10 +8,10 @@ export default function UserPage({ settings = false }) {
   const { uid } = useParams();
   const { me, toast, refresh } = useApp();
   const [data, setData] = useState(null);
-  const [form, setForm] = useState({ nickname: '', home_text: '', old_password: '', new_password: '', new_username: '', username_password: '', confirm_name: '' });
+  const [form, setForm] = useState({ nickname: '', home_text: '', old_password: '', new_password: '', new_username: '', username_password: '', confirm_name: '', pm_off: false });
 
   useEffect(() => {
-    if (settings && me) { setForm(f => ({ ...f, nickname: me.nickname || '', home_text: me.home_text || '' })); return; }
+    if (settings && me) { setForm(f => ({ ...f, nickname: me.nickname || '', home_text: me.home_text || '', pm_off: !!me.pm_off })); return; }
     if (uid) get(`/users/${uid}`).then(setData).catch(e => toast(e.message, 'error'));
   }, [uid, settings, me]);
 
@@ -29,6 +29,16 @@ export default function UserPage({ settings = false }) {
       <label className="field"><span>昵称</span><input className="input" value={form.nickname} onChange={e => setForm(f => ({ ...f, nickname: e.target.value }))} /></label>
       <label className="field"><span>个人简介</span><textarea className="textarea" value={form.home_text} onChange={e => setForm(f => ({ ...f, home_text: e.target.value }))} /></label>
       <button className="btn primary" onClick={saveProfile}>保存资料</button>
+    </Card>
+    <Card title="私信">
+      <div className="meta" style={{ marginBottom: 8 }}>关闭后普通用户无法再给你发送私信；管理员仍可送达。</div>
+      <label className="field"><span>不接收私信</span>
+        <input type="checkbox" checked={form.pm_off} onChange={e => setForm(f => ({ ...f, pm_off: e.target.checked }))} />
+      </label>
+      <button className="btn primary" onClick={async () => {
+        try { const r = await post('/me/pm', { pm_off: form.pm_off }); toast(r.message, 'success'); refresh(); }
+        catch (e) { toast(e.message, 'error'); }
+      }}>保存私信设置</button>
     </Card>
     <Card title="修改密码">
       <label className="field"><span>原密码</span><input className="input" type="password" value={form.old_password} onChange={e => setForm(f => ({ ...f, old_password: e.target.value }))} /></label>

@@ -197,6 +197,12 @@ export function submit(user, data, ip = '') {
     const ct = db.prepare('SELECT * FROM contests WHERE id=?').get(contestId);
     if (!ct) throw new ValueError('比赛不存在');
     if (ct.judge_paused) throw new ValueError('本场比赛已暂停评测');
+    if (!data.vp) {
+      const isMgr = Number(uid) === Number(ct.owner_uid) || !!db.prepare('SELECT 1 FROM contest_managers WHERE contest_id=? AND uid=?').get(contestId, uid);
+      if (isMgr) throw new ValueError('你是本场比赛的管理成员，管理组不能参赛');
+      const needSignup = intOr(ct.invite_only) || intOr(ct.require_signup);
+      if (needSignup && !db.prepare('SELECT 1 FROM contest_signups WHERE contest_id=? AND uid=?').get(contestId, uid)) throw new ValueError('本场比赛需要先报名才能提交代码');
+    }
     if (data.vp) {
       const vp = db.prepare("SELECT * FROM vp_sessions WHERE contest_id=? AND uid=? AND status='running'").get(contestId, uid);
       if (!vp) throw new ValueError('请先开始 VP');

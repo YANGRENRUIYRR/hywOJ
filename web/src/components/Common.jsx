@@ -22,6 +22,11 @@ function renderMath(html) {
 const mentionCache = new Map();
 const MENTION_RE = /@([A-Za-z0-9_\-\u4e00-\u9fa5]{2,24})/g;
 
+// Inline site links ?[type](id), resolved via /api/quicklink.
+const QUICK_RE = /\?\[([A-Za-z]+)\]\((\d+)\)/g;
+const QUICK_TYPES = new Set(['problem', 'user', 'ticket', 'record', 'discuss', 'article', 'list', 'contest']);
+const quickCache = new Map();
+
 function levelClass(u) {
   if (u.level === 'super') return 'mention-super';
   if (u.level === 'senior') return 'mention-senior';
@@ -33,7 +38,22 @@ function levelClass(u) {
   return 'mention-plain';
 }
 
-export function Markdown({ text = '', className = '', mentions = false }) {
+function quickKey(type, id) { return `${type}:${id}`; }
+
+// Build a map of quick-link key -> resolved info from cache for a given text.
+function collectQuickLinks(text, enabled) {
+  if (!enabled) return new Map();
+  const m = new Map();
+  for (const match of String(text || '').matchAll(QUICK_RE)) {
+    const type = match[1].toLowerCase();
+    if (!QUICK_TYPES.has(type)) continue;
+    const key = quickKey(type, match[2]);
+    if (quickCache.has(key)) m.set(key, quickCache.get(key));
+  }
+  return m;
+}
+
+export function Markdown({ text = '', className = '', mentions = false, quickLinks = false }) {
   const [users, setUsers] = useState(() => {
     if (!mentions) return null;
     const m = new Map();
@@ -43,6 +63,7 @@ export function Markdown({ text = '', className = '', mentions = false }) {
     }
     return m;
   });
+  const [links, setLinks] = useState(() => collectQuickLinks(text, quickLinks));
 
   useEffect(() => {
     if (!mentions) return;
@@ -68,12 +89,42 @@ export function Markdown({ text = '', className = '', mentions = false }) {
     return () => { alive = false; };
   }, [text, mentions]);
 
+  useEffect(() => {
+    if (!quickLinks) return;
+    const keys = [];
+    for (const match of String(text || '').matchAll(QUICK_RE)) {
+      const type = match[1].toLowerCase();
+      if (!QUICK_TYPES.has(type)) continue;
+      const key = quickKey(type, match[2]);
+      if (!quickCache.has(key) && !keys.some(k => k.key === key)) keys.push({ key, type, id: match[2] });
+    }
+    if (!keys.length) { setLinks(collectQuickLinks(text, true)); return; }
+    let alive = true;
+    Promise.all(keys.map(k => fetch(`/api/quicklink?type=${encodeURIComponent(k.type)}&id=${encodeURIComponent(k.id)}`, { credentials: 'same-origin' })
+      .then(r => r.ok ? r.json() : { missing: true })
+      .then(d => { quickCache.set(k.key, d.missing ? null : d); return d; })
+      .catch(() => { quickCache.set(k.key, null); }))).then(() => {
+      if (alive) setLinks(collectQuickLinks(text, true));
+    });
+    return () => { alive = false; };
+  }, [text, quickLinks]);
+
   let src = String(text || '');
   if (mentions && users && users.size) {
     // Replace @name with a Markdown link before parsing; user text is escaped by marked.
     src = src.replace(MENTION_RE, (full, name) => {
       const u = users.get(name);
       return u ? `@[${u.nickname || name}](/user/${u.uid})` : full;
+    });
+  }
+  if (quickLinks) {
+    // Replace ?[type](id) with a markdown link (or remove unresolved ones) before parsing.
+    src = src.replace(QUICK_RE, (full, rawType, id) => {
+      const type = rawType.toLowerCase();
+      if (!QUICK_TYPES.has(type)) return full;
+      const info = links.get(quickKey(type, id));
+      if (!info || info.missing) return '';
+      return `[${info.text}](${info.url})`;
     });
   }
   let html = DOMPurify.sanitize(renderMath(marked.parse(src)));

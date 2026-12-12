@@ -194,6 +194,37 @@ export function repoInfo() {
   return info;
 }
 
+// Smoke check before hot reload: syntax-check every server source after a forced
+// sync. Returns [ok, message]; a failure rolls back to the previous commit and
+// skips reload so a bad pull never takes the site down.
+function smokeCheck() {
+  const src = path.join(BASE, 'server', 'src');
+  const files = [];
+  const walk = (dir) => {
+    let names;
+    try { names = fs.readdirSync(dir); } catch (e) { throw e; }
+    for (const name of names) {
+      const p = path.join(dir, name);
+      let st;
+      try { st = fs.statSync(p); } catch { continue; }
+      if (st.isDirectory()) { if (name === 'node_modules') continue; walk(p); }
+      else if (name.endsWith('.js')) files.push(p);
+    }
+  };
+  try {
+    walk(src);
+  } catch (e) {
+    return [false, '冒烟检查：无法扫描源码目录 ' + (e.message || '')];
+  }
+  for (const file of files) {
+    const r = spawnSync(process.execPath, ['--check', file], { cwd: BASE, encoding: 'utf8', timeout: 30000 });
+    if (r.status !== 0) return [false, `冒烟检查失败：${path.relative(BASE, file)} ${(r.stderr || '').slice(0, 400)}`];
+  }
+  const imp = spawnSync(process.execPath, ['--input-type=module', '-e', "import('./server/src/db.js').then(()=>process.exit(0)).catch(e=>{console.error(e.message);process.exit(1)})"], { cwd: BASE, encoding: 'utf8', timeout: 30000 });
+  if (imp.status !== 0) return [false, '冒烟检查失败：核心模块导入 ' + (imp.stderr || '').slice(0, 400)];
+  return [true, `${files.length} 个源码文件语法检查通过`];
+}
+
 export function runUpdate(repo = '', jobId = '') {
   const r = normalizeRepo(repo);
   jobProgress(jobId, 5, '检查站点目录…');
@@ -210,10 +241,23 @@ export function runUpdate(repo = '', jobId = '') {
   jobProgress(jobId, 60, '强制同步到远端提交…');
   g = git(['reset', '--hard', 'FETCH_HEAD']);
   if (g.code !== 0) throw new Error('强制同步失败：' + (g.err || g.out).slice(0, 1200));
+
+  // Safety net: run a smoke check on the synced code. If anything fails, roll
+  // back to the previous commit and do NOT hot-reload, so a bad pull cannot
+  // take the site down.
+  jobProgress(jobId, 72, '同步后冒烟检查…');
+  const [smokeOk, smokeMsg] = smokeCheck();
+  if (!smokeOk) {
+    jobProgress(jobId, 80, '冒烟检查失败，正在回滚…');
+    const rb = git(['reset', '--hard', old]);
+    const rollbackNote = rb.code === 0 ? '已回滚到更新前的提交' : '回滚失败，请手动 git reset --hard ' + old;
+    throw new Error(`${smokeMsg}；${rollbackNote}，未执行热重载`);
+  }
+
   g = git(['diff', '--stat', `${old}..HEAD`], 120000);
   jobProgress(jobId, 85, '代码已更新，准备重载…');
   const reloaded = AUTO_RELOAD && scheduleRestart(4);
-  return { state: 'updated', old, new: remote, stat: g.out.slice(0, 4000), reloaded };
+  return { state: 'updated', old, new: remote, stat: g.out.slice(0, 4000), reloaded, smoke: smokeMsg };
 }
 
 export function scheduleRestart(delay = 3) {
@@ -322,17 +366,20 @@ function renameDataDirs(users, problems, subs) {
 }
 
 // ---------- Bulk rejudge ----------
-export function listRejudgeTargets(kind, target = 0, statusFilter = '') {
+export function listRejudgeTargets(kind, target = 0, statusFilter = '', problemId = 0) {
   const where = ['1=1']; const args = [];
   if (kind === 'problem') { where.push('problem_id=?'); args.push(intOr(target)); }
   if (kind === 'user') { where.push('uid=?'); args.push(intOr(target)); }
-  if (kind === 'contest') { where.push('contest_id=?'); args.push(intOr(target)); }
+  if (kind === 'contest') {
+    where.push('contest_id=?'); args.push(intOr(target));
+    if (intOr(problemId) > 0) { where.push('problem_id=?'); args.push(intOr(problemId)); }
+  }
   if (statusFilter) { where.push('status=?'); args.push(statusFilter); }
   return db.prepare(`SELECT id FROM submissions WHERE ${where.join(' AND ')} ORDER BY id`).all(...args).map(r => r.id);
 }
 
-export function startRejudgeJob(kind, target, label, statusFilter = '', jobId = '') {
-  const ids = listRejudgeTargets(kind, target, statusFilter);
+export function startRejudgeJob(kind, target, label, statusFilter = '', jobId = '', problemId = 0) {
+  const ids = listRejudgeTargets(kind, target, statusFilter, problemId);
   if (!ids.length) return [false, '没有需要重测的提交'];
   const id = jobId || jobCreate('rejudge');
   jobProgress(id, 0, `共 ${ids.length} 条提交`);

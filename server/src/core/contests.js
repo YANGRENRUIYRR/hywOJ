@@ -1,6 +1,6 @@
 import { db } from '../db.js';
 import { nowStr, intOr, ValueError } from '../util.js';
-import { hasPerm, userRow, notify } from '../auth.js';
+import { hasPerm, hasAnyPerm, isSuperUser, userRow, notify } from '../auth.js';
 
 export const CONTEST_RULES = [
   ['ioi', 'IOI', '实时出分、实时排行榜；每题取历史最高分，按总分排名。'],
@@ -23,6 +23,171 @@ export function parseDt(s) {
 }
 export function normalizeTime(s) { const d = parseDt(s); if (!d) return String(s || '').trim(); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; }
 export function minutesBetween(a, b) { const x = parseDt(a), y = parseDt(b); return x && y ? Math.max(0, Math.floor((y - x) / 60000)) : 0; }
+// ---------- Contest managers: owners, contest-perm admins, and per-contest managers ----------
+export function isContestManager(cid, uid) {
+  cid = intOr(cid); uid = intOr(uid);
+  if (cid <= 0 || uid <= 0) return false;
+  return !!db.prepare('SELECT 1 FROM contest_managers WHERE contest_id=? AND uid=?').get(cid, uid);
+}
+
+// Management view for a contest: super/contest-perm admins, owner, and contest managers.
+export function isContestManagerView(user, ct) {
+  if (!user) return false;
+  if (isSuperUser(user) || hasPerm(user, 'contest')) return true;
+  if (ct && Number(user.uid) === Number(ct.owner_uid)) return true;
+  return ct ? isContestManager(ct.id, user.uid) : false;
+}
+
+// ---------- Signup / invite-only contest ----------
+// Invite codes are 4 random lowercase letters.
+export function genInviteCode(length = 4) {
+  const chars = 'abcdefghijklmnopqrstuvwxyz';
+  let out = '';
+  for (let i = 0; i < length; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
+export function ensureInviteCode(cid) {
+  cid = intOr(cid);
+  if (cid <= 0) return '';
+  const ct = db.prepare('SELECT invite_only,invite_code FROM contests WHERE id=?').get(cid);
+  if (!ct) return '';
+  const code = String(ct.invite_code || '').trim();
+  if (code) return code;
+  const next = genInviteCode();
+  db.prepare('UPDATE contests SET invite_code=? WHERE id=?').run(next, cid);
+  return next;
+}
+
+export function regenerateInviteCode(cid) {
+  cid = intOr(cid);
+  if (cid <= 0) return '';
+  const code = genInviteCode();
+  db.prepare('UPDATE contests SET invite_code=?,invite_only=1 WHERE id=?').run(code, cid);
+  return code;
+}
+
+// Whether the contest requires signup before submitting (invite-only always does).
+export function contestSignupRequired(ct) {
+  if (intOr(ct.invite_only)) return true;
+  return !!intOr(ct.require_signup);
+}
+
+export function isSignedUp(cid, uid) {
+  return !!db.prepare('SELECT 1 FROM contest_signups WHERE contest_id=? AND uid=?').get(intOr(cid), intOr(uid));
+}
+
+// Returns [ok, message].
+export function signupContest(cid, user, code = '') {
+  cid = intOr(cid);
+  if (cid <= 0 || !user) return [false, '比赛不存在'];
+  const uid = intOr(user.uid);
+  const ct = db.prepare('SELECT * FROM contests WHERE id=?').get(cid);
+  if (!ct) return [false, '比赛不存在'];
+  if (Number(ct.owner_uid) === uid || isContestManager(cid, uid)) return [false, '你是本场比赛的管理成员，不能报名参赛'];
+  if (isSignedUp(cid, uid)) return [false, '你已经报名本场比赛了'];
+  if (intOr(ct.invite_only)) {
+    let want = String(ct.invite_code || '').trim().toLowerCase();
+    const got = String(code || '').trim().toLowerCase();
+    if (!want) want = ensureInviteCode(cid);
+    if (got !== want) return [false, '邀请码不正确，无法报名本场邀请赛'];
+  }
+  db.prepare('INSERT OR IGNORE INTO contest_signups(contest_id,uid,created_at) VALUES(?,?,?)').run(cid, uid, nowStr());
+  return [true, '报名成功，比赛开始后即可参赛'];
+}
+
+export function cancelSignup(cid, uid) {
+  cid = intOr(cid); uid = intOr(uid);
+  const ct = db.prepare('SELECT * FROM contests WHERE id=?').get(cid);
+  if (!ct) return [false, '比赛不存在'];
+  if (contestPhase(ct) !== 'before') return [false, '比赛已经开始，不能取消报名'];
+  db.prepare('DELETE FROM contest_signups WHERE contest_id=? AND uid=?').run(cid, uid);
+  return [true, '已取消报名'];
+}
+
+export function signupCount(cid) {
+  return db.prepare('SELECT COUNT(*) n FROM contest_signups WHERE contest_id=?').get(intOr(cid)).n;
+}
+
+export function listSignups(cid, limit = 500) {
+  return db.prepare(`SELECT s.uid,s.created_at,u.username,u.rating FROM contest_signups s
+    LEFT JOIN users u ON u.uid=s.uid WHERE s.contest_id=? ORDER BY s.id LIMIT ?`).all(intOr(cid), intOr(limit));
+}
+
+// ---------- Contest management group ----------
+export function listContestManagers(cid) {
+  return db.prepare(`SELECT m.uid,m.created_at,u.username,u.rating FROM contest_managers m
+    LEFT JOIN users u ON u.uid=m.uid WHERE m.contest_id=? ORDER BY m.id`).all(intOr(cid));
+}
+
+// key: username or numeric UID. Returns [ok, message].
+export function addContestManager(cid, key, byUid = 0) {
+  cid = intOr(cid); key = String(key || '').trim();
+  if (cid <= 0) return [false, '比赛不存在'];
+  if (!key) return [false, '请填写用户名或 UID'];
+  const ct = db.prepare('SELECT owner_uid,title FROM contests WHERE id=?').get(cid);
+  if (!ct) return [false, '比赛不存在'];
+  const u = /^\d+$/.test(key)
+    ? db.prepare('SELECT uid,username FROM users WHERE uid=?').get(intOr(key))
+    : db.prepare('SELECT uid,username FROM users WHERE username=?').get(key);
+  if (!u) return [false, `用户 ${key} 不存在`];
+  if (Number(u.uid) === Number(ct.owner_uid)) return [false, '举办者本来就是管理成员，无需重复添加'];
+  if (isContestManager(cid, u.uid)) return [false, `${u.username} 已经是本场管理了`];
+  db.transaction(() => {
+    db.prepare('INSERT INTO contest_managers(contest_id,uid,by_uid,created_at) VALUES(?,?,?,?)').run(cid, u.uid, intOr(byUid), nowStr());
+    // A manager cannot also be a contestant: drop any existing signup.
+    db.prepare('DELETE FROM contest_signups WHERE contest_id=? AND uid=?').run(cid, u.uid);
+  })();
+  notify(u.uid, 'contest', `你被加入比赛《${ct.title || ''}》的管理组`,
+    '管理组可以查看选手提交与排行榜、按赛题重测、并把作弊者的成绩改为 -1（自动棕名）。管理组成员不能报名参赛。',
+    `/contest/${cid}`, intOr(byUid), '管理员');
+  return [true, `已把 ${u.username} 加入管理组`];
+}
+
+export function removeContestManager(cid, uid, byUid = 0) {
+  cid = intOr(cid); uid = intOr(uid);
+  const info = db.prepare('DELETE FROM contest_managers WHERE contest_id=? AND uid=?').run(cid, uid);
+  if (!info.changes) return [false, '该用户不在管理组里'];
+  notify(uid, 'contest', `你已被移出比赛 #${cid} 的管理组`, '', `/contest/${cid}`, intOr(byUid), '管理员');
+  return [true, '已移出管理组'];
+}
+
+// ---------- Cheat marking: force score to -1 and auto-punish (brown name) ----------
+export function contestCheatUids(cid) {
+  return new Set(db.prepare('SELECT uid FROM contest_cheats WHERE contest_id=?').all(intOr(cid)).map(r => Number(r.uid)));
+}
+
+export function clearContestCheat(cid, uid) {
+  db.prepare('DELETE FROM contest_cheats WHERE contest_id=? AND uid=?').run(intOr(cid), intOr(uid));
+  return [true, '已撤销本场的 -1 成绩'];
+}
+
+// Returns [ok, message]. only -1 is supported; repeated marking is idempotent.
+export async function setContestCheat(cid, uid, actor) {
+  cid = intOr(cid); uid = intOr(uid);
+  if (cid <= 0 || uid <= 0) return [false, '参数不合法'];
+  const ct = db.prepare('SELECT * FROM contests WHERE id=?').get(cid);
+  if (!ct) return [false, '比赛不存在'];
+  if (uid === Number(ct.owner_uid)) return [false, '不能给举办者自己记作弊'];
+  const u = userRow(uid);
+  if (!u) return [false, '用户不存在'];
+  if (isSuperUser(u) || hasAnyPerm(u) || Number(u.is_admin)) return [false, '管理员账号不可被标记作弊'];
+  if (db.prepare('SELECT 1 FROM contest_cheats WHERE contest_id=? AND uid=?').get(cid, uid)) return [false, `${u.username} 在本场已经是 -1 了`];
+  const reason = '比赛作弊';
+  let byUid = intOr(actor && actor.uid);
+  // A per-contest manager may have no global admin perms; normal punish would be
+  // blocked by the management chain, so record the punishment as a system action.
+  if (byUid && !(isSuperUser(actor) || hasAnyPerm(actor))) byUid = 0;
+  const { punishAsSystem } = await import('./users.js');
+  const ok = punishAsSystem(uid, reason, byUid);
+  if (!ok) return [false, '标记作弊失败：用户不可处罚'];
+  db.prepare('INSERT OR IGNORE INTO contest_cheats(contest_id,uid,score,reason,by_uid,created_at) VALUES(?,?,?,?,?,?)')
+    .run(cid, uid, -1, reason, byUid, nowStr());
+  notify(uid, 'contest', `你在比赛 #${cid} 被判定作弊，成绩记为 -1`,
+    `原因：${reason}。账号已按站规标记为作弊者（棕名）。`, `/contest/${cid}`);
+  return [true, `已把 ${u.username} 的本场总分改为 -1，并自动棕名（原因：${reason}）`];
+}
+
 export function contestPids(ct) { return String(ct.problem_ids || '').split(',').map(s => s.trim()).filter(Boolean); }
 export function contestScores(ct) {
   const pids = contestPids(ct); const raw = String(ct.problem_scores || '').split(',');
@@ -56,9 +221,10 @@ export function contestPhase(ct, now = nowStr()) {
 
 export function contestBoardMode(ct, user, now = nowStr()) {
   const s = contestSettings(ct); const phase = contestPhase(ct, now);
-  const mgr = user && (Number(user.uid) === 1 || hasPerm(user, 'contest'));
+  const mgr = isContestManagerView(user, ct);
   if (s.rule === 'oi' || s.rule === 'ioi_strict') return phase === 'ended' || mgr ? ['full', ''] : ['hidden', '赛制规则：赛时不公开榜单'];
   if (phase === 'ended') return ['full', ''];
+  if (mgr) return ['full', ''];
   if (s.freeze_time && now >= s.freeze_time) return ['frozen', '榜单已封榜'];
   return ['full', ''];
 }
@@ -124,9 +290,15 @@ export function standings(ct, user, { forceFull = false, vpMode = false } = {}) 
     byUser[r.uid] = byUser[r.uid] || {};
     (byUser[r.uid][pid] = byUser[r.uid][pid] || []).push(r);
   }
-  const uids = new Set([...Object.keys(byUser), ...Object.keys(hackDelta)]);
+  // Cheaters marked -1 by the contest management group: forced last place.
+  const cheatUids = vpMode ? new Set() : contestCheatUids(ct.id);
+  const uids = new Set([...Object.keys(byUser), ...Object.keys(hackDelta), ...cheatUids]);
   const out = [];
   for (const uid of uids) {
+    if (cheatUids.has(Number(uid))) {
+      out.push({ uid: Number(uid), username: names[uid] || `UID ${uid}`, cells: {}, total: -1, solved: 0, penalty: 0, hack: 0, rank: 0, cheat: true, _key: '\uFFFF' });
+      continue;
+    }
     const cells = {}; let total = 0, solved = 0, penalty = 0;
     const t0 = starts[uid] || s.start_time;
     for (const pid of s.pids) {
@@ -201,23 +373,33 @@ export function createContest(user, data) {
   const pids = Array.isArray(data.problem_ids) ? data.problem_ids.join(',') : String(data.problem_ids || '').replace(/\s+/g, '');
   const start = normalizeTime(data.start_time); const end = normalizeTime(data.end_time);
   if (!start || !end || !parseDt(start) || !parseDt(end)) throw new ValueError('请填写有效的开始与结束时间');
-  const info = db.prepare(`INSERT INTO contests(owner_uid,title,description,start_time,end_time,problem_ids,created_at,domain,rule,problem_scores,freeze_time,penalty_min,rated,hack_enabled,hack_success_score,hack_fail_penalty)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+  const inviteOnly = data.invite_only ? 1 : 0;
+  // Invite-only contests always require signup; a 4-letter code is generated up front.
+  const requireSignup = inviteOnly || (data.require_signup ? 1 : 0);
+  const inviteCode = inviteOnly ? genInviteCode() : '';
+  const info = db.prepare(`INSERT INTO contests(owner_uid,title,description,start_time,end_time,problem_ids,created_at,domain,rule,problem_scores,freeze_time,penalty_min,rated,hack_enabled,hack_success_score,hack_fail_penalty,invite_only,invite_code,require_signup)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
     user.uid, String(data.title || '').trim().slice(0, 200), String(data.description || ''), start, end, pids, nowStr(),
     hasPerm(user, 'contest') && data.domain ? data.domain : 'public', normalizeRule(data.rule),
     String(data.problem_scores || ''), normalizeTime(data.freeze_time || ''), intOr(data.penalty_min, 20),
-    data.rated ? 1 : 0, data.hack_enabled ? 1 : 0, intOr(data.hack_success_score, 100), intOr(data.hack_fail_penalty, 50));
+    data.rated ? 1 : 0, data.hack_enabled ? 1 : 0, intOr(data.hack_success_score, 100), intOr(data.hack_fail_penalty, 50),
+    inviteOnly, inviteCode, requireSignup);
   return Number(info.lastInsertRowid);
 }
 
 export function updateContest(user, cid, patch) {
   const ct = getContest(user, cid);
   if (!(Number(user.uid) === 1 || hasPerm(user, 'contest') || Number(user.uid) === Number(ct.owner_uid))) throw new ValueError('只有出题人或比赛管理员可以修改');
-  const fields = ['title', 'description', 'start_time', 'end_time', 'problem_ids', 'domain', 'rule', 'problem_scores', 'freeze_time', 'penalty_min', 'hack_enabled', 'hack_success_score', 'hack_fail_penalty', 'judge_paused', 'hack_open'];
+  const fields = ['title', 'description', 'start_time', 'end_time', 'problem_ids', 'domain', 'rule', 'problem_scores', 'freeze_time', 'penalty_min', 'hack_enabled', 'hack_success_score', 'hack_fail_penalty', 'judge_paused', 'hack_open', 'invite_only', 'require_signup'];
   const sets = [], vals = [];
   for (const k of fields) if (patch[k] !== undefined) {
     sets.push(`${k}=?`);
-    vals.push(['start_time', 'end_time', 'freeze_time'].includes(k) ? normalizeTime(patch[k]) : ['penalty_min', 'hack_success_score', 'hack_fail_penalty'].includes(k) ? intOr(patch[k]) : ['hack_enabled', 'judge_paused', 'hack_open'].includes(k) ? (patch[k] ? 1 : 0) : k === 'rule' ? normalizeRule(patch[k]) : Array.isArray(patch[k]) ? patch[k].join(',') : String(patch[k]));
+    vals.push(['start_time', 'end_time', 'freeze_time'].includes(k) ? normalizeTime(patch[k]) : ['penalty_min', 'hack_success_score', 'hack_fail_penalty'].includes(k) ? intOr(patch[k]) : ['hack_enabled', 'judge_paused', 'hack_open', 'invite_only', 'require_signup'].includes(k) ? (patch[k] ? 1 : 0) : k === 'rule' ? normalizeRule(patch[k]) : Array.isArray(patch[k]) ? patch[k].join(',') : String(patch[k]));
+  }
+  // Turning on invite-only implies signup is required and guarantees a code exists.
+  if (patch.invite_only) {
+    sets.push('require_signup=?'); vals.push(1);
+    if (!sets.includes('invite_code=?')) { sets.push('invite_code=?'); vals.push(ensureInviteCode(cid)); }
   }
   if (sets.length) db.prepare(`UPDATE contests SET ${sets.join(',')} WHERE id=?`).run(...vals, cid);
   return true;

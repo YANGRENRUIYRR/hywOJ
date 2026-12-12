@@ -1,8 +1,31 @@
 import { db } from '../db.js';
 import { nowStr, intOr, ValueError } from '../util.js';
-import { notify } from '../auth.js';
+import { notify, hasAnyPerm, isSuperUser } from '../auth.js';
+
+export const ERR_PM_OFF = '对方已关闭私信接收（设置为「不接收私信」），消息未写入、未送达';
 
 function normPair(a, b) { return Number(a) < Number(b) ? [Number(a), Number(b)] : [Number(b), Number(a)]; }
+
+// Admins (superuser or any permission holder) can still deliver to a user who
+// turned private messages off; ordinary users cannot.
+function canBypassPmOff(senderUid) {
+  const u = db.prepare('SELECT uid,perm_mask,is_admin FROM users WHERE uid=?').get(intOr(senderUid));
+  if (!u) return false;
+  return isSuperUser(u) || hasAnyPerm(u) || !!Number(u.is_admin);
+}
+
+export function setPmOff(uid, off) {
+  uid = intOr(uid);
+  if (!uid) throw new ValueError('用户不存在');
+  db.prepare('UPDATE users SET pm_off=? WHERE uid=?').run(off ? 1 : 0, uid);
+  return off
+    ? '已关闭私信：除管理员外，其他人无法再给你发送私信。'
+    : '已重新接收私信。';
+}
+
+export function pmOffOf(uid) {
+  return !!Number(db.prepare('SELECT pm_off FROM users WHERE uid=?').get(intOr(uid))?.pm_off || 0);
+}
 
 export function isBlocked(uid, otherUid) {
   return !!db.prepare('SELECT 1 FROM user_blocks WHERE uid=? AND blocked_uid=?').get(uid, otherUid);
@@ -41,6 +64,7 @@ export function sendMessage(fromUid, toUid, content, fromName = '') {
   if (!a || !b || a === b) throw new ValueError('无效收件人');
   if (!db.prepare('SELECT 1 FROM users WHERE uid=?').get(b)) throw new ValueError('用户不存在');
   if (isBlocked(b, a)) throw new ValueError('对方已把你拉黑，消息未发送');
+  if (pmOffOf(b) && !canBypassPmOff(a)) throw new ValueError(ERR_PM_OFF);
   const c = ensureConversation(a, b);
   const info = db.prepare('INSERT INTO private_messages(conversation_id,sender_uid,receiver_uid,content,is_read,created_at) VALUES(?,?,?,?,0,?)')
     .run(c.id, a, b, text, nowStr());

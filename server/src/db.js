@@ -120,8 +120,31 @@ CREATE TABLE IF NOT EXISTS contests (
   cf_min_ratio REAL DEFAULT 0.3,
   hack_enabled INTEGER DEFAULT 0, hack_success_score INTEGER DEFAULT 100,
   hack_fail_penalty INTEGER DEFAULT 50, hack_open INTEGER DEFAULT 0,
-  rated INTEGER DEFAULT 0, rating_done INTEGER DEFAULT 0, judge_paused INTEGER DEFAULT 0
+  rated INTEGER DEFAULT 0, rating_done INTEGER DEFAULT 0, judge_paused INTEGER DEFAULT 0,
+  invite_only INTEGER DEFAULT 0, invite_code TEXT DEFAULT '', require_signup INTEGER DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS contest_signups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  contest_id INTEGER NOT NULL, uid INTEGER NOT NULL,
+  created_at TEXT DEFAULT (datetime('now','localtime')),
+  UNIQUE(contest_id, uid)
+);
+CREATE INDEX IF NOT EXISTS idx_contest_signups_c ON contest_signups(contest_id);
+CREATE TABLE IF NOT EXISTS contest_managers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  contest_id INTEGER NOT NULL, uid INTEGER NOT NULL, by_uid INTEGER DEFAULT 0,
+  created_at TEXT DEFAULT (datetime('now','localtime')),
+  UNIQUE(contest_id, uid)
+);
+CREATE INDEX IF NOT EXISTS idx_contest_managers_c ON contest_managers(contest_id);
+CREATE TABLE IF NOT EXISTS contest_cheats (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  contest_id INTEGER NOT NULL, uid INTEGER NOT NULL, score INTEGER DEFAULT -1,
+  reason TEXT DEFAULT '', by_uid INTEGER DEFAULT 0,
+  created_at TEXT DEFAULT (datetime('now','localtime')),
+  UNIQUE(contest_id, uid)
+);
+CREATE INDEX IF NOT EXISTS idx_contest_cheats_c ON contest_cheats(contest_id);
 CREATE TABLE IF NOT EXISTS submissions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   uid INTEGER NOT NULL, username TEXT NOT NULL, problem_id INTEGER NOT NULL,
@@ -284,9 +307,9 @@ CREATE INDEX IF NOT EXISTS idx_team_contests_team ON team_contests(team_id);
 
 const MIGRATIONS = {
   problems: [['data_range', "TEXT DEFAULT ''"], ['hint', "TEXT DEFAULT ''"], ['domain', "TEXT DEFAULT 'public'"], ['locked', 'INTEGER DEFAULT 0'], ['locked_by', 'INTEGER DEFAULT 0'], ['locked_at', "TEXT DEFAULT ''"], ['allow_solution', 'INTEGER DEFAULT 1'], ['judge_paused', 'INTEGER DEFAULT 0']],
-  contests: [['domain', "TEXT DEFAULT 'public'"], ['rule', "TEXT DEFAULT 'ioi'"], ['problem_scores', "TEXT DEFAULT ''"], ['freeze_time', "TEXT DEFAULT ''"], ['penalty_min', 'INTEGER DEFAULT 20'], ['leduo_decay', 'REAL DEFAULT 0.95'], ['leduo_floor', 'REAL DEFAULT 0.7'], ['cf_submit_penalty', 'INTEGER DEFAULT 50'], ['cf_time_penalty', 'INTEGER DEFAULT 250'], ['cf_min_ratio', 'REAL DEFAULT 0.3'], ['hack_enabled', 'INTEGER DEFAULT 0'], ['hack_success_score', 'INTEGER DEFAULT 100'], ['hack_fail_penalty', 'INTEGER DEFAULT 50'], ['hack_open', 'INTEGER DEFAULT 0'], ['rated', 'INTEGER DEFAULT 0'], ['rating_done', 'INTEGER DEFAULT 0'], ['judge_paused', 'INTEGER DEFAULT 0']],
+  contests: [['domain', "TEXT DEFAULT 'public'"], ['rule', "TEXT DEFAULT 'ioi'"], ['problem_scores', "TEXT DEFAULT ''"], ['freeze_time', "TEXT DEFAULT ''"], ['penalty_min', 'INTEGER DEFAULT 20'], ['leduo_decay', 'REAL DEFAULT 0.95'], ['leduo_floor', 'REAL DEFAULT 0.7'], ['cf_submit_penalty', 'INTEGER DEFAULT 50'], ['cf_time_penalty', 'INTEGER DEFAULT 250'], ['cf_min_ratio', 'REAL DEFAULT 0.3'], ['hack_enabled', 'INTEGER DEFAULT 0'], ['hack_success_score', 'INTEGER DEFAULT 100'], ['hack_fail_penalty', 'INTEGER DEFAULT 50'], ['hack_open', 'INTEGER DEFAULT 0'], ['rated', 'INTEGER DEFAULT 0'], ['rating_done', 'INTEGER DEFAULT 0'], ['judge_paused', 'INTEGER DEFAULT 0'], ['invite_only', 'INTEGER DEFAULT 0'], ['invite_code', "TEXT DEFAULT ''"], ['require_signup', 'INTEGER DEFAULT 0']],
   submissions: [['hacked', 'INTEGER DEFAULT 0'], ['locked', 'INTEGER DEFAULT 0'], ['vp', 'INTEGER DEFAULT 0']],
-  users: [['perm_mask', 'INTEGER DEFAULT 0'], ['is_banned', 'INTEGER DEFAULT 0'], ['banned_at', "TEXT DEFAULT ''"], ['self_banned', 'INTEGER DEFAULT 0'], ['home_text', "TEXT DEFAULT ''"], ['perm_problem', 'INTEGER DEFAULT 0'], ['perm_contest', 'INTEGER DEFAULT 0'], ['perm_discuss', 'INTEGER DEFAULT 0'], ['perm_user', 'INTEGER DEFAULT 0'], ['perm_submit', 'INTEGER DEFAULT 0'], ['perm_ticket', 'INTEGER DEFAULT 0'], ['perm_solution', 'INTEGER DEFAULT 0'], ['perm_rejudge', 'INTEGER DEFAULT 0'], ['perm_backup', 'INTEGER DEFAULT 0'], ['perm_grant', 'INTEGER DEFAULT 0'], ['is_muted', 'INTEGER DEFAULT 0'], ['muted_at', "TEXT DEFAULT ''"], ['mute_until', "TEXT DEFAULT ''"], ['mute_reason', "TEXT DEFAULT ''"], ['rating', 'INTEGER DEFAULT 1500'], ['rating_max', 'INTEGER DEFAULT 1500'], ['guzhi', 'INTEGER DEFAULT 0'], ['guzhi_detail', "TEXT DEFAULT ''"], ['guzhi_updated', "TEXT DEFAULT ''"], ['credit', 'INTEGER DEFAULT 100'], ['is_cheater', 'INTEGER DEFAULT 0'], ['cheat_reason', "TEXT DEFAULT ''"], ['cheated_at', "TEXT DEFAULT ''"], ['cheat_count', 'INTEGER DEFAULT 0'], ['last_ip', "TEXT DEFAULT ''"], ['last_ip_lan', 'INTEGER DEFAULT 0'], ['last_login_at', "TEXT DEFAULT ''"], ['last_ua', "TEXT DEFAULT ''"], ['is_senior', 'INTEGER DEFAULT 0'], ['username_changed_at', "TEXT DEFAULT ''"]],
+  users: [['perm_mask', 'INTEGER DEFAULT 0'], ['is_banned', 'INTEGER DEFAULT 0'], ['banned_at', "TEXT DEFAULT ''"], ['self_banned', 'INTEGER DEFAULT 0'], ['home_text', "TEXT DEFAULT ''"], ['perm_problem', 'INTEGER DEFAULT 0'], ['perm_contest', 'INTEGER DEFAULT 0'], ['perm_discuss', 'INTEGER DEFAULT 0'], ['perm_user', 'INTEGER DEFAULT 0'], ['perm_submit', 'INTEGER DEFAULT 0'], ['perm_ticket', 'INTEGER DEFAULT 0'], ['perm_solution', 'INTEGER DEFAULT 0'], ['perm_rejudge', 'INTEGER DEFAULT 0'], ['perm_backup', 'INTEGER DEFAULT 0'], ['perm_grant', 'INTEGER DEFAULT 0'], ['is_muted', 'INTEGER DEFAULT 0'], ['muted_at', "TEXT DEFAULT ''"], ['mute_until', "TEXT DEFAULT ''"], ['mute_reason', "TEXT DEFAULT ''"], ['rating', 'INTEGER DEFAULT 1500'], ['rating_max', 'INTEGER DEFAULT 1500'], ['guzhi', 'INTEGER DEFAULT 0'], ['guzhi_detail', "TEXT DEFAULT ''"], ['guzhi_updated', "TEXT DEFAULT ''"], ['credit', 'INTEGER DEFAULT 100'], ['is_cheater', 'INTEGER DEFAULT 0'], ['cheat_reason', "TEXT DEFAULT ''"], ['cheated_at', "TEXT DEFAULT ''"], ['cheat_count', 'INTEGER DEFAULT 0'], ['last_ip', "TEXT DEFAULT ''"], ['last_ip_lan', 'INTEGER DEFAULT 0'], ['last_login_at', "TEXT DEFAULT ''"], ['last_ua', "TEXT DEFAULT ''"], ['is_senior', 'INTEGER DEFAULT 0'], ['username_changed_at', "TEXT DEFAULT ''"], ['pm_off', 'INTEGER DEFAULT 0']],
   articles: [['views', 'INTEGER DEFAULT 0'], ['audit_status', "TEXT DEFAULT ''"], ['audit_uid', 'INTEGER DEFAULT 0'], ['audit_note', "TEXT DEFAULT ''"], ['audited_at', "TEXT DEFAULT ''"], ['domain', "TEXT DEFAULT 'public'"]],
   tickets: [['perm_target', "TEXT DEFAULT ''"], ['perm_action', "TEXT DEFAULT ''"], ['perm_items', "TEXT DEFAULT ''"], ['improve_item', "TEXT DEFAULT ''"], ['article_id', 'INTEGER DEFAULT 0'], ['mute_days', 'INTEGER DEFAULT 0'], ['parent_id', 'INTEGER DEFAULT 0'], ['author_edited_at', "TEXT DEFAULT ''"]],
   discussions: [['pinned', 'INTEGER DEFAULT 0'], ['pinned_at', "TEXT DEFAULT ''"]],

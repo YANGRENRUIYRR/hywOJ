@@ -271,3 +271,6 @@ pre { tab-size: 4; -moz-tab-size: 4; }
   .hero h1 { font-size: 24px; }
   .card { padding: 16px; }
 }
+
+/* Double-click guard feedback */
+.btn.is-cooling, button.is-cooling, input.is-cooling { opacity: .6; cursor: wait; pointer-events: none; }

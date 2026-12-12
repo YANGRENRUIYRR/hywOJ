@@ -5,6 +5,9 @@ import App from './App.jsx';
 import '@fortawesome/fontawesome-free/css/all.min.css';
 import './styles/main.css';
 import 'katex/dist/katex.min.css';
+import { installClickThrottle } from './throttle.js';
+
+installClickThrottle();
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

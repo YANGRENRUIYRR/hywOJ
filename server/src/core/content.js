@@ -259,12 +259,12 @@ export function replyTicket(user, id, content) {
   if (!text) throw new ValueError('回复内容不能为空');
   db.prepare('INSERT INTO ticket_replies(ticket_id,uid,username,is_admin,content,created_at) VALUES(?,?,?,?,?,?)')
     .run(t.id, user.uid, user.username, admin ? 1 : 0, text, nowStr());
-  // A ticket tree shares one status: an admin replying to an open ticket moves the
-  // whole family to "processing" so mother and children never disagree.
+  // Status sync flows downward only: an admin replying to an open ticket moves
+  // that ticket and its children to "processing", but never touches the mother.
   if (admin && t.status === 'open') {
-    const family = ticketFamilyIds(db, t.id);
-    const ph = family.map(() => '?').join(',');
-    db.prepare(`UPDATE tickets SET status='processing',updated_at=? WHERE id IN (${ph})`).run(nowStr(), ...family);
+    const subtree = ticketSubtreeIds(db, t.id);
+    const ph = subtree.map(() => '?').join(',');
+    db.prepare(`UPDATE tickets SET status='processing',updated_at=? WHERE id IN (${ph})`).run(nowStr(), ...subtree);
   } else {
     db.prepare('UPDATE tickets SET updated_at=? WHERE id=?').run(nowStr(), t.id);
   }
@@ -302,6 +302,20 @@ function ticketFamilyIds(conn, tid) {
   return out;
 }
 
+// Subtree rooted at tid: itself plus all descendant tickets, WITHOUT the mother.
+// Status sync flows downward only: finishing a mother finishes children, but
+// working on a child never changes its mother.
+function ticketSubtreeIds(conn, tid) {
+  const out = [], seen = new Set(), stack = [intOr(tid)];
+  while (stack.length) {
+    const cur = stack.pop();
+    if (!cur || seen.has(cur)) continue;
+    seen.add(cur); out.push(cur);
+    for (const r of conn.prepare('SELECT id FROM tickets WHERE parent_id=?').all(cur)) stack.push(r.id);
+  }
+  return out;
+}
+
 export function linkChildTicket(user, parentId, childId) {
   parentId = intOr(parentId); childId = intOr(childId);
   if (parentId <= 0 || childId <= 0) throw new ValueError('请填写有效的工单号');
@@ -313,13 +327,16 @@ export function linkChildTicket(user, parentId, childId) {
   if (ticketRootId(db, parentId) === childId) throw new ValueError('不能把母工单关联到它自己的子工单下');
   db.transaction(() => {
     db.prepare("UPDATE tickets SET parent_id=?,updated_at=? WHERE id=?").run(parentId, nowStr(), childId);
-    const family = ticketFamilyIds(db, parentId);
-    const ph = family.map(() => '?').join(',');
-    db.prepare(`UPDATE tickets SET status=?,updated_at=? WHERE id IN (${ph})`).run(p.status || 'open', nowStr(), ...family);
+    // Only the child subtree follows the mother's status; the mother's own
+    // superiors are untouched.
+    const subtree = ticketSubtreeIds(db, parentId);
+    const ph = subtree.map(() => '?').join(',');
+    db.prepare(`UPDATE tickets SET status=?,updated_at=? WHERE id IN (${ph})`).run(p.status || 'open', nowStr(), ...subtree);
   })();
   const who = user?.username || '管理员';
-  notify(p.uid, 'ticket', `工单 #${p.id} 已与工单 #${childId} 关联`, `${who} 将两个工单关联为母/子工单，状态保持同步。`, `/ticket/${p.id}`, user?.uid, who);
-  notify(c.uid, 'ticket', `工单 #${c.id} 已与工单 #${parentId} 关联`, `${who} 将两个工单关联为母/子工单，状态保持同步。`, `/ticket/${c.id}`, user?.uid, who);
+  const linkBody = `${who} 将两个工单关联为母/子工单：母工单结束时子工单会一起结束，关单留言也会同步到子工单（处理子工单不会自动结束母工单）。`;
+  notify(p.uid, 'ticket', `工单 #${p.id} 已与工单 #${childId} 关联`, linkBody, `/ticket/${p.id}`, user?.uid, who);
+  notify(c.uid, 'ticket', `工单 #${c.id} 已与工单 #${parentId} 关联`, linkBody, `/ticket/${c.id}`, user?.uid, who);
   return true;
 }
 
@@ -334,15 +351,16 @@ export function unlinkChildTicket(user, parentId, childId) {
 export function setTicketStatus(user, id, status) {
   if (!(Number(user.uid) === 1 || hasPerm(user, 'ticket'))) throw new ValueError('只有工单管理员可以操作');
   if (!['open', 'processing', 'closed'].includes(status)) throw new ValueError('无效状态');
-  const family = ticketFamilyIds(db, id);
-  const ph = family.map(() => '?').join(',');
-  db.prepare(`UPDATE tickets SET status=?,updated_at=? WHERE id IN (${ph})`).run(status, nowStr(), ...family);
+  // Status flows downward only: changing a child never changes its mother.
+  const ids = ticketSubtreeIds(db, id);
+  const ph = ids.map(() => '?').join(',');
+  db.prepare(`UPDATE tickets SET status=?,updated_at=? WHERE id IN (${ph})`).run(status, nowStr(), ...ids);
   return true;
 }
 
 export function closeTicketTree(user, id, note = '') {
   if (!(Number(user.uid) === 1 || hasPerm(user, 'ticket'))) throw new ValueError('只有工单管理员可以操作');
-  const ids = ticketFamilyIds(db, id);
+  const ids = ticketSubtreeIds(db, id);
   if (!ids.length) throw new ValueError('工单不存在');
   const ph = ids.map(() => '?').join(',');
   db.prepare(`UPDATE tickets SET status='closed',updated_at=? WHERE id IN (${ph})`).run(nowStr(), ...ids);

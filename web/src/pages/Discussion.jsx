@@ -38,7 +38,7 @@ export default function Discussion() {
       {canEditNotice && <button className="btn sm" onClick={() => { setEditForm({ title: p.title, content: p.content }); setEditOpen(true); }}>编辑</button>}
       {canDel && <button className="btn sm danger" onClick={async () => { if (confirm('确定删除？')) { await del(`/discussions/${id}`); location.href = '/discuss'; } }}>删除</button>}
     </div>}>
-      <Markdown text={p.content} mentions />
+      <Markdown text={p.content} mentions quickLinks />
     </Card>
     <Card title={`回复（${data.replies.length}）`}>
       {data.replies.map(r => <div key={r.id} style={{ padding: '12px 0', borderBottom: '1px solid var(--border)' }}>
@@ -47,7 +47,7 @@ export default function Discussion() {
           {me && (Number(me.uid) === r.uid || ['admin', 'senior', 'super'].includes(me.level)) &&
             <button className="btn sm ghost" onClick={async () => { if (confirm('删除该回复？')) { await del(`/replies/${r.id}`); load(); } }}>删除</button>}
         </div>
-        <Markdown text={r.content} mentions />
+        <Markdown text={r.content} mentions quickLinks />
       </div>)}
       {me ? <>
         <div className="divider" />

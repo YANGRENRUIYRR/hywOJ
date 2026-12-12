@@ -6,8 +6,9 @@ import { listTags, addTag, deleteTag } from '../core/problems.js';
 import { ratingRanking } from '../core/contests.js';
 import { autoSettleRatings } from '../core/contests.js';
 import { ok, fail, needLogin, needPerm, parseId } from './router.js';
-import { unreadCount, conversations } from '../core/messages.js';
+import { unreadCount, conversations, setPmOff } from '../core/messages.js';
 import { globalSearch } from '../core/search.js';
+import { resolveQuickLink } from '../core/links.js';
 
 export function registerCoreRoutes(r) {
   r.get('/api/search', ctx => ok(globalSearch(ctx.user, ctx.query.q)));
@@ -50,6 +51,7 @@ export function registerCoreRoutes(r) {
   r.get('/api/me', ctx => ok({ me: ctx.user ? publicUser(ctx.user) : null }));
   r.put('/api/me', ctx => { const u = needLogin(ctx); return ok({ me: updateProfile(u.uid, ctx.body) }); });
   r.post('/api/me/password', ctx => { const u = needLogin(ctx); changePassword(u.uid, ctx.body.old_password, ctx.body.new_password); return ok({ ok: true }); });
+  r.post('/api/me/pm', ctx => { const u = needLogin(ctx); const message = setPmOff(u.uid, ctx.body.pm_off === true || ctx.body.pm_off === 1 || ctx.body.pm_off === '1'); return ok({ ok: true, message, me: publicUser({ ...u, pm_off: ctx.body.pm_off ? 1 : 0 }) }); });
 
   r.get('/api/users', ctx => ok(listUsers({ q: ctx.query.q, page: ctx.query.page, size: ctx.query.size })));
   // Batch lookup for @mentions: returns display info used to colour/link usernames.
@@ -88,6 +90,12 @@ export function registerCoreRoutes(r) {
     return ok({ id: Number(info.lastInsertRowid) }, { status: 201 });
   });
   r.del('/api/quotes/:id', ctx => { needPerm(ctx, 'problem'); db.prepare('DELETE FROM quotes WHERE id=?').run(parseId(ctx)); return ok({ ok: true }); });
+
+  // Inline site links ?[type](id): resolve a target's display title for the Markdown renderer.
+  r.get('/api/quicklink', ctx => {
+    const item = resolveQuickLink(ctx.query.type, ctx.query.id);
+    return item ? ok(item) : ok({ missing: true });
+  });
 
   r.get('/api/messages/unread', ctx => ctx.user ? ok({ count: unreadCount(ctx.user.uid) }) : ok({ count: 0 }));
   r.get('/api/messages/conversations', ctx => { const u = needLogin(ctx); return ok({ conversations: conversations(u.uid) }); });

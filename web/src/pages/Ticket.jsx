@@ -64,7 +64,7 @@ export default function Ticket() {
         {t.author_edited_at && <> · 发布者修改于 {t.author_edited_at}</>}
         {data.can_author_edit === false && Number(me?.uid) === Number(t.uid) && <> · 本工单今天已修改过，明天可再次修改</>}
       </div>
-      <Markdown text={t.content} mentions />
+      <Markdown text={t.content} mentions quickLinks />
       {data.parent && <div className="rulebox" style={{ marginTop: 10 }}>
         母工单：<Link to={`/ticket/${data.parent.id}`}>#{data.parent.id} {data.parent.title}</Link>
         <span className="tag">{data.parent.status === 'open' ? '待处理' : data.parent.status === 'closed' ? '已关闭' : '处理中'}</span>
@@ -86,7 +86,7 @@ export default function Ticket() {
     <Card title={`回复（${data.replies.length}）`}>
       {data.replies.map(r => <div key={r.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
         <div className="meta"><UserLink uid={r.uid} name={r.username} /> {r.is_admin ? <span className="tag">管理员</span> : null} · {r.created_at}</div>
-        <Markdown text={r.content} mentions />
+        <Markdown text={r.content} mentions quickLinks />
       </div>)}
       {me && <><div className="divider" />
         <textarea className="textarea" placeholder="写下回复…（支持 Markdown）" value={content} onChange={e => setContent(e.target.value)} />

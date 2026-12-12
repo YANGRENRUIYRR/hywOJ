@@ -149,26 +149,32 @@ HYWOJ_MIRROR=0 bash install.sh    # 或 bash install.sh --official
 - Rating Elo 结算、评级标题 / 颜色、历史记录、自动结算
 - 咕值五项指标（信用 / 社区 / 比赛 / 练习 / 成就）与排名、用户名颜色
 - 比赛期间题解保护（含进行中的 VP）
+- 参赛报名：比赛可设「必须报名才能参赛」，未报名提交会被拦下并引导去报名；赛前可取消报名
+- 邀请赛：创建时随机生成 4 位小写邀请码，报名需输入正确邀请码；举办者可在比赛页重新生成（不影响已报名者）
+- 比赛管理组：举办者按用户名 / UID 添加或移除（被加入者收到通知）；管理组成员不能报名或提交比赛代码，加入时自动撤销已有报名，但可查看选手提交、查看完整排行榜（封榜 / 隐藏赛制也可见）、按赛题重测
+- 记作弊（只支持 -1）：写入赛场成绩并自动棕名（原因「比赛作弊」），排行榜总分强制 -1 并排到最底，可撤销 -1（不自动撤棕名）；管理组无全局管理权限时处罚以系统名义记账
 
 ### 4.4 内容社区
 
 - 讨论区：学术版 / 题目版 / 站务版；站务版仅管理员可发帖、默认不置顶、需手动置顶；作者可删自己的帖子与评论，讨论管理员可删任意帖子/评论并改版（改到题目版填题号），操作后留在管理面板
 - `@用户名` 通知：正文中提及的用户按等级 / Rating 上色并链接到个人主页
+- `?[type](id)` 站内快捷链接：type 为 problem / user / ticket / record / discuss / article / list / contest，自动取目标标题渲染成蓝色链接（如「题目 #1 A+B 问题」），目标不存在则整段消失；结果进程内缓存（上限 800 条）
 - 专栏：题解 / 游记 / 其他，审核状态、访问统计、域名控制；列表长文预览在截断处渐隐并给出「查看完整文章」
-- 工单：权限变更（可一次多项）、题目完善、公开申请、文章审核、自请禁言、注销、母/子工单；母工单列出全部子工单、子工单回链母工单，整棵树的状态与关单留言同步，关联/解除时双方作者收到提醒；发布者每天可修改自己工单的标题/正文一次（管理员改状态/回复不占额度）
+- 工单：权限变更（可一次多项）、题目完善、公开申请、文章审核、自请禁言、注销、母/子工单；母工单列出全部子工单、子工单回链母工单；状态只向下同步——结束 / 变更母工单连带所有层级子工单，处理子工单不改动母工单；关单留言写到自己与所有子工单，关联/解除时双方作者收到提醒；发布者每天可修改自己工单的标题/正文一次（管理员改状态/回复不占额度）
 - 站务版帖子可由高级管理 / 超级管理员编辑（普通管理员不可改，避免低级别改写高级公告）；高级管理 / 超级管理员删评论不受管理链限制
 - 权限工单审批直接写入位掩码；公开工单审批把题目转为 public
 - 题单：创建 / 修改 / 删除 / 条目增删与排序 / 公开或私有
 - 团队：每个用户最多创建一个，开放加入或仅限邀请；团长 / 团队管理员维护成员（设为管理员 / 移除），关联团队题库、题单、比赛；团队比赛可一键提交工单申请成为公开赛，关联资源与题目/比赛各自的三档可见性保持一致
 - 全局搜索：按用户名 / 昵称 / UID、专栏标题与正文、题号 / 标题 / 标签、比赛、讨论关键字检索，结果按可见性过滤
-- 私信：会话、未读数、拉黑关系、发送权限校验、通知
+- 私信：会话、未读数、拉黑关系、发送权限校验、通知；账号设置可开启「不接收私信」（普通用户被拒收且不写库 / 不通知，超管与管理员仍可送达）
+- 按钮防连点：全站按钮与链接按钮 1 秒内只触发一次，表单 1 秒内不重复提交，冷却中有视觉反馈（`data-nothrottle` 可豁免）
 
 ### 4.5 管理与运维
 
 - 管理面板：概览、用户、提交与重测、讨论管理（置顶 / 改版 / 删除）、题解审核、沙箱、快照、更新、编号前移、站点设置
 - 提交管理（独立权限）与重测解耦：结果页「删除此提交」、管理面板批量删提交，同时容错清理代码目录；「重测」只看重测权限，两者互不附带，提交管理无权干涉讨论区
 - 数据快照：后台打包 `data/` 为 `hywoj_data_YYYY-MM-DD.zip`；支持本地分片上传导入与服务器快照就地导入，导入前后校验 + 旧数据模块级替换
-- 在线更新：`git fetch` + `reset --hard`，强制对齐远端，自动原地重载（无需 sudo / systemctl）
+- 在线更新：`git fetch` + `reset --hard`，强制对齐远端；同步后先跑冒烟检查（`node --check` 全部后端源码 + 核心模块导入），任一失败自动回滚到更新前提交且不重载，避免把站点拉死；通过后自动原地重载（无需 sudo / systemctl）
 - 重启服务：独立入口，带口令确认
 - 全站编号前移：用户 / 题目 / 比赛 / 提交 / 讨论 / 文章 / 工单 / 标签 / 题单 ID 压紧为 1..N，并同步引用与磁盘目录
 - 沙箱基准与自检、评测队列状态、异常日志
@@ -218,11 +224,12 @@ HYWOJ_MIRROR=0 bash install.sh    # 或 bash install.sh --official
 | 权限 | `GET /api/permissions`、`GET/POST /api/admin/users/:uid/perms` |
 | 题目 | `GET/POST /api/problems`、`GET/PUT/DELETE /api/problems/:pid`、测试点与附件接口 |
 | 提交与评测 | `POST /api/submit`、`GET /api/submissions/:sid`、`POST /api/admin/rejudge/*` |
-| 比赛 | `GET/POST /api/contests`、`/:cid/standings`、VP、Hack |
+| 比赛 | `GET/POST /api/contests`、`/:cid/standings`、VP、Hack、`/:cid/{signup,unsignup,signups,managers,invite-code,cheat,clear-cheat,rejudge-problem}` |
 | 内容 | `/api/discussions`、`/api/articles`、`/api/tickets`、`/api/problem-lists` |
 | 团队 | `GET/POST /api/teams`、`/api/teams/:id/{join,leave,members,problems,lists,contests}`、`/api/teams/:id/contests/:cid/apply-public` |
 | 搜索 | `GET /api/search?q=关键字` |
-| 私信 | `/api/messages`、`/api/blocks` |
+| 私信 | `/api/messages`、`/api/blocks`、`POST /api/me/pm` |
+| 快捷链接 | `GET /api/quicklink?type=&id=` |
 | 维护 | `/api/admin/snapshots*`、`/api/admin/update*`、`/api/admin/shift-ids`、`/api/admin/sandbox*` |
 | 新增功能 | `/api/me/guzhi`、`/api/guzhi`、`/api/me/rating-history`、`/api/admin/users/uid-bulk` |
 
