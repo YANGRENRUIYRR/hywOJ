@@ -55,7 +55,7 @@ class PostRoutesMixin:
                 return self.send(403, page("请先登录",
                     '<div class="card"><h1>请先登录</h1><p><a href="/login">去登录</a></p></div>', None))
             # 导入 = 整站覆写，风险最高：超管，或「高级管理 + 备份权限」才能做
-            if not (user["uid"] == 1 or (core.is_senior(user) and core.has_perm(user, "backup"))):
+            if not (core.is_super(user) or (core.is_senior(user) and core.has_perm(user, "backup"))):
                 return self.send(403, page("403",
                     '<div class="card"><h1>无权限</h1><p>只有超级管理员，或拥有「备份权限」的高级管理可以导入数据。</p></div>', user))
             p = self.params()
@@ -124,7 +124,7 @@ class PostRoutesMixin:
                 return self.send(403, page("请先登录",
                     '<div class="card"><h1>请先登录</h1><p><a href="/login">去登录</a></p></div>', None))
             # 与「数据导入」同一门槛：超管，或「高级管理 + 备份权限」
-            if not (user["uid"] == 1 or (core.is_senior(user) and core.has_perm(user, "backup"))):
+            if not (core.is_super(user) or (core.is_senior(user) and core.has_perm(user, "backup"))):
                 return self.send(403, page("403",
                     '<div class="card"><h1>无权限</h1><p>只有超级管理员，或拥有「备份权限」的高级管理可以更新服务。</p></div>',
                     user))
@@ -149,7 +149,7 @@ class PostRoutesMixin:
             if not user:
                 return self.send(403, page("请先登录",
                     '<div class="card"><h1>请先登录</h1><p><a href="/login">去登录</a></p></div>', None))
-            if not (user["uid"] == 1 or (core.is_senior(user) and core.has_perm(user, "backup"))):
+            if not (core.is_super(user) or (core.is_senior(user) and core.has_perm(user, "backup"))):
                 return self.send(403, page("403",
                     '<div class="card"><h1>无权限</h1><p>只有超级管理员，或拥有「备份权限」的高级管理可以重启服务。</p></div>',
                     user))
@@ -970,6 +970,24 @@ class PostRoutesMixin:
                             vp_sid = vp["id"]
                         else:
                             contest_id = 0
+            if contest_id:
+                ct_full = c.execute("SELECT * FROM contests WHERE id=?", (contest_id,)).fetchone()
+                if ct_full:
+                    is_mgr_here = (core.is_contest_manager(contest_id, user["uid"], conn=conn)
+                                   or int(ct_full["owner_uid"] or 0) == user["uid"])
+                    if is_mgr_here:
+                        conn.close()
+                        return self.send(200, page("不能参赛",
+                            '<div class="err">你是本场比赛的管理成员，管理组不能参赛（不能提交比赛提交）。</div>'
+                            f'<div class="card"><a href="/contest/{contest_id}">返回比赛</a></div>',
+                            user, "contests"))
+                    if (core.contest_signup_required(ct_full)
+                            and not core.is_signed_up(contest_id, user["uid"])):
+                        conn.close()
+                        return self.send(200, page("请先报名",
+                            '<div class="err">本场比赛需要先报名才能提交代码。</div>'
+                            f'<div class="card"><a class="btn" href="/contest/{contest_id}">去报名</a></div>',
+                            user, "contests"))
             if contest_id and not vp_sid:
                 locked = c.execute("""SELECT 1 FROM submissions WHERE contest_id=? AND uid=?
                     AND problem_id=? AND COALESCE(locked,0)=1 LIMIT 1""",
@@ -1444,26 +1462,26 @@ class PostRoutesMixin:
                      "/admin/lock_problem": "problem"}
             need = _NEED.get(path)
             if need == "SUPER":
-                if user["uid"] != 1:
+                if not core.is_super(user):
                     return self.send(403, page("403", "<div class='card'><h1>无权限</h1><p>仅超级管理员可操作</p></div>", user))
             elif need == "SEC":
                 # IP / 封禁：超管，或「高级管理 + 用户管理权限」
-                if not (user["uid"] == 1 or (core.is_senior(user) and core.has_perm(user, "user"))):
+                if not (core.is_super(user) or (core.is_senior(user) and core.has_perm(user, "user"))):
                     return self.send(403, page("403", "<div class='card'><h1>无权限</h1>"
                                                "<p>需要「高级管理 + 用户管理」权限。</p></div>", user))
             elif need == "SITE":
                 # 站点文案（名人名言）：超管或讨论管理
-                if not (user["uid"] == 1 or core.has_perm(user, "discuss")):
+                if not core.has_perm(user, "discuss"):
                     return self.send(403, page("403", "<div class='card'><h1>无权限</h1></div>", user))
             elif need == "REG":
                 # 全站注册开关：仅超级管理员或高级管理
-                if not (user["uid"] == 1 or core.is_senior(user)):
+                if not (core.is_super(user) or core.is_senior(user)):
                     return self.send(403, page("403", "<div class='card'><h1>无权限</h1>"
                                                "<p>只有超级管理员或高级管理可以修改注册开关。</p></div>", user))
             elif need == "GRANT":
                 # 「分配权限」本身可以下放给他人，但被授权者只能分配常规管理权限；
                 # backup / grant 两项的授予与撤销仍然只有超级管理员能做（核心层再兜一次）。
-                if not (user["uid"] == 1 or core.has_perm(user, "grant")):
+                if not core.has_perm(user, "grant"):
                     return self.send(403, page("403", "<div class='card'><h1>无权限</h1>"
                                                "<p>需要「分配权限」权限（可向超级管理员申请）。</p></div>", user))
             elif need is None:
@@ -1483,10 +1501,10 @@ class PostRoutesMixin:
 
             if path == "/admin/set_perms":
                 uid = int(p.get("uid", 0))
-                if uid == 1:
+                if core.is_super_uid(uid):
                     return self.send(303, "", headers=[("Location", MSGBACK +
                                                        urllib.parse.quote("超级管理员权限不可修改"))])
-                if not (user["uid"] == 1 or core.can_manage(user, uid)):
+                if not (core.is_super(user) or core.can_manage(user, uid)):
                     return self.send(303, "", headers=[("Location", MSGBACK +
                                                        urllib.parse.quote("管理链限制：你只能分配级别低于你的用户"))])
                 pd = {k: bool(p.get("p_" + k)) for k, _, _ in core.PERMISSIONS}
@@ -1629,7 +1647,7 @@ class PostRoutesMixin:
                                                        urllib.parse.quote("没有选中任何用户"))])
                 if action == "delete":
                     # 彻底删除用户：超管可做；高级管理在拥有「用户管理」权限时也可以
-                    if not (user["uid"] == 1 or (core.is_senior(user) and core.has_perm(user, "user"))):
+                    if not (core.is_super(user) or (core.is_senior(user) and core.has_perm(user, "user"))):
                         return self.send(403, page("403", "<div class='card'><h1>无权限</h1>"
                                                    "<p>彻底删除用户需要「高级管理 + 用户管理」权限</p></div>", user))
                     okn, fail = 0, []
@@ -1733,7 +1751,7 @@ class PostRoutesMixin:
             if path == "/admin/uid_bulk":
                 op = (p.get("op", "ban") or "ban").strip()
                 # 彻底删除比封禁危险，门槛同批量删号：超管，或「高级管理 + 用户管理」
-                if op == "delete" and not (user["uid"] == 1
+                if op == "delete" and not (core.is_super(user)
                                            or (core.is_senior(user) and core.has_perm(user, "user"))):
                     return self.send(403, page("403", "<div class='card'><h1>无权限</h1>"
                                                "<p>按 UID 区间彻底删除需要「高级管理 + 用户管理」权限。</p></div>", user))
@@ -1859,6 +1877,91 @@ class PostRoutesMixin:
                 return self.send(303, "", headers=[("Location", MSGBACK + urllib.parse.quote(msg))])
 
         # ===================== 普通用户：编辑/删除自己的比赛 =====================
+        m = re.fullmatch(r"/contest/(\d+)/(signup|unsignup|cheat|clear_cheat|rejudge_problem|"
+                         r"manager_add|manager_remove|new_invite_code)", path)
+        if m:
+            cid, action = int(m.group(1)), m.group(2)
+            if self.need_login(user):
+                return
+            conn = core.db()
+            ct = conn.execute("SELECT * FROM contests WHERE id=?", (cid,)).fetchone()
+            conn.close()
+            if not ct:
+                return self.send(404, page("404", "<div class='card'>比赛不存在</div>", user))
+            if not core.can_see_row(user, ct, "contest"):
+                return self.hidden_404(user, "比赛")
+            is_owner = int(ct["owner_uid"] or 0) == user["uid"]
+            is_ct_admin = core.has_perm(user, "contest") or is_owner
+            is_mgr = is_ct_admin or core.is_contest_manager(cid, user["uid"])
+
+            def back_to_ct(msg, err=False):
+                key = "err" if err else "msg"
+                return self.send(303, "", headers=[
+                    ("Location", "/contest/%d?%s=%s" % (cid, key, urllib.parse.quote(msg)))])
+
+            if action == "signup":
+                code = self.params().get("invite_code", "")
+                ok, msg = core.signup_contest(cid, user, code)
+                return back_to_ct(msg, err=not ok)
+            if action == "unsignup":
+                ok, msg = core.cancel_signup(cid, user["uid"])
+                return back_to_ct(msg, err=not ok)
+
+            # 以下都是管理组动作
+            if not is_mgr:
+                return self.send(403, page("403",
+                    "<div class='card'><h1>无权限</h1><p>只有举办者、比赛管理和管理员可以操作。</p></div>",
+                    user))
+            p = self.params()
+            if action == "cheat":
+                key = (p.get("user", "") or "").strip()
+                if not key:
+                    return back_to_ct("请填写要处理的用户名或 UID", err=True)
+                conn = core.db()
+                u = (conn.execute("SELECT uid FROM users WHERE uid=?", (int(key),)).fetchone()
+                     if key.isdigit() else
+                     conn.execute("SELECT uid FROM users WHERE username=?", (key,)).fetchone())
+                conn.close()
+                if not u:
+                    return back_to_ct("用户 %s 不存在" % key, err=True)
+                ok, msg = core.set_contest_cheat(cid, u["uid"], user)
+                return back_to_ct(msg, err=not ok)
+            if action == "clear_cheat":
+                key = (p.get("user", "") or "").strip()
+                conn = core.db()
+                u = (conn.execute("SELECT uid FROM users WHERE uid=?", (int(key),)).fetchone()
+                     if key.isdigit() else
+                     conn.execute("SELECT uid FROM users WHERE username=?", (key,)).fetchone())
+                conn.close()
+                if not u:
+                    return back_to_ct("用户不存在", err=True)
+                ok, msg = core.clear_contest_cheat(cid, u["uid"])
+                return back_to_ct(msg, err=not ok)
+            if action == "rejudge_problem":
+                raw = (p.get("problem_id", "") or "").strip()
+                if not re.fullmatch(r"\d+", raw):
+                    return back_to_ct("请选择要重测的赛题", err=True)
+                pid = int(raw)
+                tid, n, err = start_rejudge_job("contest", cid, "比赛 #%d 赛题 #%d（管理组）" % (cid, pid),
+                                               silent=True, problem_id=pid)
+                if err:
+                    return back_to_ct(err, err=True)
+                return back_to_ct("已提交重测任务 #%d，共 %d 条提交" % (tid, n))
+            if action == "manager_add":
+                ok, msg = core.add_contest_manager(cid, p.get("user", ""), user["uid"])
+                return back_to_ct(msg, err=not ok)
+            if action == "manager_remove":
+                raw = (p.get("uid", "") or "").strip()
+                if not re.fullmatch(r"\d+", raw):
+                    return back_to_ct("UID 不合法", err=True)
+                ok, msg = core.remove_contest_manager(cid, int(raw), user["uid"])
+                return back_to_ct(msg, err=not ok)
+            if action == "new_invite_code":
+                if not is_ct_admin:
+                    return self.send(403, page("403", "<div class='card'>无权限</div>", user))
+                code = core.regenerate_invite_code(cid)
+                return back_to_ct("新的邀请码：%s（已报名的选手不受影响）" % code)
+
         m = re.fullmatch(r"/contest/(\d+)/edit", path)
         if m:
             cid = int(m.group(1))
@@ -1888,6 +1991,13 @@ class PostRoutesMixin:
                 return self.send(400, page("错误",
                     "<div class='err'>比赛开始/结束时间不合法（需为 YYYY-MM-DD HH:MM:SS，且开始早于结束）</div>", user))
             fields["start_time"], fields["end_time"] = st_norm, et_norm
+            # 邀请赛：勾了就保证必须有报名 + 有邀请码；取消勾选只关邀请制，报名开关保留
+            if int(fields.get("invite_only", 0)):
+                fields["require_signup"] = 1
+            else:
+                fields["require_signup"] = 1 if int(fields.get("require_signup", 0)) else 0
+            if int(fields["invite_only"]):
+                fields["invite_code"] = core.ensure_invite_code(cid) or core.gen_invite_code()
             # 每题满分：按当前赛题顺序对齐写入 problem_scores（ICPC 不使用，值仍保留）
             conn2 = core.db()
             cur_ct = conn2.execute("SELECT problem_ids,problem_scores FROM contests WHERE id=?", (cid,)).fetchone()
@@ -2166,17 +2276,23 @@ class PostRoutesMixin:
             if not st_norm or not et_norm or st_norm >= et_norm:
                 return self.send(400, page("错误",
                     "<div class='err'>比赛开始/结束时间不合法（需为 YYYY-MM-DD HH:MM:SS，且开始早于结束）</div>", user))
+            # 邀请赛 / 报名：邀请赛必须报名且必须输入邀请码
+            invite_only = int(rs["invite_only"])
+            require_signup = 1 if (invite_only or int(rs["require_signup"])) else 0
+            invite_code = core.gen_invite_code() if invite_only else ""
             cur = conn.execute("""INSERT INTO contests
                 (owner_uid,title,description,start_time,end_time,problem_ids,domain,rule,
                  freeze_time,penalty_min,leduo_decay,leduo_floor,cf_submit_penalty,
-                 cf_time_penalty,cf_min_ratio,hack_enabled,hack_success_score,hack_fail_penalty,rated)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                 cf_time_penalty,cf_min_ratio,hack_enabled,hack_success_score,hack_fail_penalty,rated,
+                 invite_only,invite_code,require_signup)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (user["uid"], title, p.get("description", ""),
                  st_norm, et_norm,
                  "", dom, rs["rule"],
                  rs["freeze_time"], rs["penalty_min"], rs["leduo_decay"], rs["leduo_floor"],
                  rs["cf_submit_penalty"], rs["cf_time_penalty"], rs["cf_min_ratio"],
-                 rs["hack_enabled"], rs["hack_success_score"], rs["hack_fail_penalty"], rs["rated"]))
+                 rs["hack_enabled"], rs["hack_success_score"], rs["hack_fail_penalty"], rs["rated"],
+                 invite_only, invite_code, require_signup))
             cid = cur.lastrowid
             conn.commit()
             conn.close()

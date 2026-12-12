@@ -93,6 +93,14 @@ class GetAdminRoutesMixin:
 <div><label>结束时间</label><input name="end_time" value="2099-12-31 23:59:59"></div></div>
 {dom_field}
 {self.rule_select("ioi")}{self.rule_settings_form({})}
+<div class="rulebox"><b>报名 / 邀请赛</b>
+<label class="tagopt" style="display:flex;align-items:center;gap:8px;margin-top:8px">
+<input type="checkbox" name="require_signup" value="1">
+<span>需要报名才能参赛（不勾选时任何人都能直接提交）</span></label>
+<label class="tagopt" style="display:flex;align-items:center;gap:8px;margin-top:6px">
+<input type="checkbox" name="invite_only" value="1">
+<span>邀请赛：报名必须输入邀请码（自动开启报名要求）</span></label>
+<p class="meta" style="margin:8px 0 0">创建时会随机生成 4 位小写邀请码，可在比赛页「管理组」里查看或重新生成。</p></div>
 <p class="meta">创建后赛题列表为空，可在比赛编辑页用题号逐道添加并设置每题满分。普通用户新建的比赛默认为「隐藏」，确认后可通过「工单 → 申请比赛」申请公开。</p>
 <div style="margin-top:14px"><button class="btn" type="submit">创建比赛</button></div></form></div>"""
             conn.close()
@@ -110,7 +118,7 @@ class GetAdminRoutesMixin:
             flash = f'<div class="flash">{esc(msg)}</div>' if msg else ""
             P = {p: core.has_perm(user, p) for p, _, _ in core.PERMISSIONS}
             P["user"] = core.has_perm(user, "user")   # 用户管理已并入工单管理
-            is_super = (user["uid"] == 1)
+            is_super = core.is_super(user)
             job = job_snapshot()
             job_html = ""
             # 重测队列状态只给有重测权限的人看，避免越权泄露
@@ -233,7 +241,7 @@ class GetAdminRoutesMixin:
                     else:
                         act = '<span class="meta">无权限</span>'
                 # 处罚（作弊者棕名 + 扣信用分）/ 撤销处罚
-                if P["user"] and can_man and not (u["is_admin"] or u["uid"] == 1):
+                if P["user"] and can_man and not core.is_admin_user(u):
                     if cheater:
                         act += (f'<form class="inline" method="post" action="/admin/unpunish_user" '
                                 f'onsubmit="return confirm(\'撤销对 UID {u["uid"]} 的处罚？棕名会移除，信用分恢复满分（历史处罚记录保留）。\')">'
@@ -517,7 +525,7 @@ function ojBoardChange(sel){{
                 q_list, q_pager = self.paginate(
                     c.execute("SELECT * FROM users ORDER BY uid").fetchall(), key="qpage")
                 for u in q_list:
-                    if u["uid"] == 1:
+                    if core.is_super(u):
                         continue
                     if not (is_super or core.can_manage(user, u["uid"])):
                         prows += (f'<div class="post-item"><b>UID {u["uid"]} · {esc(u["username"])}</b>'

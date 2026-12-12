@@ -33,7 +33,7 @@ def _admin_can_bypass_pm(sender_uid):
         conn.close()
     if not row:
         return False
-    return bool(int(row["uid"] or 0) == 1 or int(row["is_admin"] or 0) == 1
+    return bool(int(row["is_admin"] or 0) == 1 or int(row["uid"] or 0) == SUPER_UID
                 or int(row["perm_ticket"] or 0) == 1)
 
 

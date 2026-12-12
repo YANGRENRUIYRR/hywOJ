@@ -122,7 +122,7 @@ class GetRoutesMixin:
             return self._json(import_job_snapshot(self._qget("job")))
         if path == "/admin/update_status":
             user = self.current_user()
-            if not user or not (user["uid"] == 1 or
+            if not user or not (core.is_super(user) or
                                 (core.is_senior(user) and core.has_perm(user, "backup"))):
                 return self._json({"state": "error", "text": "需要超级管理员或「备份权限」高级管理",
                                    "pct": 0}, 403)

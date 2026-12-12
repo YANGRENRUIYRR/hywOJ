@@ -267,10 +267,11 @@ def rejudge_one(sid, silent=False):
     return True, result.status, ""
 
 
-def list_rejudge_targets(kind, target=0, status_filter=""):
+def list_rejudge_targets(kind, target=0, status_filter="", problem_id=0):
     """列出需要重测的提交 id；kind=problem/contest/all。
 
     status_filter：""=全部，"nonac"=跳过已通过（AC），"ac"=只重测已通过。
+    problem_id>0 且 kind=contest 时只取这场比赛里这道题的提交（管理组的「按赛题重测」）。
     全站重测（kind=all）按提交号顺序返回，先老后新。
     """
     where, args = [], []
@@ -278,6 +279,10 @@ def list_rejudge_targets(kind, target=0, status_filter=""):
         target = int(target or 0)
     except (TypeError, ValueError):
         target = 0
+    try:
+        problem_id = int(problem_id or 0)
+    except (TypeError, ValueError):
+        problem_id = 0
     if kind == "problem":
         if target <= 0:
             return []
@@ -288,6 +293,9 @@ def list_rejudge_targets(kind, target=0, status_filter=""):
             return []
         where.append("contest_id=?")
         args.append(target)
+        if problem_id > 0:
+            where.append("problem_id=?")
+            args.append(problem_id)
     elif kind != "all":
         return []
     if status_filter == "nonac":

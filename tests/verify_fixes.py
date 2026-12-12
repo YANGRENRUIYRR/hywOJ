@@ -2456,6 +2456,106 @@ record("V84", "markdown ?[type](id) renders inline site links, missing targets v
         "user_link": ('/user/%d"' % uid1) in _b84,
         "missing_hidden": "999999" not in _b84})
 
+# ===================== V85 报名 + 邀请赛（4 位邀请码） =====================
+_c85a, _c85b = Client(), Client()
+for _n85, _c85 in (("v85sign", _c85a), ("v85nosign", _c85b)):
+    _c85.post("/register", {"username": _n85, "password": "Passw0rd!x"})
+_u85 = {r["username"]: r["uid"] for r in
+        dbq("SELECT uid,username FROM users WHERE username LIKE 'v85%'")}
+_cid85, _st85c = create_contest(admin, "v85-invite", invite_only="1")
+_row85 = dbq("SELECT invite_only,invite_code,require_signup FROM contests WHERE id=?",
+             (_cid85,))[0]
+_code85 = (_row85["invite_code"] or "")
+_st85page, _b85page, _ = _c85a.get("/contest/%d" % _cid85)
+_page85_ok = ("邀请赛" in _b85page) and ("invite_code" in _b85page)
+# 错误邀请码 → 报名失败
+_st85bad, _b85bad, _h85bad = _c85a.post("/contest/%d/signup" % _cid85,
+                                       {"invite_code": "zzzz"})
+_loc85bad = urllib.parse.unquote((_h85bad or {}).get("Location", ""))
+_n85bad = dbq("SELECT COUNT(*) AS n FROM contest_signups WHERE contest_id=? AND uid=?",
+              (_cid85, _u85["v85sign"]))[0]["n"]
+# 正确邀请码 → 报名成功
+_st85ok, _b85ok, _h85ok = _c85a.post("/contest/%d/signup" % _cid85,
+                                    {"invite_code": _code85})
+_loc85ok = urllib.parse.unquote((_h85ok or {}).get("Location", ""))
+_n85ok = dbq("SELECT COUNT(*) AS n FROM contest_signups WHERE contest_id=? AND uid=?",
+             (_cid85, _u85["v85sign"]))[0]["n"]
+_st85page2, _b85page2, _ = _c85a.get("/contest/%d" % _cid85)
+# 没报名的人不能提交（本场要求报名）
+admin.post("/contest/%d/add_problem" % _cid85, {"problem_id": str(P)})
+_sid85sub, _st85sub, _b85sub, _h85sub = submit(
+    _c85b, P, "a,b=map(int,input().split())\nprint(a+b)\n", contest_id=_cid85)
+_blocked85 = ("报名" in (_b85sub or "")) and _sid85sub == 0
+record("V85", "contest signup: 4-letter invite code required, signup enables contest submit",
+       _cid85 > 0 and int(_row85["invite_only"]) == 1 and int(_row85["require_signup"]) == 1
+       and len(_code85) == 4 and _code85.islower() and _code85.isalpha()
+       and _st85page == 200 and _page85_ok
+       and _n85bad == 0 and "invite" not in _loc85bad and "err=" in _loc85bad
+       and _st85ok == 303 and _n85ok == 1
+       and "已报名" in _b85page2
+       and _blocked85,
+       {"contest": _cid85, "code": _code85, "page": [_st85page, _page85_ok],
+        "wrong": [_n85bad, _loc85bad[-40:]], "ok": [_st85ok, _n85ok, _loc85ok[-30:]],
+        "signed_page": "已报名" in _b85page2,
+        "submit_blocked": _blocked85, "sub_status": _st85sub})
+
+# ===================== V86 管理组：不可报名、改 -1、按赛题重测 =====================
+_c86m, _c86p = Client(), Client()
+for _n86, _c86 in (("v86mgr", _c86m), ("v86cheat", _c86p)):
+    _c86.post("/register", {"username": _n86, "password": "Passw0rd!x"})
+_u86 = {r["username"]: r["uid"] for r in
+        dbq("SELECT uid,username FROM users WHERE username LIKE 'v86%'")}
+_cid86, _st86c = create_contest(admin, "v86-manager", require_signup="1")
+admin.post("/contest/%d/add_problem" % _cid86, {"problem_id": str(P)})
+_st86add, _b86add, _ = admin.post("/contest/%d/manager_add" % _cid86, {"user": "v86mgr"})
+_n86mgr = dbq("SELECT COUNT(*) AS n FROM contest_managers WHERE contest_id=? AND uid=?",
+              (_cid86, _u86["v86mgr"]))[0]["n"]
+# 管理组成员：页面有管理组工具，且不能报名
+_st86mgrpage, _b86mgrpage, _ = _c86m.get("/contest/%d" % _cid86)
+_tools86 = ("按赛题重测" in _b86mgrpage) and ("记作弊" in _b86mgrpage)
+_st86mgrsub, _b86mgrsub, _h86mgrsub = _c86m.post("/contest/%d/signup" % _cid86, {})
+_loc86msub = urllib.parse.unquote((_h86mgrsub or {}).get("Location", ""))
+_n86mgrsub = dbq("SELECT COUNT(*) AS n FROM contest_signups WHERE contest_id=? AND uid=?",
+                 (_cid86, _u86["v86mgr"]))[0]["n"]
+_refuse86 = ("管理成员" in _loc86msub) or ("不能报名" in _loc86msub)
+# 选手报名并交一发，供排行榜与重测使用
+_c86p.post("/contest/%d/signup" % _cid86, {})
+_sid86, _st86sub, _b86sub, _h86sub = submit(
+    _c86p, P, "a,b=map(int,input().split())\nprint(b+a)\n", contest_id=_cid86)
+# 管理组把该选手改成 -1
+_st86cheat, _b86cheat, _ = _c86m.post("/contest/%d/cheat" % _cid86, {"user": "v86cheat"})
+_crow86 = dbq("SELECT score FROM contest_cheats WHERE contest_id=? AND uid=?",
+              (_cid86, _u86["v86cheat"]))
+_urow86 = dbq("SELECT is_cheater,cheat_reason FROM users WHERE uid=?",
+              (_u86["v86cheat"],))[0]
+_st86rank, _b86rank, _ = admin.get("/contest/%d?tab=rank" % _cid86)
+_rank86 = ("-1" in _b86rank) and ("v86cheat" in _b86rank)
+# 按赛题重测
+_st86rj, _b86rj, _h86rj = _c86m.post("/contest/%d/rejudge_problem" % _cid86,
+                                    {"problem_id": str(P)})
+_loc86rj = urllib.parse.unquote((_h86rj or {}).get("Location", ""))
+_rj86 = ("重测" in _loc86rj)
+# 普通用户（非管理）不能做这些操作
+_c86n = Client()
+_c86n.post("/register", {"username": "v86plain", "password": "Passw0rd!x"})
+_st86deny, _b86deny, _ = _c86n.post("/contest/%d/cheat" % _cid86, {"user": "v86cheat"})
+record("V86", "contest manager group: cannot sign up, can mark cheating -1 and rejudge by problem",
+       _cid86 > 0 and _st86add == 303 and _n86mgr == 1
+       and _st86mgrpage == 200 and _tools86
+       and _n86mgrsub == 0 and _refuse86
+       and _sid86 > 0 and _st86cheat == 303
+       and _crow86 and int(_crow86[0]["score"]) == -1
+       and int(_urow86["is_cheater"]) == 1 and "比赛作弊" in (_urow86["cheat_reason"] or "")
+       and _st86rank == 200 and _rank86
+       and _st86rj == 303 and _rj86
+       and _st86deny == 403,
+       {"contest": _cid86, "manager": [_st86add, _n86mgr], "tools": _tools86,
+        "manager_signup": [_n86mgrsub, _refuse86], "sub": _sid86,
+        "cheat": [_st86cheat, _crow86[0]["score"] if _crow86 else None,
+                  _urow86["is_cheater"], _urow86["cheat_reason"]],
+        "rank_has_minus1": _rank86, "rejudge": [_st86rj, _rj86],
+        "plain_user": _st86deny})
+
 summary = {"total": len(RESULTS), "pass": sum(1 for r in RESULTS if r["ok"]),           "fail": sum(1 for r in RESULTS if not r["ok"]), "results": RESULTS}
 save("results.json", summary)
 print("\nSUMMARY: %d/%d passed" % (summary["pass"], summary["total"]))

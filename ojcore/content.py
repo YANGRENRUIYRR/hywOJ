@@ -766,7 +766,7 @@ def can_delete_post(actor, post):
     if not actor or not post:
         return False
     auid = int(actor.get("uid") or 0)
-    if auid == 1 or auid == int(post["uid"] or 0):
+    if is_super_uid(auid) or auid == int(post["uid"] or 0):
         return True
     if post["board"] != "notice":
         return has_perm(actor, "discuss")
@@ -841,7 +841,7 @@ def can_delete_reply(actor, reply, post=None):
     if not actor or not reply:
         return False
     auid = int(actor.get("uid") or 0)
-    if auid == 1 or auid == int(reply["uid"] or 0):
+    if is_super_uid(auid) or auid == int(reply["uid"] or 0):
         return True
     if not has_perm(actor, "discuss"):
         return False
@@ -1098,7 +1098,7 @@ def article_can_view(a, viewer):
         return False
     dom = (a["domain"] if "domain" in a.keys() else "public") or "public"
     uid = viewer["uid"] if viewer else 0
-    privileged = bool(viewer and (uid == 1 or has_any_perm(viewer)))
+    privileged = bool(viewer and (is_admin_user(viewer) or has_any_perm(viewer)))
     if dom == "hidden":
         return bool(viewer) and (uid == a["uid"] or privileged)
     if (a["audit_status"] or "") == "rejected":
@@ -1112,7 +1112,8 @@ def article_listable(a, viewer, show_all=False):
         return False
     dom = (a["domain"] if "domain" in a.keys() else "public") or "public"
     uid = viewer["uid"] if viewer else 0
-    if dom == "hidden" and not (viewer and (uid == a["uid"] or uid == 1 or has_any_perm(viewer))):
+    if dom == "hidden" and not (viewer and (uid == a["uid"] or is_admin_user(viewer)
+                                             or has_any_perm(viewer))):
         return False
     if show_all:
         return article_can_view(a, viewer)
@@ -1855,7 +1856,7 @@ def approve_perm_ticket(tid, actor):
     items = perm_items_of(t)
     if not items:
         return False, "工单未指定有效的权限项"
-    is_super = int(actor.get("uid") or 0) == 1
+    is_super = is_super_uid(actor.get("uid"))
     done_msgs, fails = [], []
     cur_perms = get_perms(t["uid"])
     chain_ok = is_super or can_manage(actor, t["uid"])

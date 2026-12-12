@@ -90,6 +90,16 @@ class GetContestRoutesMixin:
             is_admin = core.has_perm(user, "contest")
             dom_field = self.domain_select(ct["domain"]) if is_admin else ""
             s = core.contest_settings(ct)
+            invite_only_now = bool(int(core._rg(ct, "invite_only", 0) or 0))
+            signup_checked = "checked" if (invite_only_now
+                                           or int(core._rg(ct, "require_signup", 0) or 0)) else ""
+            invite_checked = "checked" if invite_only_now else ""
+            invite_line = ""
+            if invite_only_now:
+                _code = core.ensure_invite_code(cid)
+                invite_line = ('<p class="meta" style="margin:6px 0 0">当前邀请码：<b style="font-size:16px;'
+                               'letter-spacing:2px">%s</b>（在比赛页管理组里可重新生成）</p>'
+                               % esc(_code))
             chosen = s["pids"]
             plist, score_rows = "", ""
             for pid in chosen:
@@ -123,6 +133,15 @@ class GetContestRoutesMixin:
 <div><label>结束时间</label><input name="end_time" value="{esc(ct['end_time'])}"></div></div>
 {dom_field}
 {self.rule_select(s["rule"])}{self.rule_settings_form(ct)}
+<div class="rulebox"><b>报名 / 邀请赛</b>
+<label class="tagopt" style="display:flex;align-items:center;gap:8px;margin-top:8px">
+<input type="checkbox" name="require_signup" value="1" {signup_checked}>
+<span>需要报名才能参赛（不勾选时任何人都能直接提交）</span></label>
+<label class="tagopt" style="display:flex;align-items:center;gap:8px;margin-top:6px">
+<input type="checkbox" name="invite_only" value="1" {invite_checked}>
+<span>邀请赛：报名必须输入邀请码（自动开启报名要求）</span></label>
+{invite_line}
+<p class="meta" style="margin:8px 0 0">邀请码是随机生成的 4 位小写字母，可在比赛页「管理组」里重新生成。</p></div>
 {score_block}
 <div style="margin-top:14px"><button class="btn" type="submit">保存比赛设置</button>
 <a class="btn grey" href="/contest/{cid}">返回比赛</a></div></form></div>
@@ -283,6 +302,113 @@ class GetContestRoutesMixin:
             if my_vp:
                 vp_info = f'<div class="vpbox" style="margin-top:12px">VP 进行中，截止 {esc(my_vp["end_at"])}。' \
                           f'<a href="/contest/{cid}?tab=vp">查看 VP 榜单 →</a></div>'
+
+            # ---------- 报名 / 邀请赛 ----------
+            is_ct_admin = bool(user and (core.has_perm(user, "contest") or user["uid"] == ct["owner_uid"]))
+            is_ct_mgr = bool(user and (is_ct_admin or core.is_contest_manager(cid, user["uid"])))
+            need_signup = core.contest_signup_required(ct)
+            invite_only = bool(int(core._rg(ct, "invite_only", 0) or 0))
+            signed = core.is_signed_up(cid, user["uid"]) if user else False
+            n_sign = core.signup_count(cid)
+            sign_head = ('<span class="tag" style="background:#fff0f6;color:#b3005e">邀请赛</span>'
+                         if invite_only else "")
+            if not user:
+                sign_body = '<p class="meta">登录后可以报名参赛。</p>'
+            elif is_ct_mgr:
+                sign_body = ('<div class="okbox">你是本场管理成员（可以查看提交与榜单、按题重测、'
+                             '处理作弊），<b>不能报名参赛</b>。</div>')
+            elif signed:
+                cancel_btn = ""
+                if core.contest_phase(ct) == "before":
+                    cancel_btn = (f'<form class="inline" method="post" action="/contest/{cid}/unsignup" '
+                                  f'data-confirm="取消报名本场比赛？">'
+                                  f'<button class="btn grey sm" type="submit">取消报名</button></form>')
+                sign_body = (f'<div class="okbox">你已报名本场比赛。</div>'
+                             f'<div class="btnline" style="margin-top:8px">'
+                             f'<a class="btn blue sm" href="/contest/{cid}?tab=problems">进入比赛</a>'
+                             f'{cancel_btn}</div>')
+            else:
+                code_input = ('<label>邀请码</label>'
+                              '<input name="invite_code" required maxlength="8" spellcheck="false" '
+                              'autocomplete="off" placeholder="4 位小写字母" style="max-width:160px">'
+                              if invite_only else "")
+                hint = ('<p class="meta" style="margin:6px 0 0">本场为<b>邀请赛</b>，'
+                        '请输入举办者给你的 4 位邀请码。</p>' if invite_only else
+                        ('<p class="meta" style="margin:6px 0 0">本场需要报名才能提交代码。</p>'
+                         if need_signup else
+                         '<p class="meta" style="margin:6px 0 0">报名后会记录在本场报名名单里。</p>'))
+                sign_body = (f'<form method="post" action="/contest/{cid}/signup">{code_input}{hint}'
+                             f'<div style="margin-top:10px"><button class="btn" type="submit">报名参赛</button></div>'
+                             f'</form>')
+            sign_card = (f'<div class="card"><h3>参赛报名 {sign_head}</h3>'
+                         f'<p class="meta" style="margin-top:0">已报名 <b>{n_sign}</b> 人</p>'
+                         f'{sign_body}</div>')
+
+            # ---------- 管理组 ----------
+            mgr_card = ""
+            if is_ct_mgr:
+                pids_for_rj = "".join(
+                    f'<option value="{pid}">#{pid}</option>' for pid in cs["pids"])
+                mgr_rows = ""
+                for mrow in core.list_contest_managers(cid):
+                    rm = ""
+                    if is_ct_admin:
+                        rm = (f'<form class="inline" method="post" action="/contest/{cid}/manager_remove" '
+                              f'data-confirm="把 {esc(mrow["username"] or mrow["uid"])} 移出管理组？">'
+                              f'<input type="hidden" name="uid" value="{mrow["uid"]}">'
+                              f'<button class="btn red sm" type="submit">移除</button></form>')
+                    mname = mrow["username"] or ("UID %s" % mrow["uid"])
+                    mcell = self.name_span(mname, mrow["rating"], mrow["uid"])
+                    mgr_rows += ('<tr><td>' + mcell +
+                                 '</td><td class="meta">' + esc(mrow["created_at"]) +
+                                 '</td><td>' + rm + '</td></tr>')
+                add_form = ""
+                if is_ct_admin:
+                    add_form = (f'<form method="post" action="/contest/{cid}/manager_add" class="row" '
+                                f'style="align-items:end;margin-top:10px">'
+                                f'<div style="flex:3"><label>添加管理（用户名或 UID）</label>'
+                                f'<input name="user" required placeholder="如 alice 或 12"></div>'
+                                f'<div style="flex:0 0 auto"><button class="btn blue" type="submit">加入管理组</button></div>'
+                                f'</form>')
+                cheat_rows = ""
+                for ch in c.execute("SELECT cc.uid,cc.created_at,u.username FROM contest_cheats cc "
+                                    "LEFT JOIN users u ON u.uid=cc.uid WHERE cc.contest_id=? ORDER BY cc.id",
+                                    (cid,)).fetchall():
+                    cname = ch["username"] or ("UID %s" % ch["uid"])
+                    ccell = self.name_span(cname, None, ch["uid"])
+                    cheat_rows += ('<tr><td>' + ccell + '</td><td class="meta">' +
+                                   esc(ch["created_at"]) + '</td><td>'
+                                   '<form class="inline" method="post" action="/contest/' + str(cid) +
+                                   '/clear_cheat"><input type="hidden" name="user" value="' +
+                                   str(ch["uid"]) + '">'
+                                   '<button class="btn grey sm" type="submit">撤销 -1</button></form>'
+                                   '</td></tr>')
+                invite_box = ""
+                if invite_only and is_ct_admin:
+                    code = core.ensure_invite_code(cid)
+                    invite_box = (f'<div class="rulebox" style="margin-top:10px">本场邀请码：'
+                                  f'<b style="font-size:18px;letter-spacing:2px">{esc(code)}</b> '
+                                  f'<form class="inline" method="post" action="/contest/{cid}/new_invite_code" '
+                                  f'data-confirm="重新生成邀请码？已报名的选手不受影响。">'
+                                  f'<button class="btn grey sm" type="submit">重新生成</button></form>'
+                                  f'<div class="meta">把邀请码发给受邀选手，他们在报名页输入后才能报名。</div></div>')
+                mgr_card = f"""<div class="card"><h2>管理组</h2>
+<p class="meta" style="margin-top:0">管理组成员<b>不能报名参赛</b>，但可以查看选手提交、查看排行榜、
+按赛题重测，并把作弊选手的本场总分改为 <b>-1</b>（自动棕名，原因写「比赛作弊」，排到最底）。</p>
+<table><tr><th>成员</th><th>加入时间</th><th>操作</th></tr>
+{mgr_rows or '<tr><td colspan="3">还没有添加管理成员（举办者本身有全部权限）</td></tr>'}</table>
+{add_form}{invite_box}
+<h3 style="margin-top:18px">按赛题重测</h3>
+<form method="post" action="/contest/{cid}/rejudge_problem" class="row" style="align-items:end">
+<div style="flex:2"><label>赛题</label><select name="problem_id">{pids_for_rj}</select></div>
+<div style="flex:0 0 auto"><button class="btn orange" type="submit">重测这道题的全部提交</button></div></form>
+<h3 style="margin-top:18px">记作弊（总分改为 -1）</h3>
+<form method="post" action="/contest/{cid}/cheat" class="row" style="align-items:end">
+<div style="flex:2"><label>选手（用户名或 UID）</label><input name="user" required placeholder="如 alice 或 12"></div>
+<div style="flex:0 0 auto"><button class="btn red" type="submit">改为 -1 并棕名</button></div></form>
+<p class="meta">只支持改成 -1（比赛作弊）：该选手本场总分记为 -1 并排到最后，账号同时被标记为作弊者（棕名）。</p>
+<table style="margin-top:8px"><tr><th>已被记为 -1 的选手</th><th>时间</th><th>操作</th></tr>
+{cheat_rows or '<tr><td colspan="3">无</td></tr>'}</table></div>"""
             side = f"""<aside class="detail-side">
 <div class="card"><h3>比赛信息</h3><dl class="info-list">
 <dt>比赛编号</dt><dd>{cid}</dd><dt>赛制</dt><dd>{esc(core.RULE_LABELS[cs['rule']])}</dd><dt>状态</dt><dd>{state}</dd>
@@ -293,7 +419,8 @@ class GetContestRoutesMixin:
 <div class="card"><h3>快捷入口</h3><div class="side-links">
 <a href="/contest/{cid}?tab=desc">比赛描述</a><a href="/contest/{cid}?tab=problems">题目列表</a>
 <a href="/contest/{cid}?tab=rank">排行榜</a><a href="/contest/{cid}?tab=vp">VP 虚拟参赛</a>{hack_link}
-<a href="/contest/{cid}/submissions">本赛记录</a></div></div></aside>"""
+<a href="/contest/{cid}/submissions">本赛记录</a></div></div>{sign_card}</aside>"""
+            panel = panel + mgr_card
             body = tabs + flash + top + f'<div class="detail-grid"><div class="detail-main">{panel}</div>{side}</div>'
             conn.close()
             return self.send(200, page(ct["title"], body, user, "contests"))

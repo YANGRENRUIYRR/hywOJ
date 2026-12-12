@@ -988,6 +988,8 @@ body.ide-page .CodeMirror{height:clamp(180px,calc(100vh - 300px),480px)}
 .perm-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .perm-row select{flex:1 1 0;min-width:0}
 .perm-row .btn{flex:0 0 auto}
+/* 防连点：1 秒冷却期内的按钮视觉反馈 */
+.btn.is-cooling,button.is-cooling{opacity:.55;pointer-events:none;filter:grayscale(.3)}
 """
 
 # 多组样例的增删脚本（创建/编辑题目共用）
@@ -1324,6 +1326,31 @@ def page(title, body, user=None, active="", extra_head="", extra_script="", rail
 </form>%s</header>
 <div class="%s">%s<main class="main">%s</main>%s</div>%s%s%s%s
 <script>
+/* 防连点：所有按钮 / 提交控件 1 秒内最多触发一次（连点器把讨论区打过爆）。
+   同时约束表单提交，避免多个按钮轮流点绕过。data-nothrottle 可对个别控件豁免。 */
+(function(){
+  var GAP=1000, lastBtn=new WeakMap(), lastSubmit=0;
+  function pick(t){
+    if(!t||!t.closest) return null;
+    return t.closest('button, input[type=submit], input[type=button], input[type=reset], a.btn');
+  }
+  document.addEventListener('click',function(e){
+    var b=pick(e.target);
+    if(!b||b.hasAttribute('data-nothrottle')) return;
+    var now=Date.now(), prev=lastBtn.get(b)||0;
+    if(prev && now-prev<GAP){
+      e.preventDefault(); e.stopImmediatePropagation();
+      if(b.tagName==='BUTTON'||b.tagName==='INPUT'){ b.classList.add('is-cooling'); }
+      return;
+    }
+    lastBtn.set(b,now);
+  },true);
+  document.addEventListener('submit',function(e){
+    var now=Date.now();
+    if(lastSubmit && now-lastSubmit<GAP){ e.preventDefault(); e.stopImmediatePropagation(); return; }
+    lastSubmit=now;
+  },true);
+})();
 document.addEventListener('click',function(e){
   if(e.target.closest('.side')||e.target.closest('.menu-btn')) return;
   document.body.classList.remove('nav-open');

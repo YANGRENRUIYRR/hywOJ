@@ -5,6 +5,7 @@
 """
 from .common import *
 import math as _math
+import secrets
 from .common import _TFMT, _rg, _now_str, _parse_dt, _decode_console, CREDIT_MAX, _uval
 from .problems import *
 from .judge import *
@@ -112,9 +113,304 @@ def serialize_scores(pids, mapping):
     return ",".join(str(max(0, int(mapping.get(str(p), 100) or 0))) for p in pids)
 
 
-def _is_manager(user):
-    """管理视角：超级管理员或拥有比赛管理权限。"""
-    return bool(user and (user.get("is_admin") or has_perm(user, "contest")))
+def _is_manager(user, ct=None):
+    """管理视角：超级管理员或拥有比赛管理权限；也包含本场比赛的「管理组」。"""
+    if user and (user.get("is_admin") or has_perm(user, "contest")):
+        return True
+    if ct is not None and user:
+        return is_contest_manager(_rg(ct, "id", 0), user.get("uid"))
+    return False
+
+
+# ===================== 报名 / 邀请赛 / 管理组 =====================
+
+def gen_invite_code(length=4):
+    """随机生成固定 4 位小写邀请码。"""
+    return "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(length))
+
+
+def ensure_invite_code(cid):
+    """邀请赛没有邀请码时补一个（幂等），返回邀请码。"""
+    cid = int(cid or 0)
+    if cid <= 0:
+        return ""
+    conn = db()
+    try:
+        row = conn.execute("SELECT invite_only,invite_code FROM contests WHERE id=?",
+                           (cid,)).fetchone()
+        if not row:
+            return ""
+        code = str(row["invite_code"] or "").strip()
+        if code:
+            return code
+        code = gen_invite_code()
+        conn.execute("UPDATE contests SET invite_code=? WHERE id=?", (code, cid))
+        conn.commit()
+        return code
+    finally:
+        conn.close()
+
+
+def regenerate_invite_code(cid):
+    """重新生成邀请码（只影响之后报名的人，已报名的不受影响）。"""
+    cid = int(cid or 0)
+    if cid <= 0:
+        return ""
+    code = gen_invite_code()
+    conn = db()
+    try:
+        conn.execute("UPDATE contests SET invite_code=?,invite_only=1 WHERE id=?", (code, cid))
+        conn.commit()
+    finally:
+        conn.close()
+    return code
+
+
+def contest_signup_required(ct):
+    """本场是否要求报名才能参赛（邀请赛恒为是）。"""
+    if int(_rg(ct, "invite_only", 0) or 0):
+        return True
+    return bool(int(_rg(ct, "require_signup", 0) or 0))
+
+
+def is_signed_up(cid, uid):
+    cid, uid = int(cid or 0), int(uid or 0)
+    if cid <= 0 or uid <= 0:
+        return False
+    conn = db()
+    try:
+        return bool(conn.execute("SELECT 1 FROM contest_signups WHERE contest_id=? AND uid=?",
+                                 (cid, uid)).fetchone())
+    finally:
+        conn.close()
+
+
+def signup_contest(cid, user, code=""):
+    """报名参赛。邀请赛需要正确的 4 位邀请码；管理组不可报名。
+
+    返回 (ok, msg)。
+    """
+    cid = int(cid or 0)
+    if cid <= 0 or not user:
+        return False, "比赛不存在"
+    uid = int(user.get("uid") or 0)
+    conn = db()
+    try:
+        ct = conn.execute("SELECT * FROM contests WHERE id=?", (cid,)).fetchone()
+        if not ct:
+            return False, "比赛不存在"
+        if int(ct["owner_uid"] or 0) == uid or is_contest_manager(cid, uid, conn=conn):
+            return False, "你是本场比赛的管理成员，不能报名参赛"
+        if conn.execute("SELECT 1 FROM contest_signups WHERE contest_id=? AND uid=?",
+                        (cid, uid)).fetchone():
+            return False, "你已经报名本场比赛了"
+        if int(_rg(ct, "invite_only", 0) or 0):
+            want = str(ct["invite_code"] or "").strip().lower()
+            got = (code or "").strip().lower()
+            if not want:
+                want = ensure_invite_code(cid)
+            if got != want:
+                return False, "邀请码不正确，无法报名本场邀请赛"
+        conn.execute("INSERT OR IGNORE INTO contest_signups(contest_id, uid) VALUES (?,?)",
+                     (cid, uid))
+        conn.commit()
+    finally:
+        conn.close()
+    return True, "报名成功，比赛开始后即可参赛"
+
+
+def cancel_signup(cid, uid):
+    """取消报名。比赛已经开始后不允许取消（避免赛中改名单）。"""
+    cid, uid = int(cid or 0), int(uid or 0)
+    conn = db()
+    try:
+        ct = conn.execute("SELECT * FROM contests WHERE id=?", (cid,)).fetchone()
+        if not ct:
+            return False, "比赛不存在"
+        if contest_phase(ct) != "before":
+            return False, "比赛已经开始，不能取消报名"
+        conn.execute("DELETE FROM contest_signups WHERE contest_id=? AND uid=?", (cid, uid))
+        conn.commit()
+        return True, "已取消报名"
+    finally:
+        conn.close()
+
+
+def signup_count(cid):
+    conn = db()
+    try:
+        return int(conn.execute("SELECT COUNT(*) FROM contest_signups WHERE contest_id=?",
+                                (int(cid or 0),)).fetchone()[0])
+    finally:
+        conn.close()
+
+
+def list_signups(cid, limit=500):
+    """报名名单（含排名用的用户名与 Rating）。"""
+    conn = db()
+    try:
+        return conn.execute("""SELECT s.uid, s.created_at, u.username, u.rating
+            FROM contest_signups s LEFT JOIN users u ON u.uid=s.uid
+            WHERE s.contest_id=? ORDER BY s.id LIMIT ?""",
+            (int(cid or 0), int(limit))).fetchall()
+    finally:
+        conn.close()
+
+
+# ---------- 比赛管理组 ----------
+def is_contest_manager(cid, uid, conn=None):
+    cid, uid = int(cid or 0), int(uid or 0)
+    if cid <= 0 or uid <= 0:
+        return False
+    own = conn is not None
+    if not own:
+        conn = db()
+    try:
+        return bool(conn.execute(
+            "SELECT 1 FROM contest_managers WHERE contest_id=? AND uid=?", (cid, uid)).fetchone())
+    finally:
+        if not own:
+            conn.close()
+
+
+def list_contest_managers(cid):
+    conn = db()
+    try:
+        return conn.execute("""SELECT m.uid, m.created_at, u.username, u.rating
+            FROM contest_managers m LEFT JOIN users u ON u.uid=m.uid
+            WHERE m.contest_id=? ORDER BY m.id""", (int(cid or 0),)).fetchall()
+    finally:
+        conn.close()
+
+
+def add_contest_manager(cid, key, by_uid=0):
+    """按用户名或 UID 添加管理组成员。举办者本人无需添加。返回 (ok, msg)。"""
+    cid = int(cid or 0)
+    key = (key or "").strip()
+    if cid <= 0:
+        return False, "比赛不存在"
+    if not key:
+        return False, "请填写用户名或 UID"
+    conn = db()
+    try:
+        ct = conn.execute("SELECT owner_uid,title FROM contests WHERE id=?", (cid,)).fetchone()
+        if not ct:
+            return False, "比赛不存在"
+        if key.isdigit():
+            u = conn.execute("SELECT uid,username FROM users WHERE uid=?", (int(key),)).fetchone()
+        else:
+            u = conn.execute("SELECT uid,username FROM users WHERE username=?", (key,)).fetchone()
+        if not u:
+            return False, "用户 %s 不存在" % key
+        if int(u["uid"]) == int(ct["owner_uid"] or 0):
+            return False, "举办者本来就是管理成员，无需重复添加"
+        if conn.execute("SELECT 1 FROM contest_managers WHERE contest_id=? AND uid=?",
+                        (cid, u["uid"])).fetchone():
+            return False, "%s 已经是本场管理了" % u["username"]
+        conn.execute("INSERT INTO contest_managers(contest_id,uid,by_uid) VALUES (?,?,?)",
+                     (cid, u["uid"], int(by_uid or 0)))
+        # 成为管理成员后不能再算参赛者：顺手撤掉他之前的报名
+        conn.execute("DELETE FROM contest_signups WHERE contest_id=? AND uid=?",
+                     (cid, u["uid"]))
+        conn.commit()
+        name = u["username"]
+    finally:
+        conn.close()
+    notify(u["uid"], "contest", "你被加入比赛《%s》的管理组" % _rg(ct, "title", ""),
+           body="管理组可以查看选手提交与排行榜、按赛题重测、并把作弊者的成绩改为 -1（自动棕名）。"
+                "管理组成员不能报名参赛。",
+           link="/contest/%d" % cid, actor_uid=int(by_uid or 0), actor_name="管理员")
+    return True, "已把 %s 加入管理组" % name
+
+
+def remove_contest_manager(cid, uid, by_uid=0):
+    cid, uid = int(cid or 0), int(uid or 0)
+    conn = db()
+    try:
+        cur = conn.execute("DELETE FROM contest_managers WHERE contest_id=? AND uid=?", (cid, uid))
+        conn.commit()
+        if not cur.rowcount:
+            return False, "该用户不在管理组里"
+    finally:
+        conn.close()
+    notify(uid, "contest", "你已被移出比赛 #%d 的管理组" % cid,
+           link="/contest/%d" % cid, actor_uid=int(by_uid or 0), actor_name="管理员")
+    return True, "已移出管理组"
+
+
+# ---------- 管理组：把作弊者总分改为 -1 ----------
+def set_contest_cheat(cid, uid, by_user, reason="比赛作弊"):
+    """把某位选手的赛事总分改为 -1（只支持 -1），并自动棕名。
+
+    返回 (ok, msg)。重复设置是幂等的（不会重复扣信用分）。
+    """
+    cid, uid = int(cid or 0), int(uid or 0)
+    if cid <= 0 or uid <= 0:
+        return False, "参数不合法"
+    conn = db()
+    try:
+        ct = conn.execute("SELECT * FROM contests WHERE id=?", (cid,)).fetchone()
+        if not ct:
+            return False, "比赛不存在"
+        if uid == int(ct["owner_uid"] or 0):
+            return False, "不能给举办者自己记作弊"
+        u = conn.execute("SELECT uid,username,is_admin FROM users WHERE uid=?", (uid,)).fetchone()
+        if not u:
+            return False, "用户不存在"
+        if is_admin_user(dict(u)):
+            return False, "管理员账号不可被标记作弊"
+        if conn.execute("SELECT 1 FROM contest_cheats WHERE contest_id=? AND uid=?",
+                        (cid, uid)).fetchone():
+            return False, "%s 在本场已经是 -1 了" % u["username"]
+        by_uid = int((by_user or {}).get("uid") or 0)
+        conn.execute("INSERT INTO contest_cheats(contest_id,uid,score,reason,by_uid) "
+                     "VALUES (?,?,?,?,?)", (cid, uid, -1, reason or "比赛作弊", by_uid))
+        conn.commit()
+    finally:
+        conn.close()
+    # 自动棕名 + 扣信用分（与处罚工单同一条链路）
+    from .users import punish_user          # 延迟导入，避免模块循环依赖
+    by_uid = int((by_user or {}).get("uid") or 0)
+    # 赛场管理组可能没有任何全局管理权限，管理链会拦住他们；此时按「系统处罚」记账，
+    # 权限校验已经在上面的比赛管理组判断里做过了。
+    if by_uid and not (is_admin_user(by_user) or has_any_perm(by_user)):
+        by_uid = 0
+    ok, _msg = punish_user(uid, reason=reason or "比赛作弊", by_uid=by_uid,
+                           by_name=(by_user or {}).get("username", ""))
+    if not ok:
+        # 处罚失败（例如管理员账号）时把 -1 也撤掉，避免出现「没棕名却 -1」
+        conn = db()
+        conn.execute("DELETE FROM contest_cheats WHERE contest_id=? AND uid=?", (cid, uid))
+        conn.commit()
+        conn.close()
+        return False, "标记作弊失败：%s" % _msg
+    notify(uid, "contest", "你在比赛 #%d 被判定作弊，成绩记为 -1" % cid,
+           body="原因：%s。账号已按站规标记为作弊者（棕名）。" % (reason or "比赛作弊"),
+           link="/contest/%d" % cid)
+    return True, "已把 %s 的本场总分改为 -1，并自动棕名（原因：%s）" % (u["username"], reason)
+
+
+def contest_cheat_uids(cid):
+    """本场被记为 -1 的选手。"""
+    conn = db()
+    try:
+        return {int(r["uid"]) for r in
+                conn.execute("SELECT uid FROM contest_cheats WHERE contest_id=?",
+                             (int(cid or 0),)).fetchall()}
+    finally:
+        conn.close()
+
+
+def clear_contest_cheat(cid, uid):
+    """撤销 -1（只删赛场成绩，不自动撤棕名）。"""
+    conn = db()
+    try:
+        conn.execute("DELETE FROM contest_cheats WHERE contest_id=? AND uid=?",
+                     (int(cid or 0), int(uid or 0)))
+        conn.commit()
+        return True, "已撤销本场的 -1 成绩"
+    finally:
+        conn.close()
 
 
 def contest_settings(ct):
@@ -194,6 +490,8 @@ def parse_contest_form(p):
         "hack_success_score": _i("hack_success_score", 100, 0, 10000),
         "hack_fail_penalty": _i("hack_fail_penalty", 50, 0, 10000),
         "rated": 1 if str(p.get("rated", "")) in ("1", "on", "yes", "true") else 0,
+        "invite_only": 1 if str(p.get("invite_only", "")) in ("1", "on", "yes", "true") else 0,
+        "require_signup": 1 if str(p.get("require_signup", "")) in ("1", "on", "yes", "true") else 0,
     }
 
 
@@ -215,7 +513,7 @@ def contest_board_mode(ct, user=None, now=None):
     s = contest_settings(ct)
     now = now or _now_str()
     phase = contest_phase(ct, now)
-    mgr = _is_manager(user)
+    mgr = _is_manager(user, ct)
     if not mgr and phase != "ended" and s["rule"] in ("oi", "ioi_strict"):
         return "hidden", "该赛制的排行榜在比赛结束后公布"
     if not mgr and phase == "running" and s["freeze_time"] and now >= s["freeze_time"]:
@@ -228,7 +526,7 @@ def contest_score_visible(ct, user=None, now=None):
     s = contest_settings(ct)
     if s["rule"] != "oi":
         return True
-    if _is_manager(user):
+    if _is_manager(user, ct):
         return True
     return contest_phase(ct, now) == "ended"
 
@@ -238,7 +536,7 @@ def contest_hack_available(ct, user=None, now=None):
     s = contest_settings(ct)
     if not s["hack_enabled"]:
         return False, "本场比赛未启用 Hack"
-    if _is_manager(user) or s["hack_open"] or contest_phase(ct, now) == "ended":
+    if _is_manager(user, ct) or s["hack_open"] or contest_phase(ct, now) == "ended":
         return True, ""
     return False, "比赛结束（或管理员开放 Hack 阶段）后才可进行 Hack"
 
@@ -375,7 +673,13 @@ def contest_standings(conn, ct, user=None, now=None, force_full=False, vp_mode=F
             continue
         by_user.setdefault(r["uid"], {}).setdefault(pid, []).append(r)
 
-    uids = set(by_user) | set(hack_delta)
+    # 被管理组记为 -1（比赛作弊）的选手：总分强制 -1、排在最后
+    cheat_uids = set()
+    if not vp_mode:
+        cheat_uids = {int(r["uid"]) for r in conn.execute(
+            "SELECT uid FROM contest_cheats WHERE contest_id=?", (cid,)).fetchall()}
+
+    uids = set(by_user) | set(hack_delta) | cheat_uids
     out = []
     for uid in uids:
         cells, total, solved, penalty = {}, 0.0, 0, 0
@@ -451,6 +755,13 @@ def contest_standings(conn, ct, user=None, now=None, force_full=False, vp_mode=F
             cells[pid] = cell
 
         hd = hack_delta.get(uid, 0)
+        if uid in cheat_uids:
+            # 比赛作弊：本场总分为 -1，并强制排到最底
+            out.append({"uid": uid, "username": names.get(uid, "UID %s" % uid),
+                        "cells": cells, "total": -1, "solved": 0, "penalty": 0,
+                        "hack": hd, "rank": 0, "cheat": True,
+                        "_key": (10 ** 9, 10 ** 9, 0)})
+            continue
         if rule == "icpc":
             key = (-solved, penalty, -hd)
             shown_total = solved
@@ -459,7 +770,8 @@ def contest_standings(conn, ct, user=None, now=None, force_full=False, vp_mode=F
             key = (-shown_total, penalty) if rule in ("atcoder", "codeforces") else (-shown_total,)
         out.append({"uid": uid, "username": names.get(uid, "UID %s" % uid),
                     "cells": cells, "total": shown_total, "solved": solved,
-                    "penalty": penalty, "hack": hd, "rank": 0, "_key": key})
+                    "penalty": penalty, "hack": hd, "rank": 0, "cheat": False,
+                    "_key": key})
 
     out.sort(key=lambda r: (r["_key"], r["uid"]))
     prev, rank = None, 0
@@ -886,7 +1198,7 @@ def user_name_class(uid):
         return "gz-gray"
     if _uval(u, "is_cheater", 0):
         return "name-cheater"
-    if (uid == 1 or _uval(u, "is_admin", 0) or _uval(u, "perm_user", 0)
+    if (_uval(u, "is_admin", 0) or uid == SUPER_UID or _uval(u, "perm_user", 0)
             or any(_uval(u, "perm_" + p, 0) for p, _, _ in PERMISSIONS)):
         return "name-admin"
     if not _uval(u, "guzhi_updated", ""):

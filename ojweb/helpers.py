@@ -267,7 +267,7 @@ class HelperMixin:
     def name_span(self, name, rating=None, uid=None, is_admin=0, is_senior=0):
         """用户名上色（洛谷风格）：超管紫、高级管理蓝、管理员浅蓝，其余按 Rating 取色。"""
         uid = int(uid or 0)
-        if uid == 1:
+        if core.is_super_uid(uid):
             color, cls = "#7c3aed", "super"
         elif is_senior:
             color, cls = "#1d6fc4", "senior"

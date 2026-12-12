@@ -733,9 +733,9 @@ def can_edit_problem(user, pid, owner_uid=None):
     own = st["owner_uid"] if owner_uid is None else int(owner_uid or 0)
     if uid and uid == own:
         return True, ""
-    if not (uid == 1 or has_perm(user, "problem")):
+    if not has_perm(user, "problem"):
         return False, "只有出题人或题目管理员可以操作"
-    if not st["locked"] or uid == 1 or uid == st["by"] or can_manage(user, st["by"]):
+    if not st["locked"] or is_super_uid(uid) or uid == st["by"] or can_manage(user, st["by"]):
         return True, ""
     return False, ("这道题已被题目管理员锁定（锁定人 UID %d，级别不低于你），"
                    "只有出题人与更高层管理员可以修改或解锁" % st["by"])
@@ -820,7 +820,8 @@ def update_contest(cid, fields):
                "rule", "problem_scores", "freeze_time", "penalty_min",
                "leduo_decay", "leduo_floor", "cf_submit_penalty", "cf_time_penalty",
                "cf_min_ratio", "hack_enabled", "hack_success_score",
-               "hack_fail_penalty", "hack_open", "rated"]
+               "hack_fail_penalty", "hack_open", "rated",
+               "invite_only", "invite_code", "require_signup"]
     sets = ",".join(f"{k}=?" for k in allowed if k in fields)
     vals = [fields[k] for k in allowed if k in fields]
     if sets:

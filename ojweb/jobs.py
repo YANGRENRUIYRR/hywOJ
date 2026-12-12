@@ -82,9 +82,9 @@ def _worker_loop():
                 task["finished_at"] = time.time()
 
 
-def start_rejudge_job(kind, target, label, silent=False, status_filter=""):
+def start_rejudge_job(kind, target, label, silent=False, status_filter="", problem_id=0):
     """把一次重测任务追加到队列末尾，返回 (任务号, 提交条数, 错误信息)。"""
-    sids = core.list_rejudge_targets(kind, target, status_filter)
+    sids = core.list_rejudge_targets(kind, target, status_filter, problem_id=problem_id)
     if not sids:
         return None, 0, "没有需要重测的提交"
     with _RJ_LOCK:

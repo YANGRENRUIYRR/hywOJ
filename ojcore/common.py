@@ -228,7 +228,35 @@ def init_db():
         hack_enabled INTEGER DEFAULT 0,
         hack_success_score INTEGER DEFAULT 100,
         hack_fail_penalty INTEGER DEFAULT 50,
-        hack_open INTEGER DEFAULT 0
+        hack_open INTEGER DEFAULT 0,
+        invite_only INTEGER DEFAULT 0,      -- 邀请赛：报名必须输入邀请码
+        invite_code TEXT DEFAULT '',        -- 4 位小写邀请码
+        require_signup INTEGER DEFAULT 0    -- 必须报名才能参赛（邀请赛恒为 1）
+    );
+    CREATE TABLE IF NOT EXISTS contest_signups (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        contest_id INTEGER NOT NULL,
+        uid INTEGER NOT NULL,
+        created_at TEXT DEFAULT (datetime('now','localtime')),
+        UNIQUE(contest_id, uid)
+    );
+    CREATE TABLE IF NOT EXISTS contest_managers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        contest_id INTEGER NOT NULL,
+        uid INTEGER NOT NULL,
+        by_uid INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now','localtime')),
+        UNIQUE(contest_id, uid)
+    );
+    CREATE TABLE IF NOT EXISTS contest_cheats (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        contest_id INTEGER NOT NULL,
+        uid INTEGER NOT NULL,
+        score INTEGER DEFAULT -1,
+        reason TEXT DEFAULT '',
+        by_uid INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT (datetime('now','localtime')),
+        UNIQUE(contest_id, uid)
     );
     CREATE TABLE IF NOT EXISTS submissions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -436,6 +464,9 @@ def init_db():
         ("hack_open", "INTEGER DEFAULT 0"),             # 管理员手动开放 Hack 阶段
         ("rated", "INTEGER DEFAULT 0"),                 # 是否计入 Rating
         ("rating_done", "INTEGER DEFAULT 0"),           # Rating 是否已结算
+        ("invite_only", "INTEGER DEFAULT 0"),           # 邀请赛（报名需邀请码）
+        ("invite_code", "TEXT DEFAULT ''"),             # 4 位小写邀请码
+        ("require_signup", "INTEGER DEFAULT 0"),        # 必须报名才能参赛
     ]
     for col, ddl in _contest_extra:
         if col not in ccols:
@@ -828,7 +859,7 @@ def can_see(user, domain, owner_uid=None, perm=None):
     if not user:
         return False
     try:
-        if int(user.get("uid") or 0) == 1 or user.get("is_admin"):
+        if is_admin_user(user):
             return True
     except (TypeError, ValueError):
         pass
@@ -970,7 +1001,7 @@ def has_perm(user, perm):
     """
     if not user:
         return False
-    if user.get("is_admin") or user.get("uid") == 1:
+    if is_admin_user(user):
         return True
     if perm == "user":
         return bool(user.get("perm_ticket") or user.get("perm_user"))
@@ -996,7 +1027,7 @@ def user_level(user):
     """管理级别：super（uid 1）/ senior（高级管理）/ admin（有任一管理权限）/ user。"""
     if not user:
         return "user"
-    if int(user.get("uid") or 0) == 1 or user.get("is_admin"):
+    if is_admin_user(user):
         return "super"
     if user.get("is_senior"):
         return "senior"
@@ -1005,10 +1036,10 @@ def user_level(user):
 
 def set_senior(uid, on, actor_uid=0):
     """指定 / 取消高级管理。只有超级管理员（uid=1）能调用，uid=1 自身不可被降级。"""
-    if int(actor_uid or 0) != 1:
+    if not is_super_uid(actor_uid):
         return False, "只有超级管理员可以指定高级管理"
     uid = int(uid or 0)
-    if uid <= 0 or uid == 1:
+    if uid <= 0 or uid == SUPER_UID:
         return False, "该账号不能设置为高级管理"
     conn = db()
     conn.execute("UPDATE users SET is_senior=? WHERE uid=?", (1 if on else 0, uid))
@@ -1057,7 +1088,7 @@ def set_perms(uid, perm_dict, actor_uid=1):
     actor_uid 是「谁在改」：只有超级管理员（uid=1）能动 SUPER_ONLY_PERMS
     （备份 / 分配权限），其他有 grant 权限的人改动会被静默忽略（保留原值）。
     """
-    if uid == 1:
+    if uid == SUPER_UID:
         return False, "超级管理员权限不可修改"
     ok, gmsg = manage_guard(actor_uid, uid, "该用户")
     if not ok:
@@ -1071,7 +1102,7 @@ def set_perms(uid, perm_dict, actor_uid=1):
             cur[p] = bool(row["v"]) if row else False
         return cur[p]
 
-    is_super = int(actor_uid or 0) == 1
+    is_super = is_super_uid(actor_uid)
     for p, _, _ in PERMISSIONS:
         if p not in perm_dict:
             continue
@@ -1105,17 +1136,58 @@ def perm_count(user):
     return sum(1 for p, _, _ in PERMISSIONS if has_perm(user, p))
 
 
+SUPER_UID = 1          # 超级管理员固定 UID
+
+
+def _uget(user, key, default=0):
+    """从 dict 或 sqlite3.Row 里取字段（Row 没有 .get，直接调会 AttributeError）。"""
+    if not user:
+        return default
+    try:
+        v = user.get(key, default)
+        return default if v is None else v
+    except AttributeError:
+        pass
+    try:
+        v = user[key]
+        return default if v is None else v
+    except (KeyError, IndexError, TypeError):
+        return default
+
+
+def is_super(user):
+    """是否是超级管理员（UID 1）。
+
+    只有**真的仅超管可做**的事情才用它（指定高级管理、授予 backup/grant、
+    超管账号自身的保护）。普通的「是不是管理员」判断请用 is_admin_user 或 has_perm，
+    不要再到处写 uid == 1。
+    """
+    try:
+        return int(_uget(user, "uid") or 0) == SUPER_UID
+    except (TypeError, ValueError):
+        return False
+
+
+def is_super_uid(uid):
+    """按裸 UID 判断是否是超级管理员（没有用户 dict 时的场景）。"""
+    try:
+        return int(uid or 0) == SUPER_UID
+    except (TypeError, ValueError):
+        return False
+
+
+def is_admin_user(user):
+    """是否是站内管理员（is_admin=1，含超管）。看完这段就不要再写 uid == 1。"""
+    return bool(_uget(user, "is_admin")) or is_super(user)
+
+
 def manage_rank(user):
     """管理链排位，愈大愈高。返回 (管理项数量, 是否高级管理)。"""
     if not user:
         return (-1, 0)
-    try:
-        uid = int(user.get("uid") or 0)
-    except (TypeError, ValueError):
-        uid = 0
-    if uid == 1 or user.get("is_admin"):
+    if is_admin_user(user):
         return (99, 9)
-    return (perm_count(user), 1 if user.get("is_senior") else 0)
+    return (perm_count(user), 1 if _uget(user, "is_senior") else 0)
 
 
 def user_row(uid):
@@ -1149,7 +1221,7 @@ def can_manage(actor, target_uid):
         return False
     if auid <= 0 or tuid <= 0 or auid == tuid:
         return False
-    if tuid == 1:                      # 超管谁都不能动
+    if tuid == SUPER_UID:              # 超管谁都不能动
         return False
     tr = manage_rank_of(tuid)
     if tr is None:
@@ -1165,7 +1237,7 @@ def manage_guard(actor_uid, target_uid, what="该用户"):
         actor_uid = 0
     if not actor_uid:
         return True, ""
-    if actor_uid == 1:
+    if is_super_uid(actor_uid):
         return True, ""
     actor = user_row(actor_uid)
     if not actor:

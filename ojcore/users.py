@@ -724,7 +724,7 @@ def mute_left_text(user):
 
 def mute_user(uid, days=0, reason="", by_uid=0):
     """禁言用户。days<=0 表示永久。"""
-    if uid == 1:
+    if uid == SUPER_UID:
         return False, "超级管理员不可禁言"
     ok, gmsg = manage_guard(by_uid, uid)
     if not ok:
@@ -800,7 +800,7 @@ def punish_user(uid, reason="", credit_delta=20, by_uid=0, by_name=""):
 
     可重复处罚（叠加扣分），超级管理员与管理员账号不可被处罚。
     """
-    if uid == 1:
+    if uid == SUPER_UID:
         return False, "超级管理员不可处罚"
     ok, gmsg = manage_guard(by_uid, uid)
     if not ok:
