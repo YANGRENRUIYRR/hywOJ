@@ -22,14 +22,25 @@ export async function proxyPaintRequest(req, res, url) {
   delete headers.host;
   headers['x-forwarded-host'] = req.headers.host || '';
   const options = { hostname: target.host, port: target.port, path: target.path, method: req.method, headers };
+  // The upstream can reset the connection mid-response when the board crashes
+  // or restarts. An unhandled socket error would take down the whole OJ process,
+  // so every failure path must end the client response instead of throwing.
+  const fail = () => {
+    if (res.writableEnded || res.destroyed) return;
+    if (!res.headersSent) {
+      res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '冬日绘版服务未启动' }));
+    } else {
+      res.destroy();
+    }
+  };
   const proxyReq = http.request(options, proxyRes => {
+    proxyRes.on('error', fail);
     res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
     proxyRes.pipe(res);
   });
-  proxyReq.on('error', () => {
-    if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: '冬日绘版服务未启动' }));
-  });
+  proxyReq.on('error', fail);
+  req.on('error', () => proxyReq.destroy());
   req.pipe(proxyReq);
 }
 
@@ -42,7 +53,9 @@ export async function proxyPaintUpgrade(req, socket, head, pathname, search) {
   const proxyReq = http.request({
     hostname: target.host, port: target.port, path: target.path, method: 'GET', headers,
   });
+  let upgraded = false;
   proxyReq.on('upgrade', (proxyRes, proxySocket, proxyHead) => {
+    upgraded = true;
     socket.write('HTTP/1.1 101 Switching Protocols\r\n');
     for (const [k, v] of Object.entries(proxyRes.headers)) {
       if (Array.isArray(v)) socket.write(`${k}: ${v.join(', ')}\r\n`);
@@ -50,13 +63,23 @@ export async function proxyPaintUpgrade(req, socket, head, pathname, search) {
     }
     socket.write('\r\n');
     if (proxyHead.length) socket.write(proxyHead);
+    // Either side may be reset when the board crashes. Attach error handlers to
+    // both tunnels and tear down the pair; an unhandled error here used to kill
+    // the whole Node process on a simple paintboard restart.
+    proxySocket.on('error', () => socket.destroy());
+    socket.on('error', () => proxySocket.destroy());
     proxySocket.pipe(socket);
     socket.pipe(proxySocket);
     if (head.length) proxySocket.write(head);
   });
   proxyReq.on('error', () => {
-    socket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n');
-    socket.destroy();
+    if (socket.destroyed) return;
+    if (upgraded) socket.destroy();
+    else {
+      socket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+      socket.destroy();
+    }
   });
+  req.on('error', () => proxyReq.destroy());
   proxyReq.end();
 }
