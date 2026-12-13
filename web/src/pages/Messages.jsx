@@ -52,7 +52,7 @@ export default function Messages() {
       {chat ? <>
         <div style={{ maxHeight: 460, overflowY: 'auto', paddingRight: 6 }}>
           {chat.messages?.map(m => <div key={m.id} style={{ display: 'flex', justifyContent: Number(m.sender_uid) === Number(me.uid) ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
-            <div style={{ maxWidth: '72%', padding: '8px 13px', borderRadius: 12, background: Number(m.sender_uid) === Number(me.uid) ? 'var(--primary)' : '#eef2f8', color: Number(m.sender_uid) === Number(me.uid) ? '#fff' : 'var(--text)' }}>
+            <div style={{ maxWidth: '72%', padding: '8px 13px', borderRadius: 12, background: Number(m.sender_uid) === Number(me.uid) ? 'var(--primary)' : 'var(--ui-panel-color, var(--bg))', color: Number(m.sender_uid) === Number(me.uid) ? '#fff' : 'var(--text)' }}>
               <div>{m.content}</div><div style={{ fontSize: 11, opacity: .7, marginTop: 3 }}>{m.created_at}</div>
             </div>
           </div>)}
