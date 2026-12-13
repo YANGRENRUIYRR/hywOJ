@@ -296,9 +296,9 @@ export default function App() {
         <div className="content-shell">
           <Topbar />
           <main className="main-area">
-            {/* 页面切换不做 JS 动画：framer 的 initial opacity:0 在无 rAF 的环境
-                （部分无头浏览器 / 关闭动画的客户端）会让整页停在不可见状态。v2 本来就是直切。 */}
-            <div key={loc.pathname} className="page-fade">
+            {/* 页面切换完全不做淡入：任何从 opacity:0 起的动画在无 rAF / 抢首帧的
+                环境里都可能整页不可见；v2 本来就是直切，这里保持一致。 */}
+            <div key={loc.pathname}>
                 <Suspense fallback={<PageFallback />}>
                   <Routes location={loc}>
                     <Route path="/" element={<Home />} />
