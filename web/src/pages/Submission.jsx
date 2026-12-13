@@ -1,25 +1,27 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { get, del } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, StatusTag, UserLink, Empty } from '../components/Common.jsx';
+import { Card, StatusTag, UserLink, Empty, LoadError } from '../components/Common.jsx';
 
 export default function Submission() {
   const { sid } = useParams();
   const { me, toast } = useApp();
   const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const timerRef = useRef(null);
 
-  useEffect(() => {
-    let timer;
-    const load = () => get(`/submissions/${sid}`).then(r => {
-      setData(r.submission);
-      if (['PENDING', 'JUDGING'].includes(r.submission.status)) timer = setTimeout(load, 1200);
-    }).catch(e => toast(e.message, 'error'));
-    load();
-    return () => clearTimeout(timer);
+  const load = useCallback(() => {
+    setLoadError(null);
+    return get(`/submissions/${sid}`).then(r => {
+      setData(r.submission); setLoadError(null);
+      if (['PENDING', 'JUDGING'].includes(r.submission.status)) timerRef.current = setTimeout(load, 1200);
+    }).catch(e => { setData(null); setLoadError(e); });
   }, [sid]);
+  useEffect(() => { load(); return () => clearTimeout(timerRef.current); }, [load]);
 
+  if (loadError) return <Card><LoadError error={loadError} onRetry={load} /></Card>;
   if (!data) return <Card>加载中…</Card>;
   const s = data;
   const results = s.detail_obj?.results || [];

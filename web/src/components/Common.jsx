@@ -39,6 +39,19 @@ export function Loading({ text = '正在加载…' }) {
   </div>;
 }
 
+// Shared load-failure state: permission errors (403 or a permission-denied message)
+// show a clear "权限不足" instead of leaving the page stuck on "加载中…".
+export function LoadError({ error, onRetry }) {
+  const msg = typeof error === 'string' ? error : (error?.message || '加载失败');
+  const denied = error?.status === 403 || /权限|无权|forbidden|unauthor/i.test(msg);
+  const text = denied ? '权限不足' : msg;
+  return <div className="empty">
+    <div className="icon"><i className={`fa-solid ${denied ? 'fa-lock' : 'fa-triangle-exclamation'}`} aria-hidden="true" /></div>
+    <div>{text}</div>
+    {onRetry && <button className="btn sm" style={{ marginTop: 12 }} onClick={onRetry}>重试</button>}
+  </div>;
+}
+
 export function Pager({ page, size, total, onChange }) {
   const pages = Math.ceil((total || 0) / (size || 20));
   if (pages <= 1) return null;

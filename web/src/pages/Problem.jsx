@@ -6,7 +6,7 @@ import { cpp } from '@codemirror/lang-cpp';
 import { python } from '@codemirror/lang-python';
 import { get, post, del, put } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Empty, useConfirm, DifficultyTag, TagPill } from '../components/Common.jsx';
+import { Card, Empty, LoadError, useConfirm, DifficultyTag, TagPill } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 
 const TEMPLATES = {
@@ -21,6 +21,7 @@ export default function Problem({ ide = false }) {
   const nav = useNavigate();
   const confirm = useConfirm();
   const [p, setP] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [tagColors, setTagColors] = useState({});
   const [myLists, setMyLists] = useState([]);
   const [listPick, setListPick] = useState('');
@@ -29,7 +30,10 @@ export default function Problem({ ide = false }) {
   const [console, setConsole] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const load = () => get(`/problems/${pid}`).then(setP).catch(e => toast(e.message, 'error'));
+  const load = () => {
+    setLoadError(null);
+    return get(`/problems/${pid}`).then(r => { setP(r); setLoadError(null); }).catch(e => { setP(null); setLoadError(e); });
+  };
   useEffect(() => { load(); }, [pid]);
   useEffect(() => { get('/tags').then(r => setTagColors(Object.fromEntries((r.tags || []).map(t => [t.name, t.color])))).catch(() => {}); }, []);
   useEffect(() => {
@@ -64,6 +68,7 @@ export default function Problem({ ide = false }) {
     finally { setBusy(false); }
   }
 
+  if (loadError) return <Card><LoadError error={loadError} onRetry={load} /></Card>;
   if (!p) return <Card><div className="empty">加载中…</div></Card>;
 
   const st = p.statement || {};

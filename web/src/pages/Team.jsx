@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { get, post, put } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Empty, UserLink, MdEditor } from '../components/Common.jsx';
+import { Card, Modal, Empty, UserLink, MdEditor, LoadError } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 
 const TABS = [['', '首页'], ['members', '成员'], ['problems', '题库'], ['lists', '题单'], ['contests', '比赛']];
@@ -15,6 +15,7 @@ export default function Team() {
   const tab = TABS.some(([k]) => k === (paramTab || '')) ? (paramTab || '') : '';
 
   const [team, setTeam] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [members, setMembers] = useState([]);
   const [items, setItems] = useState([]);
   const [canManage, setCanManage] = useState(false);
@@ -24,9 +25,10 @@ export default function Team() {
   const [addValue, setAddValue] = useState('');
 
   const load = useCallback(async () => {
+    setLoadError(null);
     try {
       const base = await get(`/teams/${id}`);
-      setTeam(base.team); setCanManage(!!base.team?.can_manage);
+      setTeam(base.team); setCanManage(!!base.team?.can_manage); setLoadError(null);
       setForm({ name: base.team?.name || '', description: base.team?.description || '', join_mode: base.team?.join_mode || 'open' });
       const suffix = tab ? `/${tab}` : '';
       if (tab === 'members') {
@@ -41,7 +43,7 @@ export default function Team() {
           setPending(statuses);
         }
       }
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { setTeam(null); setLoadError(e); }
   }, [id, tab, toast]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setAddValue(''); }, [tab]);
@@ -59,6 +61,7 @@ export default function Team() {
     catch (e) { toast(e.message, 'error'); }
   }
 
+  if (loadError) return <Card title="团队"><LoadError error={loadError} onRetry={load} /></Card>;
   if (!team) return <Card title="团队"><div className="empty">加载中…</div></Card>;
 
   const timeState = c => {

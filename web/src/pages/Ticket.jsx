@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, post, put } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, UserLink, Modal, MdEditor, Pager } from '../components/Common.jsx';
+import { Card, UserLink, Modal, MdEditor, Pager, LoadError } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 import { ticketKindLabel, ticketStatusInfo, isTicketClosed } from '../tickets.js';
 
@@ -10,13 +10,17 @@ export default function Ticket() {
   const { id } = useParams();
   const { me, toast } = useApp();
   const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [content, setContent] = useState('');
   const [childId, setChildId] = useState('');
   const [page, setPage] = useState(1);
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState({ title: '', content: '' });
 
-  const load = () => get(`/tickets/${id}?page=${page}`).then(setData).catch(e => toast(e.message, 'error'));
+  const load = () => {
+    setLoadError(null);
+    return get(`/tickets/${id}?page=${page}`).then(r => { setData(r); setLoadError(null); }).catch(e => { setData(null); setLoadError(e); });
+  };
   useEffect(() => { load(); }, [id, page]);
 
   async function linkChild() {
@@ -48,6 +52,7 @@ export default function Ticket() {
     catch (e) { toast(e.message, 'error'); }
   }
 
+  if (loadError) return <Card><LoadError error={loadError} onRetry={load} /></Card>;
   if (!data) return <Card>加载中…</Card>;
   const t = data.ticket;
   return <div>

@@ -1,14 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, post, del } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Empty, UserLink } from '../components/Common.jsx';
+import { Card, Empty, UserLink, LoadError } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 
 export default function Contest() {
   const { cid } = useParams();
   const { me, toast } = useApp();
   const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [board, setBoard] = useState(null);
   const [tab, setTab] = useState('board');
   const [vpMode, setVpMode] = useState(false);
@@ -23,15 +24,16 @@ export default function Contest() {
   };
   useEffect(() => { reloadMgr(); }, [data?.signup?.is_manager, cid]);
 
+  const load = useCallback(() => {
+    get(`/contests/${cid}`).then(r => { setData(r); setLoadError(null); })
+      .catch(e => { setData(null); setLoadError(e); });
+    get(`/contests/${cid}/standings${vpMode ? '?vp=1' : ''}`).then(setBoard).catch(() => {});
+  }, [cid, vpMode]);
   useEffect(() => {
-    const load = () => {
-      get(`/contests/${cid}`).then(setData).catch(e => toast(e.message, 'error'));
-      get(`/contests/${cid}/standings${vpMode ? '?vp=1' : ''}`).then(setBoard).catch(() => {});
-    };
     load();
     const t = setInterval(load, 15000);
     return () => clearInterval(t);
-  }, [cid, vpMode]);
+  }, [load]);
 
   async function signupAction(action, body = {}) {
     try { const r = await post(`/contests/${cid}/${action}`, body); toast(r.message || '操作成功', 'success'); }
@@ -44,6 +46,7 @@ export default function Contest() {
     catch (e) { toast(e.message, 'error'); }
   }
 
+  if (loadError) return <Card><LoadError error={loadError} onRetry={load} /></Card>;
   if (!data) return <Card>加载中…</Card>;
   const ct = data.contest;
   const phase = data.phase;
