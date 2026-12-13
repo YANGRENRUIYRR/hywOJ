@@ -15,6 +15,8 @@ const KINDS = {
   audit: ['审核', 'fa-clipboard-check'],
   contest: ['比赛', 'fa-trophy'],
   permission: ['权限', 'fa-user-shield'],
+  rating: ['Rating', 'fa-chart-line'],
+  solution: ['题解', 'fa-file-lines'],
 };
 
 // 通知中心（v2 的 /notifications）：全部 / 只看未读，点条目自动标为已读并跳到目标页。
@@ -61,7 +63,8 @@ export default function Notifications() {
         <div className="notif-list">
           {data.items.map(n => {
             const [label, icon] = KINDS[n.kind] || ['通知', 'fa-bell'];
-            return <button key={n.id} type="button" className={`notif ${n.is_read ? '' : 'unread'}`} onClick={() => open(n)}>
+            return <div key={n.id} role="button" tabIndex={0} className={`notif ${n.is_read ? '' : 'unread'}`}
+              onClick={() => open(n)} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && open(n)}>
               <span className="notif-dot" aria-hidden="true" />
               <span className="notif-icon"><i className={`fa-solid ${icon}`} aria-hidden="true" /></span>
               <span className="notif-main">
@@ -74,7 +77,7 @@ export default function Notifications() {
                 </span>
               </span>
               {n.link && <i className="fa-solid fa-chevron-right notif-go" aria-hidden="true" />}
-            </button>;
+            </div>;
           })}
         </div>
         <Pager page={page} size={30} total={data.total} onChange={setPage} />
