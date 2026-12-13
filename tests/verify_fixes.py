@@ -98,6 +98,9 @@ def _start_isolated_server():
         else:
             shutil.copy2(src, dst)
     env = dict(os.environ, HYWOJ_PORT=str(PORT), HYWOJ_ALLOW_UNSANDBOXED="1",
+               # 回归脚本从 127.0.0.1 连续发几百个请求，会触发「每 IP 每秒 10 次」的
+               # 生产限流；限流本身用独立实例单独验证，这里关掉以免误伤其它断言。
+               HYWOJ_RATE_LIMIT="0",
                PYTHONIOENCODING="utf-8")
     if _GIT:
         # 假上游：空裸仓库 + 指向它的 HYWOJ_UPDATE_REPO
@@ -2555,6 +2558,178 @@ record("V86", "contest manager group: cannot sign up, can mark cheating -1 and r
                   _urow86["is_cheater"], _urow86["cheat_reason"]],
         "rank_has_minus1": _rank86, "rejudge": [_st86rj, _rj86],
         "plain_user": _st86deny})
+
+# ===================== V87 站务版帖子：高级管理/超管可修改他人公告 =====================
+_c87a, _c87b, _c87c = Client(), Client(), Client()
+for _n87, _c87 in (("v87senior1", _c87a), ("v87senior2", _c87b), ("v87plain", _c87c)):
+    _c87.post("/register", {"username": _n87, "password": "Passw0rd!x"})
+_u87 = {r["username"]: r["uid"] for r in dbq("SELECT uid,username FROM users WHERE username LIKE 'v87%'")}
+dbx("UPDATE users SET is_senior=1 WHERE uid=?", (_u87["v87senior1"],))
+dbx("UPDATE users SET is_senior=1 WHERE uid=?", (_u87["v87senior2"],))
+_st87new, _b87new, _h87new = _c87a.post("/discuss/new", {
+    "board": "notice", "title": "v87-original-notice", "content": "original"})
+_p87 = loc_id(_h87new, r"/discuss/(\d+)")
+# 另一个高级管理可以改，超管也可以改
+_st87other, _b87other, _ = _c87b.post("/discuss/%d/edit" % _p87,
+                                      {"title": "v87-edited-by-senior", "content": "edit1"})
+_t87a = dbq("SELECT title FROM discussions WHERE id=?", (_p87,))[0]["title"]
+_st87super, _b87super, _ = admin.post("/discuss/%d/edit" % _p87,
+                                      {"title": "v87-edited-by-super", "content": "edit2"})
+_t87b = dbq("SELECT title FROM discussions WHERE id=?", (_p87,))[0]["title"]
+# 普通用户仍然不能改
+_st87plain, _b87plain, _ = _c87c.post("/discuss/%d/edit" % _p87,
+                                      {"title": "v87-hijack", "content": "x"})
+_t87c = dbq("SELECT title FROM discussions WHERE id=?", (_p87,))[0]["title"]
+record("V87", "senior/super can edit any notice-board post; ordinary users cannot",
+       _p87 > 0 and _st87other == 303 and _t87a == "v87-edited-by-senior"
+       and _st87super == 303 and _t87b == "v87-edited-by-super"
+       and _st87plain == 403 and _t87c == "v87-edited-by-super",
+       {"post": _p87, "senior": [_st87other, _t87a], "super": [_st87super, _t87b],
+        "plain": [_st87plain, _t87c]})
+
+# ===================== V88 工单发布者：每张工单每天可修改一次 =====================
+_c88a, _c88b = Client(), Client()
+for _n88, _c88 in (("v88author", _c88a), ("v88other", _c88b)):
+    _c88.post("/register", {"username": _n88, "password": "Passw0rd!x"})
+_st88new, _b88new, _h88new = _c88a.post("/tickets/new", {
+    "kind": "consult", "title": "v88-ticket-old", "content": "old body"})
+_tid88 = loc_id(_h88new, r"/ticket/(\d+)")
+_st88edit, _b88edit, _h88edit = _c88a.post("/ticket/%d/edit" % _tid88,
+                                           {"title": "v88-ticket-new", "content": "new body"})
+_r88a = dbq("SELECT title,content,author_edited_at FROM tickets WHERE id=?", (_tid88,))[0]
+_st88again, _b88again, _ = _c88a.post("/ticket/%d/edit" % _tid88,
+                                      {"title": "v88-ticket-second", "content": "x"})
+_r88b = dbq("SELECT title FROM tickets WHERE id=?", (_tid88,))[0]["title"]
+_st88other, _b88other, _ = _c88b.post("/ticket/%d/edit" % _tid88,
+                                      {"title": "v88-hijack", "content": "x"})
+# 把时间改到昨天 → 新的一天可以再改一次
+dbx("UPDATE tickets SET author_edited_at=datetime('now','localtime','-1 day') WHERE id=?", (_tid88,))
+_st88next, _b88next, _ = _c88a.post("/ticket/%d/edit" % _tid88,
+                                    {"title": "v88-ticket-next-day", "content": "next day"})
+_r88c = dbq("SELECT title FROM tickets WHERE id=?", (_tid88,))[0]["title"]
+record("V88", "ticket author can edit own ticket once per day (per ticket)",
+       _tid88 > 0 and _st88edit == 303 and _r88a["title"] == "v88-ticket-new"
+       and bool(_r88a["author_edited_at"]) and _st88again == 200
+       and "每天只能修改一次" in (_b88again or "") and _r88b == "v88-ticket-new"
+       and _st88other == 403 and _st88next == 303 and _r88c == "v88-ticket-next-day",
+       {"ticket": _tid88, "first": _st88edit, "second": [_st88again, _r88b],
+        "other": _st88other, "next_day": [_st88next, _r88c]})
+
+# ===================== V89 高级管理 / 超管可删除任意评论 =====================
+_c89s, _c89n = Client(), Client()
+for _n89, _c89 in (("v89senior", _c89s), ("v89plain", _c89n)):
+    _c89.post("/register", {"username": _n89, "password": "Passw0rd!x"})
+_u89s = dbq("SELECT uid FROM users WHERE username='v89senior'")[0]["uid"]
+dbx("UPDATE users SET is_senior=1 WHERE uid=?", (_u89s,))
+_st89post, _b89post, _h89post = admin.post("/discuss/new", {
+    "board": "academic", "title": "v89-comment-post", "content": "body"})
+_p89 = loc_id(_h89post, r"/discuss/(\d+)")
+# 超管的评论 → 高级管理能删
+_st89r1, _b89r1, _ = admin.post("/discuss/%d/reply" % _p89, {"content": "v89-super-comment"})
+_r89a = dbq("SELECT MAX(id) AS id FROM discussion_replies WHERE post_id=?", (_p89,))[0]["id"]
+_st89del_senior, _b89del_senior, _ = _c89s.post(
+    "/discuss/%d/reply/%d/delete" % (_p89, _r89a), {})
+_n89a = dbq("SELECT COUNT(*) AS n FROM discussion_replies WHERE id=?", (_r89a,))[0]["n"]
+# 高级管理的评论 → 超管能删
+_st89r2, _b89r2, _ = _c89s.post("/discuss/%d/reply" % _p89, {"content": "v89-senior-comment"})
+_r89b = dbq("SELECT MAX(id) AS id FROM discussion_replies WHERE post_id=?", (_p89,))[0]["id"]
+_st89del_super, _b89del_super, _ = admin.post(
+    "/discuss/%d/reply/%d/delete" % (_p89, _r89b), {})
+_n89b = dbq("SELECT COUNT(*) AS n FROM discussion_replies WHERE id=?", (_r89b,))[0]["n"]
+# 普通用户删不掉高级管理的评论
+_st89r3, _b89r3, _ = _c89s.post("/discuss/%d/reply" % _p89, {"content": "v89-senior-comment2"})
+_r89c = dbq("SELECT MAX(id) AS id FROM discussion_replies WHERE post_id=?", (_p89,))[0]["id"]
+_st89del_plain, _b89del_plain, _ = _c89n.post(
+    "/discuss/%d/reply/%d/delete" % (_p89, _r89c), {})
+_n89c = dbq("SELECT COUNT(*) AS n FROM discussion_replies WHERE id=?", (_r89c,))[0]["n"]
+record("V89", "senior and super admins can delete any comment; ordinary users cannot",
+       _p89 > 0 and _st89del_senior == 303 and _n89a == 0
+       and _st89del_super == 303 and _n89b == 0
+       and _st89del_plain == 403 and _n89c == 1,
+       {"post": _p89, "senior_delete": [_st89del_senior, _n89a],
+        "super_delete": [_st89del_super, _n89b],
+        "plain_delete": [_st89del_plain, _n89c]})
+
+# ===================== V90 团队：五个页面 + 工单申请公开赛 =====================
+_c90o, _c90m = Client(), Client()
+for _n90, _c90 in (("v90owner", _c90o), ("v90member", _c90m)):
+    _c90.post("/register", {"username": _n90, "password": "Passw0rd!x"})
+_u90o = dbq("SELECT uid FROM users WHERE username='v90owner'")[0]["uid"]
+_u90m = dbq("SELECT uid FROM users WHERE username='v90member'")[0]["uid"]
+_st90new, _b90new, _h90new = _c90o.post("/teams/new", {
+    "name": "v90team", "description": "team desc", "join_mode": "open"})
+_t90 = loc_id(_h90new, r"/team/(\d+)")
+# 同一用户只能创建一个团队：再次创建回到自己的团队
+_st90dup, _b90dup, _h90dup = _c90o.post("/teams/new", {
+    "name": "v90team-second", "join_mode": "open"})
+_pages90 = {}
+for _tab90 in ("", "/members", "/problems", "/lists", "/contests"):
+    _pages90[_tab90 or "home"] = _c90o.get("/team/%d%s" % (_t90, _tab90))[0]
+# 列表页可见
+_st90list, _b90list, _ = _c90m.get("/teams")
+# 普通用户加入团队
+_st90join, _b90join, _ = _c90m.post("/team/%d/join" % _t90, {})
+_role90 = (dbq("SELECT role FROM team_members WHERE team_id=? AND uid=?", (_t90, _u90m))
+           or [{"role": ""}])[0]["role"]
+_st90members, _b90members, _ = _c90o.get("/team/%d/members" % _t90)
+# 普通成员不能往团队题库加题；团长可以
+_p90, _ = create_problem(admin, "v90-team-problem")
+_st90addm, _b90addm, _ = _c90m.post("/team/%d/problems/add" % _t90,
+                                    {"problem_id": str(_p90)})
+_n90m = dbq("SELECT COUNT(*) AS n FROM team_problems WHERE team_id=? AND problem_id=?",
+            (_t90, _p90))[0]["n"]
+_st90addp, _b90addp, _ = _c90o.post("/team/%d/problems/add" % _t90,
+                                    {"problem_id": str(_p90)})
+_n90p = dbq("SELECT COUNT(*) AS n FROM team_problems WHERE team_id=? AND problem_id=?",
+            (_t90, _p90))[0]["n"]
+# 题单
+_l90 = db_insert("INSERT INTO problem_lists (owner_uid,owner_name,title,description,domain) "
+                 "VALUES (?,?,?,?,?)", (uid1, "admin", "v90-team-list", "d", "public"))
+_st90addl, _b90addl, _ = _c90o.post("/team/%d/lists/add" % _t90, {"list_id": str(_l90)})
+_n90l = dbq("SELECT COUNT(*) AS n FROM team_lists WHERE team_id=? AND list_id=?",
+            (_t90, _l90))[0]["n"]
+# 比赛 + 工单申请公开（用团队自己的隐藏比赛，作者本人才看得见）
+_c90ct, _ = create_contest(_c90o, "v90-team-contest", domain="hidden")
+_st90addc, _b90addc, _ = _c90o.post("/team/%d/contests/add" % _t90,
+                                    {"contest_id": str(_c90ct)})
+_n90c = dbq("SELECT COUNT(*) AS n FROM team_contests WHERE team_id=? AND contest_id=?",
+            (_t90, _c90ct))[0]["n"]
+_st90apply, _b90apply, _h90apply = _c90o.post(
+    "/team/%d/contests/%d/apply_public" % (_t90, _c90ct), {})
+_tk90 = loc_id(_h90apply, r"/ticket/(\d+)")
+_trow90 = dbq("SELECT kind,contest_id,uid FROM tickets WHERE id=?", (_tk90,))
+_trow90 = _trow90[0] if _trow90 else {"kind": "", "contest_id": 0, "uid": 0}
+# 重复申请不会重复开单
+_st90apply2, _b90apply2, _h90apply2 = _c90o.post(
+    "/team/%d/contests/%d/apply_public" % (_t90, _c90ct), {})
+_n90t = dbq("SELECT COUNT(*) AS n FROM tickets WHERE kind='contest' AND contest_id=?",
+            (_c90ct,))[0]["n"]
+# 超管审批后公开
+_st90pub, _b90pub, _ = admin.post("/ticket/%d/make_public" % _tk90,
+                                  {"contest_id": str(_c90ct)})
+_dom90 = dbq("SELECT domain FROM contests WHERE id=?", (_c90ct,))[0]["domain"]
+_st90cpage, _b90cpage, _ = _c90o.get("/team/%d/contests" % _t90)
+record("V90", "teams have home/members/problems/lists/contests pages and can request public contests via ticket",
+       _t90 > 0 and _st90new == 303
+       and _st90dup == 303 and (_h90dup.get("Location") or "").startswith("/team/%d" % _t90)
+       and all(s == 200 for s in _pages90.values())
+       and _st90list == 200 and "v90team" in _b90list
+       and _st90join == 303 and _role90 == "member" and "v90member" in _b90members
+       and _st90addm == 303 and _n90m == 0
+       and _st90addp == 303 and _n90p == 1
+       and _st90addl == 303 and _n90l == 1
+       and _st90addc == 303 and _n90c == 1
+       and _tk90 > 0 and _trow90["kind"] == "contest"
+       and int(_trow90["contest_id"]) == _c90ct and int(_trow90["uid"]) == _u90o
+       and _n90t == 1
+       and _st90pub == 303 and _dom90 == "public"
+       and _st90cpage == 200 and "公开赛" in _b90cpage,
+       {"team": _t90, "pages": _pages90, "dup": _st90dup,
+        "join": [_st90join, _role90], "member_add": [_st90addm, _n90m],
+        "owner_add": [_st90addp, _n90p], "list": [_st90addl, _n90l],
+        "contest": [_st90addc, _n90c], "ticket": [_tk90, dict(_trow90)],
+        "ticket_count": _n90t, "publish": [_st90pub, _dom90],
+        "contest_page_ok": ("公开赛" in _b90cpage)})
 
 summary = {"total": len(RESULTS), "pass": sum(1 for r in RESULTS if r["ok"]),           "fail": sum(1 for r in RESULTS if not r["ok"]), "results": RESULTS}
 save("results.json", summary)
