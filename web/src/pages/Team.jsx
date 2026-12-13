@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { get, post, put } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Empty, UserLink } from '../components/Common.jsx';
+import { Card, Modal, Empty, UserLink, MdEditor } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 
 const TABS = [['', '首页'], ['members', '成员'], ['problems', '题库'], ['lists', '题单'], ['contests', '比赛']];
@@ -80,7 +80,7 @@ export default function Team() {
           {canManage && <button className="btn sm" onClick={() => setEditOpen(true)}><i className="fa-solid fa-gear" aria-hidden="true" /> 团队设置</button>}
         </div>
       }>
-        <p className="meta">团长 <UserLink uid={team.owner_uid} name={team.owner_name} nickname={team.owner_nickname} /> · 创建于 {team.created_at} · 加入方式：{team.join_mode === 'open' ? '开放加入' : '仅限邀请'}</p>
+        <p className="meta">团长 <UserLink uid={team.owner_uid} name={team.owner_name} /> · 创建于 {team.created_at} · 加入方式：{team.join_mode === 'open' ? '开放加入' : '仅限邀请'}</p>
         <Markdown text={team.description || ''} />
       </Card>
       <Card title="团队概况">
@@ -98,7 +98,7 @@ export default function Team() {
         <div className="table-wrap"><table className="tbl">
           <thead><tr><th>成员</th><th>角色</th><th>加入时间</th><th>操作</th></tr></thead>
           <tbody>{members.map(m => <tr key={m.uid}>
-            <td>{m.username ? <UserLink uid={m.uid} name={m.username} nickname={m.nickname} /> : `UID ${m.uid}`}</td>
+            <td>{m.username ? <UserLink uid={m.uid} name={m.username} /> : `UID ${m.uid}`}</td>
             <td>{ROLE_LABEL[m.team_role] || m.team_role}</td>
             <td className="meta">{m.joined_at}</td>
             <td><div className="row" style={{ gap: 6 }}>
@@ -194,8 +194,8 @@ export default function Team() {
     {editOpen && <Modal title="团队设置" onClose={() => setEditOpen(false)} width={640}>
       <label className="field"><span>团队名称</span>
         <input className="input" maxLength={30} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></label>
-      <label className="field"><span>团队简介（支持 Markdown）</span>
-        <textarea className="textarea" rows={6} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} /></label>
+      <label className="field"><span>团队简介</span>
+        <MdEditor value={form.description || ''} onChange={v => setForm(f => ({ ...f, description: v }))} minHeight={160} /></label>
       <label className="field"><span>加入方式</span>
         <select className="select" value={form.join_mode} onChange={e => setForm(f => ({ ...f, join_mode: e.target.value }))}>
           <option value="open">开放加入</option><option value="closed">仅限邀请 / 管理员添加</option>

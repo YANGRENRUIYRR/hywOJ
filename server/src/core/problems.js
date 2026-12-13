@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { db } from '../db.js';
+import { normalizeDifficulty, DIFFICULTY_SQL_CASE } from '../difficulty.js';
 import { PROBLEMS_DIR, MB, CASE_MAX_FILE, CASE_MAX_TOTAL } from '../config.js';
 import { nowStr, intOr, ValueError, humanSize } from '../util.js';
 import { hasPerm, userRow, canManage, isSuperUser } from '../auth.js';
@@ -131,7 +132,7 @@ export function createProblem(user, data) {
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
     uid, title, description, String(data.input_desc || ''), String(data.output_desc || ''),
     String(data.data_range || ''), String(data.hint || ''), String(data.sample_in || ''), String(data.sample_out || ''),
-    intOr(data.time_limit, 1000), intOr(data.memory_limit, 256 * MB), String(data.difficulty || '简单'),
+    intOr(data.time_limit, 1000), intOr(data.memory_limit, 256 * MB), normalizeDifficulty(data.difficulty),
     String(data.tags || ''), String(data.scoring || 'average'), domain,
     data.allow_solution === undefined ? 1 : (data.allow_solution ? 1 : 0), nowStr());
   const pid = Number(info.lastInsertRowid);
@@ -173,11 +174,12 @@ export function updateProblem(user, pid, patch) {
   if (!ok) throw new ValueError(msg);
   const allowed = ['title', 'difficulty', 'tags', 'time_limit', 'memory_limit', 'scoring', 'domain', 'allow_solution', 'judge_paused'];
   const sets = []; const vals = [];
+  if (patch.difficulty !== undefined) patch = { ...patch, difficulty: normalizeDifficulty(patch.difficulty) };
   for (const k of allowed) {
     if (patch[k] === undefined) continue;
     sets.push(`${k}=?`); vals.push(k === 'domain' ? String(patch[k]) : k === 'allow_solution' || k === 'judge_paused' ? (patch[k] ? 1 : 0) : ['time_limit', 'memory_limit'].includes(k) ? intOr(patch[k]) : String(patch[k]));
   }
-  if (patch.owner_uid !== undefined && Number(user.uid) === 1) { sets.push('owner_uid=?'); vals.push(intOr(patch.owner_uid)); }
+  if (patch.owner_uid !== undefined && isSuperUser(user)) { sets.push('owner_uid=?'); vals.push(intOr(patch.owner_uid)); }
   if (sets.length) db.prepare(`UPDATE problems SET ${sets.join(',')} WHERE id=?`).run(...vals, pid);
   const d = problemDir(pid);
   const got = readProblemText(pid);
@@ -257,11 +259,22 @@ export function listProblems(user, { q = '', tag = '', difficulty = '', page = 1
   const where = ['1=1']; const args = [];
   if (q) { where.push('(title LIKE ? OR CAST(id AS TEXT)=?)'); args.push(`%${q}%`, q); }
   if (tag) { where.push('tags LIKE ?'); args.push(`%${tag}%`); }
-  if (difficulty) { where.push('difficulty=?'); args.push(difficulty); }
-  if (!user || !(Number(user.uid) === 1 || hasPerm(user, 'problem'))) {
+  if (difficulty) {
+    // 允许传等级号（0~10）或难度名，历史写法一并归一
+    const wanted = normalizeDifficulty(difficulty);
+    const aliasGroup = {
+      '入门': ['入门', '简单'], '普及-': ['普及-'], '普及/提高-': ['普及/提高-', '普及', '中等'],
+      '普及+/提高': ['普及+/提高', '普及+', '普及+/提高-'], '提高+/省选-': ['提高+/省选-', '提高', '困难'],
+      '省选/NOI-': ['省选/NOI-', '提高+', '省选-', '特别困难'], 'NOI/NOI+': ['NOI/NOI+', 'NOI-', 'NOI', 'NOI+'],
+      '暂无评定': ['暂无评定', '未知', '未评定', ''],
+    }[wanted] || [wanted];
+    where.push(`difficulty IN (${aliasGroup.map(() => '?').join(',')})`);
+    args.push(...aliasGroup);
+  }
+  if (!user || !hasPerm(user, 'problem')) {
     where.push("domain IN ('public','link')");
   }
-  const order = sort === 'difficulty' ? "CASE difficulty WHEN '入门' THEN 1 WHEN '简单' THEN 2 WHEN '中等' THEN 3 WHEN '困难' THEN 4 ELSE 5 END,id" : sort === 'title' ? 'title,id' : 'id';
+  const order = sort === 'difficulty' ? `${DIFFICULTY_SQL_CASE},id` : sort === 'title' ? 'title,id' : 'id';
   const total = db.prepare(`SELECT COUNT(*) n FROM problems WHERE ${where.join(' AND ')}`).get(...args).n;
   const rows = db.prepare(`SELECT id,title,difficulty,tags,domain,time_limit,memory_limit,owner_uid,created_at FROM problems WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...args, s, (p - 1) * s);
   return { total, page: p, size: s, problems: rows };

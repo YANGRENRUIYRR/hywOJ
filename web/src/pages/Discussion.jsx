@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, post, put, del } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, UserLink, Modal, Pager } from '../components/Common.jsx';
+import { Card, UserLink, Modal, MdEditor, Pager } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 
 export default function Discussion() {
@@ -59,15 +59,15 @@ export default function Discussion() {
       <Pager page={page} size={50} total={data.total || 0} onChange={setPage} />
       {me ? <>
         <div className="divider" />
-        <textarea className="textarea" placeholder="写下你的回复…（支持 Markdown）" value={content} onChange={e => setContent(e.target.value)} />
+        <MdEditor value={content} onChange={setContent} minHeight={120} placeholder="写下你的回复…" />
         <div className="text-right" style={{ marginTop: 10 }}><button className="btn primary" onClick={reply} disabled={!content.trim()}>发表回复</button></div>
       </> : <div className="meta" style={{ marginTop: 12 }}>登录后可以回复</div>}
     </Card>
     {editOpen && <Modal title="编辑站务帖" onClose={() => setEditOpen(false)} width={720}>
       <label className="field"><span>标题</span>
         <input className="input" maxLength={200} value={editForm.title} onChange={e => setEditForm(f => ({ ...f, title: e.target.value }))} /></label>
-      <label className="field"><span>内容（支持 Markdown）</span>
-        <textarea className="textarea" rows={14} value={editForm.content} onChange={e => setEditForm(f => ({ ...f, content: e.target.value }))} /></label>
+      <label className="field"><span>内容</span>
+        <MdEditor value={editForm.content} onChange={v => setEditForm(f => ({ ...f, content: v }))} minHeight={240} /></label>
       <div className="text-right"><button className="btn primary" onClick={saveEdit}>保存修改</button></div>
     </Modal>}
   </div>;

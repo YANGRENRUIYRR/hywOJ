@@ -1,8 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
+import { ticketStatusInfo } from '../tickets.js';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { useApp } from '../context.jsx';
+import { difficultyOf } from '../difficulty.js';
+
+// Markdown 渲染器带 marked + KaTeX（约 300KB），只在真正预览时按需加载，
+// 否则每个页面都会被它拖慢首屏。
+const LazyMarkdown = React.lazy(() => import('./Markdown.jsx').then(m => ({ default: m.Markdown })));
 
 export function Card({ title, extra, children, className = '', tight = false }) {
   return (
@@ -50,25 +56,45 @@ export function Pager({ page, size, total, onChange }) {
   </div>;
 }
 
-const STATUS_LABELS = { AC: '通过', WA: '答案错误', TLE: '时间超限', MLE: '内存超限', OLE: '输出超限', CE: '编译错误', RE: '运行错误', PENDING: '等待评测', JUDGING: '评测中', CANCELLED: '已中止' };
-export function StatusTag({ value }) {
-  const v = STATUS_LABELS[value] ? value : 'PENDING';
-  return <span className={`st st-${v}`}>{STATUS_LABELS[v]}</span>;
-}
-
-// Tickets use three states; keep every view on the same open/processing/closed mapping.
-const TICKET_STATUS = {
-  open: { label: '待处理', tone: 'green' },
-  processing: { label: '处理中', tone: 'orange' },
-  closed: { label: '已关闭', tone: 'grey' },
+// 评测状态统一显示英文缩写；颜色见 main.css：AC 绿 / WA 红 / RE 紫 / CE 黄 / TLE·MLE·UKE 黑。
+export const STATUS_CODES = {
+  AC: 'AC', WA: 'WA', TLE: 'TLE', MLE: 'MLE', OLE: 'OLE', CE: 'CE', RE: 'RE',
+  PENDING: 'PENDING', JUDGING: 'JUDGING', CANCELLED: 'CANCELLED', UKE: 'UKE',
 };
-export function TicketStatusTag({ value }) {
-  const s = TICKET_STATUS[value] || TICKET_STATUS.open;
-  return <span className={`tag ${s.tone}`}>{s.label}</span>;
+export const STATUS_LABELS_CN = {
+  AC: '通过', WA: '答案错误', TLE: '时间超限', MLE: '内存超限', OLE: '输出超限',
+  CE: '编译错误', RE: '运行错误', PENDING: '等待评测', JUDGING: '评测中',
+  CANCELLED: '已中止', UKE: '未知错误',
+};
+export function statusCode(value) {
+  const v = String(value || '').toUpperCase();
+  return STATUS_CODES[v] ? v : 'UKE';
+}
+export function StatusTag({ value, title }) {
+  const code = statusCode(value);
+  return <span className={`st st-${code}`} title={title || STATUS_LABELS_CN[code] || ''}>{code}</span>;
 }
 
-export function UserLink({ uid, name, nickname }) {
-  return <Link to={`/user/${uid}`} title={nickname && nickname !== name ? nickname : ''}>{nickname || name}</Link>;
+// 工单状态沿用 tickets.js 的统一映射（含历史 done/rejected），配色由 fix ui 决定。
+export function TicketStatusTag({ value }) {
+  const s = ticketStatusInfo(value);
+  return <span className={`tag ${s.cls}`}>{s.label}</span>;
+}
+
+// 全站统一用用户名渲染；昵称只在个人资料里作为附加信息出现。
+export function UserLink({ uid, name, nickname, className = '' }) {
+  const label = name || (uid ? `UID ${uid}` : '—');
+  return <Link className={className} to={`/user/${uid}`}>{label}</Link>;
+}
+
+export function DifficultyTag({ value }) {
+  const d = difficultyOf(value);
+  return <span className={`diff diff-${d.level}`} title={`难度：${d.name}`}>{d.name}</span>;
+}
+
+export function TagPill({ name, color, className = '' }) {
+  const c = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(color || '')) ? color : '#64748b';
+  return <span className={`tag tinted ${className}`} style={{ '--tag-color': c }}>{name}</span>;
 }
 
 // Preset tag picker with keyword search. Tags are stored as a comma-separated string.
@@ -91,7 +117,9 @@ export function TagPicker({ value = '', onChange }) {
     <div className="row wrap" style={{ gap: 5 }}>
       {shown.map(t => {
         const on = chosen.includes(t.name);
-        return <button type="button" key={t.id} className={`tag ${on ? '' : 'grey'}`} style={{ cursor: 'pointer', opacity: on ? 1 : .72 }} onClick={() => toggle(t.name)}>{on ? '✓ ' : ''}{t.name}</button>;
+        return <button type="button" key={t.id} className={`tag tinted ${on ? '' : 'grey'}`}
+          style={{ cursor: 'pointer', opacity: on ? 1 : .7, '--tag-color': t.color || '#64748b' }}
+          onClick={() => toggle(t.name)}>{on ? '✓ ' : ''}{t.name}</button>;
       })}
       {!shown.length && <span className="meta">没有匹配的标签</span>}
     </div>
@@ -99,20 +127,57 @@ export function TagPicker({ value = '', onChange }) {
   </div>;
 }
 
+// 弹窗挂到 document.body：页面容器带 transform 动画，fixed 会被祖先吞掉而偏位。
 export function Modal({ title, children, onClose, width = 560 }) {
-  // Render into document.body so animated ancestors with transform/filter cannot
-  // capture the fixed positioning; the dialog stays centred in the viewport.
+  // Escape 关闭与滚动锁定来自 fix ui；宽度用 min() 保证窄屏不溢出。
+  useEffect(() => {
+    const onKey = e => { if (e.key === 'Escape') onClose?.(); };
+    document.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }, [onClose]);
+
+  if (typeof document === 'undefined') return null;
   return createPortal(
     <AnimatePresence>
-      <motion.div className="modal-mask" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-        <motion.div className="modal" style={{ '--modal-width': `${width}px` }} initial={{ opacity: 0, y: 24, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 14, scale: .97 }} transition={{ type: 'spring', stiffness: 350, damping: 30 }}>
+      <motion.div className="modal-mask" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        onMouseDown={e => { if (e.target === e.currentTarget) onClose?.(); }}>
+        <motion.div className="modal" style={{ width: `min(${width}px, 100%)` }} initial={{ opacity: 0, y: 24, scale: .96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 14, scale: .97 }}
+          transition={{ type: 'spring', stiffness: 350, damping: 30 }} role="dialog" aria-modal="true">
           <div className="card-head"><h3 style={{ margin: 0 }}>{title}</h3><button className="btn sm" onClick={onClose}>关闭</button></div>
           {children}
         </motion.div>
       </motion.div>
     </AnimatePresence>,
-    document.body
+    document.body,
+
   );
+}
+
+// 带预览的 Markdown 编辑框：编辑 / 预览 两个页签，预览用站内同一个渲染器，
+// 因此 ?[problem](1)、?[difficult](3)、?[tag](贪心) 这些扩展也能直接看到效果。
+export function MdEditor({ value = '', onChange, rows = 8, placeholder = '支持 Markdown', minHeight = 150, hint = true, preview = true }) {
+  const [tab, setTab] = useState('edit');
+  if (!preview) {
+    return <div className="md-editor">
+      <textarea rows={rows} style={{ minHeight }} value={value} placeholder={placeholder} onChange={e => onChange?.(e.target.value)} spellCheck={false} />
+    </div>;
+  }
+  return <div className="md-editor">
+    <div className="md-editor-bar">
+      <button type="button" className={`md-editor-tab ${tab === 'edit' ? 'sel' : ''}`} onClick={() => setTab('edit')}>编辑</button>
+      <button type="button" className={`md-editor-tab ${tab === 'preview' ? 'sel' : ''}`} onClick={() => setTab('preview')}>预览</button>
+      <span className="spacer-x" />
+      {hint && <span className="md-editor-hint">支持 Markdown · ?[problem](编号) · ?[user](UID) · ?[difficult](0-10) · ?[tag](标签)</span>}
+    </div>
+    {tab === 'edit'
+      ? <textarea rows={rows} style={{ minHeight }} value={value} placeholder={placeholder} onChange={e => onChange?.(e.target.value)} />
+      : <div className="md-editor-preview">{value?.trim()
+        ? <Suspense fallback={<span className="meta">预览加载中…</span>}><LazyMarkdown text={value} mentions quickLinks /></Suspense>
+        : <span className="meta">还没有内容</span>}</div>}
+  </div>;
 }
 
 export function useConfirm() {

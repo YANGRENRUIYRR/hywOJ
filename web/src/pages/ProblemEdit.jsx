@@ -1,0 +1,117 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { get, put } from '../api.js';
+import { useApp } from '../context.jsx';
+import { Card, MdEditor, TagPicker, DifficultyTag } from '../components/Common.jsx';
+import { Markdown } from '../components/Markdown.jsx';
+import { DIFFICULTY_LEVELS, normalizeDifficulty } from '../difficulty.js';
+
+const SECTIONS = [
+  ['background', '题目背景'],
+  ['description', '题目描述'],
+  ['input_desc', '输入格式'],
+  ['output_desc', '输出格式'],
+  ['data_range', '数据范围'],
+  ['hint', '提示'],
+];
+const DOMAINS = [['public', '主题库（公开）'], ['link', '仅链接可见'], ['private', '隐藏']];
+
+// 独立页面：整页编辑 + 右侧实时预览，比弹窗好用（长题面不再被 86vh 截断）。
+export default function ProblemEdit() {
+  const { pid } = useParams();
+  const nav = useNavigate();
+  const { toast } = useApp();
+  const [form, setForm] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    get(`/problems/${pid}`).then(r => setForm({
+      title: r.title || '', difficulty: normalizeDifficulty(r.difficulty), tags: r.tags || '',
+      time_limit: r.time_limit || 1000, memory_limit: r.memory_limit || 268435456,
+      domain: r.domain || 'private', allow_solution: r.allow_solution !== false,
+      statement: { ...(r.statement || {}) },
+    })).catch(e => toast(e.message, 'error'));
+  }, [pid]);
+
+  const preview = useMemo(() => {
+    if (!form) return '';
+    return SECTIONS.filter(([k]) => (form.statement?.[k] || '').trim())
+      .map(([k, label]) => `## ${label}\n\n${form.statement[k]}`).join('\n\n');
+  }, [form]);
+
+  if (!form) return <Card>加载中…</Card>;
+
+  const setS = (k, v) => setForm(f => ({ ...f, statement: { ...f.statement, [k]: v } }));
+
+  async function save() {
+    setBusy(true);
+    try {
+      await put(`/problems/${pid}`, {
+        title: form.title, difficulty: form.difficulty, tags: form.tags,
+        time_limit: Number(form.time_limit) || 1000,
+        memory_limit: Math.round((Number(form.memory_limit) || 256) * 1048576),
+        domain: form.domain, allow_solution: form.allow_solution,
+        background: form.statement.background || '', description: form.statement.description || '',
+        input_desc: form.statement.input_desc || '', output_desc: form.statement.output_desc || '',
+        data_range: form.statement.data_range || '', hint: form.statement.hint || '',
+      });
+      toast('已保存', 'success');
+      nav(`/problem/${pid}`);
+    } catch (e) { toast(e.message, 'error'); }
+    finally { setBusy(false); }
+  }
+
+  return <div className="wide-page">
+    <div className="page-head">
+      <div>
+        <h1>编辑题目 #{pid}</h1>
+        <p className="meta">这页在独立标签页里打开，保存后回到题目页。<Link to={`/problem/${pid}`}>返回题目</Link> · <Link to={`/problem/${pid}/cases`}>测试数据</Link></p>
+      </div>
+      <div className="row">
+        <button className="btn" onClick={() => nav(`/problem/${pid}`)}>取消</button>
+        <button className="btn primary" onClick={save} disabled={busy}>保存修改</button>
+      </div>
+    </div>
+
+    <div className="split-edit">
+      <div>
+        <Card title="基本信息">
+          <label className="field"><span>标题</span>
+            <input className="input" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} /></label>
+          <div className="form-grid-2">
+            <label className="field"><span>难度</span>
+              <select className="select" value={form.difficulty} onChange={e => setForm(f => ({ ...f, difficulty: e.target.value }))}>
+                {DIFFICULTY_LEVELS.map(d => <option key={d.level} value={d.name}>{d.level === 0 ? d.name : `${d.level} · ${d.name}`}</option>)}
+              </select></label>
+            <label className="field"><span>可见性</span>
+              <select className="select" value={form.domain} onChange={e => setForm(f => ({ ...f, domain: e.target.value }))}>
+                {DOMAINS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select></label>
+            <label className="field"><span>时间限制（ms，单点）</span>
+              <input className="input" type="number" value={form.time_limit} onChange={e => setForm(f => ({ ...f, time_limit: e.target.value }))} /></label>
+            <label className="field"><span>空间限制（MB）</span>
+              <input className="input" type="number" value={Math.round((Number(form.memory_limit) || 0) / 1048576)}
+                onChange={e => setForm(f => ({ ...f, memory_limit: Number(e.target.value) }))} /></label>
+          </div>
+          <label className="field"><span>标签</span>
+            <TagPicker value={form.tags} onChange={v => setForm(f => ({ ...f, tags: v }))} /></label>
+          <label className="row" style={{ gap: 8 }}>
+            <input type="checkbox" checked={!!form.allow_solution} onChange={e => setForm(f => ({ ...f, allow_solution: e.target.checked }))} />
+            <span>允许题解/专栏关联本题</span>
+          </label>
+        </Card>
+
+        {SECTIONS.map(([k, label]) => <Card key={k} title={label} tight>
+          <MdEditor value={form.statement?.[k] || ''} onChange={v => setS(k, v)} minHeight={k === 'description' ? 220 : 110} />
+        </Card>)}
+      </div>
+
+      <div className="sticky-side">
+        <Card title="实时预览">
+          <div style={{ marginBottom: 10 }}><DifficultyTag value={form.difficulty} /></div>
+          <div className="md">{preview ? <Markdown text={preview} /> : <span className="meta">左侧填写后会实时出现在这里</span>}</div>
+        </Card>
+      </div>
+    </div>
+  </div>;
+}

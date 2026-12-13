@@ -60,7 +60,7 @@ export default function Submission() {
       </div>
     </Card>}
 
-    {s.code !== undefined && <Card title="提交代码"><pre style={{ background: 'var(--ui-code-background-color, #1e2430)', color: 'var(--ui-code-text-color, #dae3f2)', padding: 16, borderRadius: 10, overflowX: 'auto', margin: 0, fontSize: 13 }}>{s.code}</pre></Card>}
+    {s.code !== undefined && <Card title="提交代码"><pre style={{ margin: 0, fontSize: 13 }}>{s.code}</pre></Card>}
     {s.detail && !results.length && <Card title="评测信息"><pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{s.detail}</pre></Card>}
   </div>;
 }

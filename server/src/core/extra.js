@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { difficultyLevelOf } from '../difficulty.js';
 import path from 'node:path';
 import { db } from '../db.js';
 import { USERS_DIR } from '../config.js';
@@ -173,8 +174,7 @@ export function purgeUser(uid) {
 }
 
 // ---------- Guzhi / Rating ----------
-const DIFF_INDEX = { '入门': 1, '简单': 2, '中等': 4, '困难': 6, '硬核': 8 };
-function diffIndex(d) { return DIFF_INDEX[String(d || '')] || 2; }
+function diffIndex(d) { return difficultyLevelOf(d); }
 function daysSince(s) {
   if (!s) return 0;
   const d = new Date(String(s).replace(' ', 'T'));

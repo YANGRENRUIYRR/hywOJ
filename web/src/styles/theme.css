@@ -1,18 +1,5 @@
-/* Theme switcher UI + dark-mode adaption for legacy hardcoded colours. */
-/* All palette values come from --ui-* variables injected by ThemeContext. */
-
-/* Route transition progress bar: stays above the topbar and sidebar. */
-.nav-progress {
-  position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 300;
-  pointer-events: none; opacity: 0; transition: opacity .25s ease;
-}
-.nav-progress.show { opacity: 1; }
-.nav-progress-bar {
-  height: 100%; width: 0;
-  background: var(--ui-primary-color, var(--primary));
-  box-shadow: 0 0 10px var(--ui-primary-color, var(--primary));
-  transition: width .14s ease;
-}
+/* 主题切换器 UI。所有颜色来自 ThemeContext 注入的 --ui-* / 语义别名，
+ * 深浅色与预设由变量直接决定，这里不再为「深色模式」单独打补丁。 */
 
 .theme-trigger { padding: 7px 11px !important; }
 
@@ -22,12 +9,13 @@
 .theme-preset-card {
   position: relative; display: flex; flex-direction: column; gap: 4px; text-align: left;
   padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px;
-  background: var(--card); color: var(--text); cursor: pointer; transition: border-color .18s, box-shadow .18s, transform .18s;
+  background: var(--surface); color: var(--text); cursor: pointer;
+  transition: border-color .18s, box-shadow .18s, transform .18s;
 }
 .theme-preset-card:hover { transform: translateY(-2px); border-color: var(--primary); box-shadow: var(--shadow); }
-.theme-preset-card.active { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); }
+.theme-preset-card.active { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 18%, transparent); }
 .theme-preset-swatches { display: flex; gap: 4px; margin-bottom: 6px; }
-.theme-preset-swatches i { width: 22px; height: 22px; border-radius: 6px; border: 1px solid rgba(128,128,128,.25); }
+.theme-preset-swatches i { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--border); }
 .theme-preset-name { font-size: 14px; font-weight: 700; }
 .theme-preset-tag { font-size: 11px; color: var(--primary); }
 .theme-preset-desc { font-size: 11.5px; color: var(--text-3); line-height: 1.5; }
@@ -36,7 +24,8 @@
 .theme-mode-row { display: flex; gap: 10px; flex-wrap: wrap; }
 .theme-mode-btn {
   display: inline-flex; align-items: center; gap: 7px; padding: 8px 16px; cursor: pointer;
-  border: 1px solid var(--border); border-radius: 9px; background: var(--card); color: var(--text); font-size: 13px;
+  border: 1px solid var(--control-border); border-radius: 9px; background: var(--control);
+  color: var(--text); font-size: 13px;
   transition: border-color .18s, background .18s, color .18s;
 }
 .theme-mode-btn:hover { border-color: var(--primary); color: var(--primary); }
@@ -45,47 +34,4 @@
 
 @media (max-width: 640px) {
   .theme-preset-grid { grid-template-columns: 1fr; }
-}
-
-/* ---------- Dark mode: bridge hardcoded light backgrounds to theme vars ---------- */
-html[data-theme='dark'] body { background: var(--ui-body-color, var(--bg)); }
-html[data-theme='dark'] .hero {
-  background: linear-gradient(120deg, var(--primary-dark) 0%, var(--primary) 50%, var(--primary-color-hover, var(--primary)) 100%);
-  box-shadow: 0 14px 36px rgba(0,0,0,.35);
-}
-html[data-theme='dark'] .modal,
-html[data-theme='dark'] .toast { background: var(--card); color: var(--text); }
-html[data-theme='dark'] .input,
-html[data-theme='dark'] .select,
-html[data-theme='dark'] .textarea { background: var(--ui-control-color, var(--card)); color: var(--text); }
-html[data-theme='dark'] ::placeholder { color: var(--ui-control-placeholder-color, var(--text-3)); }
-html[data-theme='dark'] table.tbl th { background: var(--ui-table-header-color, #1b2430); color: var(--text-2); }
-html[data-theme='dark'] table.tbl td { border-bottom-color: var(--border); }
-html[data-theme='dark'] table.tbl tbody tr:hover { background: var(--ui-panel-color, rgba(255,255,255,.04)); }
-html[data-theme='dark'] .md code,
-html[data-theme='dark'] .inline-code { background: var(--ui-inline-code-background-color, rgba(148,163,184,.16)); color: var(--ui-inline-code-text-color, #f472b6); }
-html[data-theme='dark'] .md pre { background: var(--ui-code-background-color, #10161e); color: var(--ui-code-text-color, #d8e2f2); }
-html[data-theme='dark'] .md blockquote { background: var(--ui-panel-color, rgba(255,255,255,.04)); }
-html[data-theme='dark'] .sample { background: var(--ui-panel-color, rgba(255,255,255,.04)); }
-html[data-theme='dark'] .sample pre { background: var(--ui-control-color, var(--card)); border-color: var(--border); }
-html[data-theme='dark'] .console { background: var(--ui-code-background-color, #10161e); }
-html[data-theme='dark'] .btn { background: var(--ui-control-color, var(--card)); color: var(--text); }
-html[data-theme='dark'] .btn.primary { background: var(--primary); color: #fff; }
-html[data-theme='dark'] .btn.grey { background: var(--ui-control-color-disabled, #1b2430); }
-html[data-theme='dark'] .pager button { background: var(--ui-control-color, var(--card)); color: var(--text); }
-html[data-theme='dark'] .pager button.active { background: var(--primary); color: #fff; }
-html[data-theme='dark'] .tag.grey { background: var(--ui-control-color-disabled, #1b2430); }
-html[data-theme='dark'] .st-PENDING, html[data-theme='dark'] .st-JUDGING,
-html[data-theme='dark'] .st-CANCELLED { background: var(--ui-control-color-disabled, #1b2430); }
-html[data-theme='dark'] .article-excerpt::after { background: linear-gradient(180deg, rgba(0,0,0,0), var(--card) 76%); }
-html[data-theme='dark'] .team-card,
-html[data-theme='dark'] .paint-api-item { background: var(--ui-panel-color, rgba(255,255,255,.04)); }
-html[data-theme='dark'] ::-webkit-scrollbar-thumb { background: var(--ui-scrollbar-thumb-color, #364659); }
-/* KaTeX ships dark glyph colours; invert them so formulas stay legible. */
-html[data-theme='dark'] .katex { color: var(--text); }
-/* Paintboard checkerboard follows the panel colour instead of a fixed light grey. */
-html[data-theme='dark'] .paint-viewport {
-  background-image:
-    linear-gradient(45deg, var(--ui-panel-color, rgba(255,255,255,.05)) 25%, transparent 25%, transparent 75%, var(--ui-panel-color, rgba(255,255,255,.05)) 75%),
-    linear-gradient(45deg, var(--ui-panel-color, rgba(255,255,255,.05)) 25%, transparent 25%, transparent 75%, var(--ui-panel-color, rgba(255,255,255,.05)) 75%);
 }

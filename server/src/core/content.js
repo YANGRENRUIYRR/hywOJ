@@ -1,6 +1,6 @@
 import { db } from '../db.js';
 import { nowStr, intOr, ValueError } from '../util.js';
-import { hasPerm, canManage, notify, userRow, manageGuard, userLevel } from '../auth.js';
+import { hasPerm, canManage, notify, userRow, manageGuard, userLevel, isSuperUser } from '../auth.js';
 
 const MENTION_RE = /@([A-Za-z0-9_\-\u4e00-\u9fa5]{2,24})/g;
 
@@ -37,7 +37,7 @@ export function createDiscussion(user, data) {
   const title = String(data.title || '').trim().slice(0, 200);
   const content = String(data.content || '').trim().slice(0, 100000);
   if (!title || !content) throw new ValueError('标题和内容不能为空');
-  if (board === 'notice' && !(Number(user.uid) === 1 || hasPerm(user, 'discuss'))) throw new ValueError('只有管理员可以在站务版发帖');
+  if (board === 'notice' && !hasPerm(user, 'discuss')) throw new ValueError('只有管理员可以在站务版发帖');
   if (board === 'problem' && !intOr(data.problem_id)) throw new ValueError('题目版必须选择题目');
   const info = db.prepare('INSERT INTO discussions(uid,username,board,problem_id,title,content,created_at) VALUES(?,?,?,?,?,?,?)')
     .run(user.uid, user.username, board, intOr(data.problem_id), title, content, nowStr());
@@ -51,7 +51,7 @@ export function replyDiscussion(user, id, content) {
   if (!text) throw new ValueError('回复内容不能为空');
   const post = db.prepare('SELECT * FROM discussions WHERE id=?').get(intOr(id));
   if (!post) throw new ValueError('帖子不存在');
-  if (post.board === 'notice' && !(Number(user.uid) === 1 || hasPerm(user, 'discuss'))) throw new ValueError('站务帖只有管理员可以回复');
+  if (post.board === 'notice' && !hasPerm(user, 'discuss')) throw new ValueError('站务帖只有管理员可以回复');
   const info = db.prepare('INSERT INTO discussion_replies(post_id,uid,username,content,created_at) VALUES(?,?,?,?,?)')
     .run(post.id, user.uid, user.username, text, nowStr());
   notify(post.uid, 'discussion', `你的帖子有新回复：${post.title}`, text.slice(0, 200), `/discussion/${post.id}`, user.uid, user.username);
@@ -60,13 +60,13 @@ export function replyDiscussion(user, id, content) {
 }
 
 export function pinDiscussion(user, id, on) {
-  if (!(Number(user.uid) === 1 || hasPerm(user, 'discuss'))) throw new ValueError('只有讨论管理员可以置顶');
+  if (!hasPerm(user, 'discuss')) throw new ValueError('只有讨论管理员可以置顶');
   db.prepare('UPDATE discussions SET pinned=?,pinned_at=? WHERE id=?').run(on ? 1 : 0, on ? nowStr() : '', intOr(id));
   return true;
 }
 
 export function moveDiscussion(user, id, board, problemId = 0) {
-  if (!(Number(user.uid) === 1 || hasPerm(user, 'discuss'))) throw new ValueError('只有讨论管理员可以改版');
+  if (!hasPerm(user, 'discuss')) throw new ValueError('只有讨论管理员可以改版');
   if (!['academic', 'problem', 'notice'].includes(board)) throw new ValueError('无效板块');
   if (board === 'problem' && !intOr(problemId)) throw new ValueError('题目版必须填题号');
   db.prepare('UPDATE discussions SET board=?,problem_id=? WHERE id=?').run(board, intOr(problemId), intOr(id));
@@ -76,7 +76,7 @@ export function moveDiscussion(user, id, board, problemId = 0) {
 export function deleteDiscussion(user, id) {
   const post = db.prepare('SELECT * FROM discussions WHERE id=?').get(intOr(id));
   if (!post) throw new ValueError('帖子不存在');
-  const ok = Number(post.uid) === Number(user.uid) || Number(user.uid) === 1 || hasPerm(user, 'discuss');
+  const ok = Number(post.uid) === Number(user.uid) || hasPerm(user, 'discuss');
   if (!ok) throw new ValueError('没有权限删除该帖');
   if (post.board === 'notice' && Number(post.uid) !== Number(user.uid) && !canManage(user, post.uid) && Number(user.uid) !== 1) throw new ValueError('站务帖受管理链约束');
   db.prepare('DELETE FROM discussion_replies WHERE post_id=?').run(post.id);
@@ -88,7 +88,7 @@ export function deleteReply(user, id) {
   const r = db.prepare('SELECT * FROM discussion_replies WHERE id=?').get(intOr(id));
   if (!r) throw new ValueError('评论不存在');
   const mine = Number(r.uid) === Number(user.uid);
-  if (mine || Number(user.uid) === 1) {
+  if (mine || isSuperUser(user)) {
     db.prepare('DELETE FROM discussion_replies WHERE id=?').run(r.id);
     return true;
   }
@@ -138,7 +138,7 @@ export function getArticle(id, user, { raw = false } = {}) {
   const a = db.prepare('SELECT * FROM articles WHERE id=?').get(intOr(id));
   if (!a) throw new ValueError('文章不存在');
   const owner = user && Number(user.uid) === Number(a.uid);
-  const mgr = user && (Number(user.uid) === 1 || hasPerm(user, 'solution'));
+  const mgr = user && (hasPerm(user, 'solution'));
   if (!owner && !mgr && a.audit_status === 'pending') throw new ValueError('文章审核中');
   if (!owner && !mgr && a.domain === 'private') throw new ValueError('文章不可见');
   if (!raw) db.prepare('UPDATE articles SET views=views+1 WHERE id=?').run(a.id);
@@ -151,7 +151,7 @@ export function createArticle(user, data) {
   if (!title || !content) throw new ValueError('标题和内容不能为空');
   const category = ['solution', 'travel', 'other'].includes(data.category) ? data.category : 'other';
   const solution = category === 'solution' && intOr(data.problem_id);
-  const status = solution && !(Number(user.uid) === 1 || hasPerm(user, 'solution')) ? 'pending' : 'approved';
+  const status = solution && !hasPerm(user, 'solution') ? 'pending' : 'approved';
   const info = db.prepare('INSERT INTO articles(uid,username,category,problem_id,title,content,created_at,updated_at,audit_status,domain) VALUES(?,?,?,?,?,?,?,?,?,?)')
     .run(user.uid, user.username, category, intOr(data.problem_id), title, content, nowStr(), nowStr(), status, data.domain === 'private' ? 'private' : 'public');
   if (status === 'pending') notify(1, 'ticket', '新题解待审核', title, `/article/${info.lastInsertRowid}`, user.uid, user.username);
@@ -161,7 +161,7 @@ export function createArticle(user, data) {
 export function updateArticle(user, id, patch) {
   const a = db.prepare('SELECT * FROM articles WHERE id=?').get(intOr(id));
   if (!a) throw new ValueError('文章不存在');
-  if (Number(user.uid) !== Number(a.uid) && !(Number(user.uid) === 1 || hasPerm(user, 'solution'))) throw new ValueError('没有权限');
+  if (Number(user.uid) !== Number(a.uid) && !hasPerm(user, 'solution')) throw new ValueError('没有权限');
   const title = patch.title !== undefined ? String(patch.title).trim().slice(0, 200) : a.title;
   const content = patch.content !== undefined ? String(patch.content).trim().slice(0, 500000) : a.content;
   if (!title || !content) throw new ValueError('标题和内容不能为空');
@@ -179,7 +179,7 @@ export function deleteArticle(user, id) {
 }
 
 export function auditArticle(user, id, approve, note = '') {
-  if (!(Number(user.uid) === 1 || hasPerm(user, 'solution'))) throw new ValueError('只有题解审核员可以操作');
+  if (!hasPerm(user, 'solution')) throw new ValueError('只有题解审核员可以操作');
   const a = db.prepare('SELECT * FROM articles WHERE id=?').get(intOr(id));
   if (!a) throw new ValueError('文章不存在');
   db.prepare("UPDATE articles SET audit_status=?,audit_uid=?,audit_note=?,audited_at=? WHERE id=?")
@@ -193,7 +193,7 @@ export function listTickets(user, { status = '', page = 1, size = 20, mine = fal
   const p = Math.max(1, intOr(page, 1)); const s = Math.min(100, Math.max(1, intOr(size, 20)));
   const where = ['1=1']; const args = [];
   if (status) { where.push('status=?'); args.push(status); }
-  if (mine || !(Number(user.uid) === 1 || hasPerm(user, 'ticket'))) { where.push('uid=?'); args.push(user.uid); }
+  if (mine || !hasPerm(user, 'ticket')) { where.push('uid=?'); args.push(user.uid); }
   const total = db.prepare(`SELECT COUNT(*) n FROM tickets WHERE ${where.join(' AND ')}`).get(...args).n;
   const rows = db.prepare(`SELECT * FROM tickets WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ? OFFSET ?`).all(...args, s, (p - 1) * s);
   return { total, page: p, size: s, tickets: rows };
@@ -202,7 +202,7 @@ export function listTickets(user, { status = '', page = 1, size = 20, mine = fal
 export function getTicket(user, id, { page = 1, size = 50 } = {}) {
   const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(intOr(id));
   if (!t) throw new ValueError('工单不存在');
-  if (Number(user.uid) !== Number(t.uid) && !(Number(user.uid) === 1 || hasPerm(user, 'ticket'))) throw new ValueError('没有权限查看该工单');
+  if (Number(user.uid) !== Number(t.uid) && !hasPerm(user, 'ticket')) throw new ValueError('没有权限查看该工单');
   const p = Math.max(1, intOr(page, 1)); const s = Math.min(100, Math.max(1, intOr(size, 50)));
   const total = db.prepare('SELECT COUNT(*) n FROM ticket_replies WHERE ticket_id=?').get(t.id).n;
   const replies = db.prepare('SELECT * FROM ticket_replies WHERE ticket_id=? ORDER BY id LIMIT ? OFFSET ?').all(t.id, s, (p - 1) * s);
@@ -257,7 +257,7 @@ export function createTicket(user, data) {
 export function replyTicket(user, id, content) {
   const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(intOr(id));
   if (!t) throw new ValueError('工单不存在');
-  const admin = Number(user.uid) === 1 || hasPerm(user, 'ticket');
+  const admin = hasPerm(user, 'ticket');
   if (!admin && Number(user.uid) !== Number(t.uid)) throw new ValueError('没有权限');
   const text = String(content || '').trim().slice(0, 100000);
   if (!text) throw new ValueError('回复内容不能为空');
@@ -353,8 +353,8 @@ export function unlinkChildTicket(user, parentId, childId) {
 }
 
 export function setTicketStatus(user, id, status) {
-  if (!(Number(user.uid) === 1 || hasPerm(user, 'ticket'))) throw new ValueError('只有工单管理员可以操作');
-  if (!['open', 'processing', 'closed'].includes(status)) throw new ValueError('无效状态');
+  if (!hasPerm(user, 'ticket')) throw new ValueError('只有工单管理员可以操作');
+  if (!['open', 'processing', 'done', 'rejected', 'closed'].includes(status)) throw new ValueError('无效状态');
   // Status flows downward only: changing a child never changes its mother.
   const ids = ticketSubtreeIds(db, id);
   const ph = ids.map(() => '?').join(',');
@@ -363,7 +363,7 @@ export function setTicketStatus(user, id, status) {
 }
 
 export function closeTicketTree(user, id, note = '') {
-  if (!(Number(user.uid) === 1 || hasPerm(user, 'ticket'))) throw new ValueError('只有工单管理员可以操作');
+  if (!hasPerm(user, 'ticket')) throw new ValueError('只有工单管理员可以操作');
   const ids = ticketSubtreeIds(db, id);
   if (!ids.length) throw new ValueError('工单不存在');
   const ph = ids.map(() => '?').join(',');
@@ -382,7 +382,7 @@ export function closeTicketTree(user, id, note = '') {
 export function deleteTicket(user, id) {
   const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(intOr(id));
   if (!t) throw new ValueError('工单不存在');
-  if (Number(user.uid) !== Number(t.uid) && !(Number(user.uid) === 1 || hasPerm(user, 'ticket'))) throw new ValueError('没有权限');
+  if (Number(user.uid) !== Number(t.uid) && !hasPerm(user, 'ticket')) throw new ValueError('没有权限');
   db.transaction(() => {
     db.prepare('DELETE FROM ticket_replies WHERE ticket_id=?').run(t.id);
     // Children of a deleted ticket become top-level instead of keeping a dangling parent_id.

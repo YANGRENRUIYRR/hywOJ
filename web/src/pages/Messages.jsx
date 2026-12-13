@@ -172,7 +172,7 @@ export default function Messages() {
       {convs === null ? <Loading /> : convs.length ? convs.map(c => <Link key={c.id} to={`/messages/${c.peer_uid}`}
         className="card tight" style={{ margin: '0 0 8px', display: 'block', borderColor: Number(uid) === c.peer_uid ? 'var(--primary)' : undefined }}>
         <div className="row" style={{ justifyContent: 'space-between' }}>
-          <b>{c.peer_nickname || c.peer_name}</b>
+          <b>{c.peer_name || `UID ${c.peer_uid}`}</b>
           {c.unread > 0 && <span className="tag red">{c.unread}</span>}
         </div>
         <div className="meta" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.last_message}</div>
@@ -181,12 +181,12 @@ export default function Messages() {
       <div className="meta">拉黑用户：{blocked.map(b => <span key={b.blocked_uid} className="tag grey"><UserLink uid={b.blocked_uid} name={b.username} /></span>)}{!blocked.length && '无'}</div>
     </Card>
 
-    <Card title={peer ? (peer.nickname || peer.username) : '选择一个会话'} extra={peer && <button className="btn sm" onClick={toggleBlock}>{blocked.some(b => Number(b.blocked_uid) === Number(uid)) ? '解除拉黑' : '拉黑该用户'}</button>}>
+    <Card title={peer ? peer.username : '选择一个会话'} extra={peer && <button className="btn sm" onClick={toggleBlock}>{blocked.some(b => Number(b.blocked_uid) === Number(uid)) ? '解除拉黑' : '拉黑该用户'}</button>}>
       {chat ? <>
         <div ref={listRef} style={{ maxHeight: 460, overflowY: 'auto', paddingRight: 6 }}>
           {chatLoading ? <Loading /> : chat.messages?.length ? chat.messages.map(m => <div key={m.id} style={{ display: 'flex', justifyContent: Number(m.sender_uid) === Number(me.uid) ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
-            <div style={{ maxWidth: '72%', padding: '8px 13px', borderRadius: 12, background: Number(m.sender_uid) === Number(me.uid) ? 'var(--primary)' : 'var(--ui-panel-color, var(--bg))', color: Number(m.sender_uid) === Number(me.uid) ? '#fff' : 'var(--text)' }}>
-              <div>{m.content}</div><div style={{ fontSize: 11, opacity: .7, marginTop: 3 }}>{m.created_at}</div>
+            <div className={`msg-bubble${Number(m.sender_uid) === Number(me.uid) ? ' mine' : ''}`} style={{ maxWidth: '72%', padding: '8px 13px', borderRadius: 12 }}>
+              <div>{m.content}</div><div className="msg-time">{m.created_at}</div>
             </div>
           </div>) : <Empty text="还没有消息，发一条打个招呼吧" />}
         </div>

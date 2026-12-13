@@ -188,7 +188,12 @@ export function registerExtraRoutes(r) {
   });
 
   // ---------- Service update / restart / ID renumbering ----------
-  r.get('/api/admin/update-info', ctx => { needPerm(ctx, 'backup'); return ok(repoInfo()); });
+  // 只暴露版本号与是否可更新；仓库地址、分支、工作区状态属于实现细节，不下发给前端。
+  r.get('/api/admin/update-info', ctx => {
+    needPerm(ctx, 'backup');
+    const info = repoInfo();
+    return ok({ head: info.head || '', can_update: !info.error, error: info.error ? '当前无法检查更新' : '' });
+  });
   r.post('/api/admin/update', ctx => {
     needPerm(ctx, 'backup');
     if (String(ctx.body.password) !== '更新服务') fail('口令不正确', 403);
