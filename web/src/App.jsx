@@ -3,6 +3,8 @@ import { Routes, Route, Link, NavLink, useLocation, useNavigate } from 'react-ro
 import { AnimatePresence, motion } from 'framer-motion';
 import { get, post } from './api.js';
 import { AppContext, useApp } from './context.jsx';
+import { ThemeProvider } from './theme/ThemeContext.jsx';
+import ThemeSwitcher from './theme/ThemeSwitcher.jsx';
 
 import Home from './pages/Home.jsx';
 import Auth from './pages/Auth.jsx';
@@ -73,6 +75,7 @@ function Topbar() {
           <motion.span className="nav-indicator" animate={{ x: indicator.x, width: indicator.w }} transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
         </nav>
         <div className="topbar-actions">
+          <ThemeSwitcher />
           {me ? (
             <>
               <Link to="/messages" className="tb-btn">私信{(site?.unread_messages || 0) > 0 && <span className="badge-dot">{site.unread_messages}</span>}</Link>
@@ -139,9 +142,10 @@ export default function App() {
 
   const ctx = useMemo(() => ({ me, setMe, site, setSite, refresh, toast, navigate }), [me, site, refresh, toast, navigate]);
 
-  if (!ready) return <div className="app-shell"><div className="empty"><div className="icon">◌</div>正在加载…</div></div>;
+  if (!ready) return <ThemeProvider><div className="app-shell"><div className="empty"><div className="icon">◌</div>正在加载…</div></div></ThemeProvider>;
 
   return (
+    <ThemeProvider>
     <AppContext.Provider value={ctx}>
       <div className="app-shell">
         <Topbar />
@@ -188,5 +192,6 @@ export default function App() {
         <Toasts toasts={toasts} remove={id => setToasts(ts => ts.filter(x => x.id !== id))} />
       </div>
     </AppContext.Provider>
+    </ThemeProvider>
   );
 }
