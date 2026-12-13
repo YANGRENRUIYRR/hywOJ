@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { get } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Markdown, UserLink } from '../components/Common.jsx';
+import { Card, UserLink } from '../components/Common.jsx';
 
 const ENTRIES = [
   ['/problems', '题库', '按难度、标签选题，支持三档可见性与题目附件'],

@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { get, post } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Pager, Empty, ArticleExcerpt, UserLink } from '../components/Common.jsx';
+import { Card, Modal, Pager, Empty, UserLink } from '../components/Common.jsx';
+import { ArticleExcerpt } from '../components/Markdown.jsx';
 
 const CATS = [['', '全部'], ['solution', '题解'], ['travel', '游记'], ['other', '其他']];
 

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Card, Markdown } from '../components/Common.jsx';
+import { Card } from '../components/Common.jsx';
+import { Markdown } from '../components/Markdown.jsx';
 import { get } from '../api.js';
 import { useApp } from '../context.jsx';
 import protocolText from '../docs/paintboard-protocol.md?raw';

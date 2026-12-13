@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
 import { Routes, Route, Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { get, post } from './api.js';
@@ -7,28 +7,32 @@ import { ThemeProvider } from './theme/ThemeContext.jsx';
 import ThemeSwitcher from './theme/ThemeSwitcher.jsx';
 
 import Home from './pages/Home.jsx';
-import Auth from './pages/Auth.jsx';
-import Problems from './pages/Problems.jsx';
-import Problem from './pages/Problem.jsx';
-import Submissions from './pages/Submissions.jsx';
-import Submission from './pages/Submission.jsx';
-import Contests from './pages/Contests.jsx';
-import Contest from './pages/Contest.jsx';
-import Ranking from './pages/Ranking.jsx';
-import Discuss from './pages/Discuss.jsx';
-import Discussion from './pages/Discussion.jsx';
-import Articles from './pages/Articles.jsx';
-import Article from './pages/Article.jsx';
-import Tickets from './pages/Tickets.jsx';
-import Ticket from './pages/Ticket.jsx';
-import Messages from './pages/Messages.jsx';
-import UserPage from './pages/User.jsx';
-import Admin from './pages/Admin.jsx';
-import Paintboard from './pages/Paintboard.jsx';
-import Teams from './pages/Teams.jsx';
-import Team from './pages/Team.jsx';
-import Search from './pages/Search.jsx';
 import NotFound from './pages/NotFound.jsx';
+
+// Route-level code splitting: the first paint only needs the shell and Home.
+// Heavy pages (Problem -> CodeMirror, Paintboard, Admin, Markdown/KaTeX pages)
+// are downloaded on demand when the user actually opens them.
+const Auth = lazy(() => import('./pages/Auth.jsx'));
+const Problems = lazy(() => import('./pages/Problems.jsx'));
+const Problem = lazy(() => import('./pages/Problem.jsx'));
+const Submissions = lazy(() => import('./pages/Submissions.jsx'));
+const Submission = lazy(() => import('./pages/Submission.jsx'));
+const Contests = lazy(() => import('./pages/Contests.jsx'));
+const Contest = lazy(() => import('./pages/Contest.jsx'));
+const Ranking = lazy(() => import('./pages/Ranking.jsx'));
+const Discuss = lazy(() => import('./pages/Discuss.jsx'));
+const Discussion = lazy(() => import('./pages/Discussion.jsx'));
+const Articles = lazy(() => import('./pages/Articles.jsx'));
+const Article = lazy(() => import('./pages/Article.jsx'));
+const Tickets = lazy(() => import('./pages/Tickets.jsx'));
+const Ticket = lazy(() => import('./pages/Ticket.jsx'));
+const Messages = lazy(() => import('./pages/Messages.jsx'));
+const UserPage = lazy(() => import('./pages/User.jsx'));
+const Admin = lazy(() => import('./pages/Admin.jsx'));
+const Paintboard = lazy(() => import('./pages/Paintboard.jsx'));
+const Teams = lazy(() => import('./pages/Teams.jsx'));
+const Team = lazy(() => import('./pages/Team.jsx'));
+const Search = lazy(() => import('./pages/Search.jsx'));
 
 const NAV = [
   ['/', '首页'], ['/problems', '题库'], ['/contests', '比赛'], ['/teams', '团队'], ['/search', '搜索'], ['/submissions', '提交记录'],
@@ -115,6 +119,10 @@ const pageVariants = {
   exit: { opacity: 0, y: -12, filter: 'blur(3px)' },
 };
 
+function PageFallback() {
+  return <div className="empty"><div className="icon">◌</div>正在加载…</div>;
+}
+
 export default function App() {
   const [me, setMe] = useState(null);
   const [site, setSite] = useState(null);
@@ -154,37 +162,39 @@ export default function App() {
             <motion.div key={loc.pathname}
               variants={pageVariants} initial="initial" animate="animate" exit="exit"
               transition={{ duration: .28, ease: [0.22, 1, 0.36, 1] }}>
-              <Routes location={loc}>
-                <Route path="/" element={<Home />} />
-                <Route path="/login" element={<Auth mode="login" />} />
-                <Route path="/register" element={<Auth mode="register" />} />
-                <Route path="/problems" element={<Problems />} />
-                <Route path="/problem/:pid" element={<Problem />} />
-                <Route path="/submit/:pid" element={<Problem ide />} />
-                <Route path="/submissions" element={<Submissions />} />
-                <Route path="/submission/:sid" element={<Submission />} />
-                <Route path="/contests" element={<Contests />} />
-                <Route path="/contest/:cid" element={<Contest />} />
-                <Route path="/ranking" element={<Ranking />} />
-                <Route path="/discuss" element={<Discuss />} />
-                <Route path="/discussion/:id" element={<Discussion />} />
-                <Route path="/articles" element={<Articles />} />
-                <Route path="/article/:id" element={<Article />} />
-                <Route path="/tickets" element={<Tickets />} />
-                <Route path="/ticket/:id" element={<Ticket />} />
-                <Route path="/search" element={<Search />} />
-                <Route path="/teams" element={<Teams />} />
-                <Route path="/teams/new" element={<Teams />} />
-                <Route path="/team/:id" element={<Team />} />
-                <Route path="/team/:id/:tab" element={<Team />} />
-                <Route path="/messages" element={<Messages />} />
-                <Route path="/messages/:uid" element={<Messages />} />
-                <Route path="/user/:uid" element={<UserPage />} />
-                <Route path="/settings" element={<UserPage settings />} />
-                <Route path="/admin" element={<Admin />} />
-                <Route path="/paintboard" element={<Paintboard />} />
-                <Route path="*" element={<NotFound />} />
-              </Routes>
+              <Suspense fallback={<PageFallback />}>
+                <Routes location={loc}>
+                  <Route path="/" element={<Home />} />
+                  <Route path="/login" element={<Auth mode="login" />} />
+                  <Route path="/register" element={<Auth mode="register" />} />
+                  <Route path="/problems" element={<Problems />} />
+                  <Route path="/problem/:pid" element={<Problem />} />
+                  <Route path="/submit/:pid" element={<Problem ide />} />
+                  <Route path="/submissions" element={<Submissions />} />
+                  <Route path="/submission/:sid" element={<Submission />} />
+                  <Route path="/contests" element={<Contests />} />
+                  <Route path="/contest/:cid" element={<Contest />} />
+                  <Route path="/ranking" element={<Ranking />} />
+                  <Route path="/discuss" element={<Discuss />} />
+                  <Route path="/discussion/:id" element={<Discussion />} />
+                  <Route path="/articles" element={<Articles />} />
+                  <Route path="/article/:id" element={<Article />} />
+                  <Route path="/tickets" element={<Tickets />} />
+                  <Route path="/ticket/:id" element={<Ticket />} />
+                  <Route path="/search" element={<Search />} />
+                  <Route path="/teams" element={<Teams />} />
+                  <Route path="/teams/new" element={<Teams />} />
+                  <Route path="/team/:id" element={<Team />} />
+                  <Route path="/team/:id/:tab" element={<Team />} />
+                  <Route path="/messages" element={<Messages />} />
+                  <Route path="/messages/:uid" element={<Messages />} />
+                  <Route path="/user/:uid" element={<UserPage />} />
+                  <Route path="/settings" element={<UserPage settings />} />
+                  <Route path="/admin" element={<Admin />} />
+                  <Route path="/paintboard" element={<Paintboard />} />
+                  <Route path="*" element={<NotFound />} />
+                </Routes>
+              </Suspense>
             </motion.div>
           </AnimatePresence>
         </main>

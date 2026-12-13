@@ -6,7 +6,8 @@ import { cpp } from '@codemirror/lang-cpp';
 import { python } from '@codemirror/lang-python';
 import { get, post, del, put } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Markdown, Modal, Empty, useConfirm, TagPicker } from '../components/Common.jsx';
+import { Card, Modal, Empty, useConfirm, TagPicker } from '../components/Common.jsx';
+import { Markdown } from '../components/Markdown.jsx';
 
 const TEMPLATES = {
   cpp14: '#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    \n    return 0;\n}',

@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, del, put } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Markdown, UserLink } from '../components/Common.jsx';
+import { Card, UserLink } from '../components/Common.jsx';
+import { Markdown } from '../components/Markdown.jsx';
 
 export default function Article() {
   const { id } = useParams();

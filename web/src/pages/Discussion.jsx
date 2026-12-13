@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, post, put, del } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Markdown, UserLink, Modal } from '../components/Common.jsx';
+import { Card, UserLink, Modal } from '../components/Common.jsx';
+import { Markdown } from '../components/Markdown.jsx';
 
 export default function Discussion() {
   const { id } = useParams();

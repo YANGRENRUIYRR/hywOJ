@@ -93,6 +93,45 @@ function require_hash(buf) {
   return `${buf.length}_${h}`;
 }
 
+// Static files are served compressed (Brotli first, then gzip) and cached per
+// path + mtime + size. This is the big first-load win: the SPA bundle is ~1.5 MB
+// raw and ~470 KB gzip / ~400 KB Brotli.
+const COMPRESSIBLE_EXT = new Set(['.js', '.mjs', '.css', '.html', '.json', '.svg', '.txt', '.map', '.xml']);
+const staticCompressCache = new Map();
+
+function acceptsEncoding(header, encoding) {
+  const value = String(header || '').toLowerCase();
+  if (!value) return false;
+  for (const part of value.split(',')) {
+    const fields = part.trim().split(';');
+    if (fields[0].trim() !== encoding) continue;
+    const q = fields.slice(1).map(f => f.trim()).find(f => f.startsWith('q='));
+    return q ? Number(q.slice(2)) > 0 : true;
+  }
+  return false;
+}
+
+function compressedStatic(filePath, stat, encoding) {
+  const key = `${filePath}|${stat.mtimeMs}|${stat.size}`;
+  let entry = staticCompressCache.get(key);
+  if (!entry) {
+    if (staticCompressCache.size > 100) staticCompressCache.clear();
+    entry = {};
+    staticCompressCache.set(key, entry);
+  }
+  if (Object.prototype.hasOwnProperty.call(entry, encoding)) return entry[encoding];
+  let out = null;
+  try {
+    const buf = fs.readFileSync(filePath);
+    out = encoding === 'br'
+      ? zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } })
+      : zlib.gzipSync(buf, { level: 6 });
+    if (out.length >= buf.length * 0.95) out = null;
+  } catch { out = null; }
+  entry[encoding] = out;
+  return out;
+}
+
 function send(res, status, body, headers = {}, ctype = 'application/json; charset=utf-8', req = null) {
   const h = { ...headers };
   if (body && !h['Content-Type'] && ctype) h['Content-Type'] = ctype;
@@ -152,7 +191,10 @@ function parseFormData(buf, contentType) {
 function serveFile(req, res, filePath, ctype, cacheSeconds = 0, downloadName = '') {
   if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) return false;
   const stat = fs.statSync(filePath);
-  const h = { 'Content-Type': ctype || MIME[path.extname(filePath)] || 'application/octet-stream', 'Content-Length': stat.size };
+  const ext = path.extname(filePath).toLowerCase();
+  const canCompress = !downloadName && cacheSeconds > 0 && stat.size >= 1024 && COMPRESSIBLE_EXT.has(ext);
+  const h = { 'Content-Type': ctype || MIME[ext] || 'application/octet-stream', 'Content-Length': stat.size };
+  if (canCompress) h['Vary'] = 'Accept-Encoding';
   if (downloadName) h['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(downloadName)}`;
   if (cacheSeconds) h['Cache-Control'] = `public, max-age=${cacheSeconds}, immutable`;
   else h['Cache-Control'] = 'no-cache';
@@ -164,6 +206,22 @@ function serveFile(req, res, filePath, ctype, cacheSeconds = 0, downloadName = '
       h['Content-Length'] = end - start + 1;
       res.writeHead(206, h);
       fs.createReadStream(filePath, { start, end }).pipe(res);
+      return true;
+    }
+  }
+  if (canCompress) {
+    const ae = req.headers['accept-encoding'] || '';
+    let encoding = acceptsEncoding(ae, 'br') ? 'br' : acceptsEncoding(ae, 'gzip') ? 'gzip' : '';
+    let out = encoding ? compressedStatic(filePath, stat, encoding) : null;
+    if (!out && encoding === 'br' && acceptsEncoding(ae, 'gzip')) {
+      encoding = 'gzip';
+      out = compressedStatic(filePath, stat, encoding);
+    }
+    if (out) {
+      h['Content-Encoding'] = encoding;
+      h['Content-Length'] = out.length;
+      res.writeHead(200, h);
+      res.end(out);
       return true;
     }
   }

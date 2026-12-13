@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { get, post, put } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Empty, Markdown, UserLink } from '../components/Common.jsx';
+import { Card, Modal, Empty, UserLink } from '../components/Common.jsx';
+import { Markdown } from '../components/Markdown.jsx';
 
 const TABS = [['', '首页'], ['members', '成员'], ['problems', '题库'], ['lists', '题单'], ['contests', '比赛']];
 const ROLE_LABEL = { owner: '团长', admin: '管理员', member: '成员' };

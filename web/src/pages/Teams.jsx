@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { get, post } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Empty, Markdown, UserLink } from '../components/Common.jsx';
+import { Card, Modal, Empty, UserLink } from '../components/Common.jsx';
+import { Markdown } from '../components/Markdown.jsx';
 
 export default function Teams() {
   const { me, toast, navigate } = useApp();
