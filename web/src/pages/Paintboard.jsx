@@ -62,8 +62,10 @@ export default function Paintboard() {
 
   const fitZoom = useCallback(() => {
     const wrap = wrapRef.current;
-    if (!wrap) return 0.4;
-    return Math.min(1, Math.max(0.08, Math.round(((wrap.clientWidth - 48) / BOARD_W) * 1000) / 1000));
+    if (!wrap) return 1;
+    // The board is a wide 2500x500 strip. Fit its 500px height into the
+    // viewport so pixels stay legible; excess width is reached by scrolling.
+    return Math.min(12, Math.max(0.08, Math.round(((wrap.clientHeight - 48) / BOARD_H) * 1000) / 1000));
   }, []);
   useEffect(() => { setZoom(fitZoom()); }, [fitZoom]);
 
@@ -283,7 +285,7 @@ export default function Paintboard() {
         <div className="row" style={{ gap: 8 }}>
           <span className="meta">状态：{status}</span>
           <button className="btn sm" onClick={() => { loadBoard(); }}>刷新</button>
-          <button className="btn sm" onClick={() => { setZoom(fitZoom()); setOffset({ x: 0, y: 0 }); }}>适应宽度</button>
+          <button className="btn sm" onClick={() => { setZoom(fitZoom()); setOffset({ x: 0, y: 0 }); }}>适应长度</button>
           <button className="btn sm" onClick={() => setShowProtocol(true)}>协议文档</button>
           {me && <button className="btn sm" onClick={async () => {
             try { const k = await get('/paint/my-key'); setAccessKey(k.access_key); setShowKey(true); }
