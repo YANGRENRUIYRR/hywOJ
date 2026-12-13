@@ -18,6 +18,8 @@ const ROUTE_LOADERS = {
   '/problem': () => import('./pages/Problem.jsx'),
   '/problem-edit': () => import('./pages/ProblemEdit.jsx'),
   '/problem-cases': () => import('./pages/ProblemCases.jsx'),
+  '/create_problem': () => import('./pages/ProblemEdit.jsx'),
+  '/tags': () => import('./pages/Tags.jsx'),
   '/submissions': () => import('./pages/Submissions.jsx'),
   '/submission': () => import('./pages/Submission.jsx'),
   '/contests': () => import('./pages/Contests.jsx'),
@@ -43,6 +45,8 @@ const Problems = lazy(ROUTE_LOADERS['/problems']);
 const Problem = lazy(ROUTE_LOADERS['/problem']);
 const ProblemEdit = lazy(ROUTE_LOADERS['/problem-edit']);
 const ProblemCases = lazy(ROUTE_LOADERS['/problem-cases']);
+const ProblemCreate = lazy(ROUTE_LOADERS['/create_problem']);
+const TagsPage = lazy(ROUTE_LOADERS['/tags']);
 const Submissions = lazy(ROUTE_LOADERS['/submissions']);
 const Submission = lazy(ROUTE_LOADERS['/submission']);
 const Contests = lazy(ROUTE_LOADERS['/contests']);
@@ -91,7 +95,7 @@ const ADMIN_NAV = ['/admin', '管理面板', 'fa-solid fa-shield-halved'];
 // Detail pages use singular paths (/problem/1), while the sidebar links are
 // plural (/problems). Keep the matching sidebar entry highlighted.
 const NAV_ALIASES = {
-  '/problems': ['/problem'],
+  '/problems': ['/problem', '/create_problem', '/tags'],
   '/submissions': ['/submission'],
   '/contests': ['/contest'],
   '/articles': ['/article'],
@@ -294,6 +298,8 @@ export default function App() {
                     <Route path="/problem/:pid" element={<Problem />} />
                     <Route path="/problem/:pid/edit" element={<ProblemEdit />} />
                     <Route path="/problem/:pid/cases" element={<ProblemCases />} />
+                    <Route path="/create_problem" element={<ProblemCreate />} />
+                    <Route path="/tags" element={<TagsPage />} />
                     <Route path="/submit/:pid" element={<Problem ide />} />
                     <Route path="/submissions" element={<Submissions />} />
                     <Route path="/submission/:sid" element={<Submission />} />

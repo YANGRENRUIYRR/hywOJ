@@ -31,7 +31,7 @@ function guardTotalTime(user, pid, totalMs) {
 export function registerProblemRoutes(r) {
   r.get('/api/problems', ctx => ok(listProblems(ctx.user, {
     q: ctx.query.q, tag: ctx.query.tag, difficulty: ctx.query.difficulty,
-    page: ctx.query.page, size: ctx.query.size, sort: ctx.query.sort,
+    page: ctx.query.page, size: ctx.query.size, sort: ctx.query.sort, scope: ctx.query.scope, domain: ctx.query.domain,
   })));
 
   r.post('/api/problems', ctx => {

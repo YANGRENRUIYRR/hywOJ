@@ -239,8 +239,18 @@ export function problemView(user, pid, { withCases = false } = {}) {
   }
   const files = db.prepare('SELECT id,filename,size,note,uploaded_by,downloads,created_at FROM problem_files WHERE problem_id=? ORDER BY id').all(pid);
   const [editable, editMsg] = canEditProblem(user, pid, row.owner_uid);
+  const owner = db.prepare('SELECT username FROM users WHERE uid=?').get(row.owner_uid);
+  // 题目页右栏「历史分数」：当前用户在这道题上的最高分与是否通过。
+  let myScore = null; let mySolved = false;
+  if (user) {
+    const best = db.prepare('SELECT MAX(score) AS score, MAX(CASE WHEN UPPER(status)=\'AC\' THEN 1 ELSE 0 END) AS ac FROM submissions WHERE uid=? AND problem_id=?').get(user.uid, pid);
+    if (best && best.score !== null && best.score !== undefined) myScore = Number(best.score) || 0;
+    mySolved = !!(best && best.ac);
+  }
   return {
     ...row,
+    owner_name: owner?.username || `UID ${row.owner_uid}`,
+    my_score: myScore, my_solved: mySolved,
     statement: got.statement,
     config: got.config,
     samples,
@@ -254,30 +264,64 @@ export function problemView(user, pid, { withCases = false } = {}) {
   };
 }
 
-export function listProblems(user, { q = '', tag = '', difficulty = '', page = 1, size = 20, sort = 'id' } = {}) {
+// 难度筛选时把历史/手写写法归到同一档，避免「普及」和「中等」被当成两道不同难度。
+export const DIFFICULTY_GROUPS = {
+  '暂无评定': ['暂无评定', '未知', '未评定', '无', ''],
+  '入门': ['入门', '简单'],
+  '普及-': ['普及-', '普及−'],
+  '普及': ['普及', '中等', '普及/提高-', '普及/提高'],
+  '普及+/提高-': ['普及+/提高-', '普及+/提高', '普及+'],
+  '提高': ['提高', '困难'],
+  '提高+/省选-': ['提高+/省选-', '提高+', '省选-'],
+  '省选/NOI-': ['省选/NOI-', '省选', '特别困难'],
+  'NOI/IOI/CTS': ['NOI/IOI/CTS', 'NOI/IOI/CTSC', 'NOI/NOI+', 'NOI', 'NOI-', 'NOI+', 'CTSC', 'CTS', 'IOI'],
+  'IOI+': ['IOI+'],
+};
+
+export function listProblems(user, { q = '', tag = '', difficulty = '', domain = '', page = 1, size = 20, sort = 'id', scope = '' } = {}) {
   const p = Math.max(1, intOr(page, 1)); const s = Math.min(200, Math.max(1, intOr(size, 20)));
   const where = ['1=1']; const args = [];
-  if (q) { where.push('(title LIKE ? OR CAST(id AS TEXT)=?)'); args.push(`%${q}%`, q); }
-  if (tag) { where.push('tags LIKE ?'); args.push(`%${tag}%`); }
+  const admin = !!(user && hasPerm(user, 'problem'));
+  if (q) { where.push('(p.title LIKE ? OR CAST(p.id AS TEXT)=?)'); args.push(`%${q}%`, q); }
+  if (tag) { where.push('p.tags LIKE ?'); args.push(`%${tag}%`); }
   if (difficulty) {
-    // 允许传等级号（0~10）或难度名，历史写法一并归一
+    // 允许传等级号（0~9）或难度名，历史写法一并归一
     const wanted = normalizeDifficulty(difficulty);
-    const aliasGroup = {
-      '入门': ['入门', '简单'], '普及-': ['普及-'], '普及/提高-': ['普及/提高-', '普及', '中等'],
-      '普及+/提高': ['普及+/提高', '普及+', '普及+/提高-'], '提高+/省选-': ['提高+/省选-', '提高', '困难'],
-      '省选/NOI-': ['省选/NOI-', '提高+', '省选-', '特别困难'], 'NOI/NOI+': ['NOI/NOI+', 'NOI-', 'NOI', 'NOI+'],
-      '暂无评定': ['暂无评定', '未知', '未评定', ''],
-    }[wanted] || [wanted];
-    where.push(`difficulty IN (${aliasGroup.map(() => '?').join(',')})`);
+    const aliasGroup = DIFFICULTY_GROUPS[wanted] || [wanted];
+    where.push(`p.difficulty IN (${aliasGroup.map(() => '?').join(',')})`);
     args.push(...aliasGroup);
   }
-  if (!user || !hasPerm(user, 'problem')) {
-    where.push("domain IN ('public','link')");
+  if (domain && hasPerm(user || {}, 'problem')) { where.push('p.domain=?'); args.push(String(domain)); }
+  if (scope === 'mine') {
+    if (!user) throw new ValueError('请先登录');
+    where.push('p.owner_uid=?'); args.push(user.uid);
+  } else if (scope === 'all' && admin) {
+    // 管理员看全部（含隐藏 / 仅链接），不再限定域
+  } else if (scope === 'all' && user) {
+    where.push("(p.domain IN ('public','link') OR p.owner_uid=?)"); args.push(user.uid);
+  } else {
+    // 默认「主题库」：只有公开题目；仅链接、隐藏题不进取题单
+    where.push("p.domain='public'");
   }
-  const order = sort === 'difficulty' ? `${DIFFICULTY_SQL_CASE},id` : sort === 'title' ? 'title,id' : 'id';
-  const total = db.prepare(`SELECT COUNT(*) n FROM problems WHERE ${where.join(' AND ')}`).get(...args).n;
-  const rows = db.prepare(`SELECT id,title,difficulty,tags,domain,time_limit,memory_limit,owner_uid,created_at FROM problems WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...args, s, (p - 1) * s);
-  return { total, page: p, size: s, problems: rows };
+  const order = sort === 'difficulty' ? `${DIFFICULTY_SQL_CASE.replace(/difficulty/g, 'p.difficulty')},p.id`
+    : sort === 'title' ? 'p.title,p.id' : 'p.id';
+  const total = db.prepare(`SELECT COUNT(*) n FROM problems p WHERE ${where.join(' AND ')}`).get(...args).n;
+  const rows = db.prepare(`SELECT p.id,p.title,p.difficulty,p.tags,p.domain,p.time_limit,p.memory_limit,
+      p.owner_uid,p.allow_solution,p.locked,p.created_at, u.username AS owner_name
+    FROM problems p LEFT JOIN users u ON u.uid=p.owner_uid
+    WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...args, s, (p - 1) * s);
+
+  // 当前用户在这批题目上的通过情况：v2 列表首列是 ✓ / ✗ / –
+  const state = {};
+  if (user && rows.length) {
+    const ids = rows.map(r => r.id);
+    const marks = db.prepare(`SELECT problem_id,
+        MAX(CASE WHEN UPPER(status)='AC' THEN 1 ELSE 0 END) AS ac
+      FROM submissions WHERE uid=? AND problem_id IN (${ids.map(() => '?').join(',')})
+      GROUP BY problem_id`).all(user.uid, ...ids);
+    for (const m of marks) state[m.problem_id] = m.ac ? 'ac' : 'wa';
+  }
+  return { total, page: p, size: s, scope: scope || 'public', problems: rows.map(r => ({ ...r, mark: state[r.id] || '' })) };
 }
 
 export function listTags() { return db.prepare('SELECT id,name,color,sort_order FROM tags ORDER BY sort_order,id').all(); }
@@ -287,6 +331,28 @@ export function addTag(name, color = '#3498db') {
   return Number(db.prepare('INSERT INTO tags(name,color,sort_order) VALUES(?,?,0)').run(n, color).lastInsertRowid);
 }
 export function deleteTag(id) { db.prepare('DELETE FROM tags WHERE id=?').run(intOr(id)); return true; }
+// 标签管理页：带「被多少道题使用」计数，并按颜色分组（颜色顺序按首次出现稳定）。
+export function listTagsWithCount() {
+  const rows = listTags();
+  return rows.map(t => ({
+    ...t,
+    used: db.prepare('SELECT COUNT(*) n FROM problems WHERE tags LIKE ?').get(`%${t.name}%`).n,
+  }));
+}
+export function updateTag(id, { name, color } = {}) {
+  const tag = db.prepare('SELECT * FROM tags WHERE id=?').get(intOr(id));
+  if (!tag) throw new ValueError('标签不存在');
+  const n = name === undefined ? tag.name : String(name).trim().slice(0, 20);
+  if (!n) throw new ValueError('标签名不能为空');
+  const c = color === undefined ? tag.color : String(color).trim();
+  if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) throw new ValueError('颜色格式不正确');
+  if (n !== tag.name) {
+    const dup = db.prepare('SELECT id FROM tags WHERE name=? AND id<>?').get(n, tag.id);
+    if (dup) throw new ValueError('标签名已存在');
+  }
+  db.prepare('UPDATE tags SET name=?, color=? WHERE id=?').run(n, c, tag.id);
+  return true;
+}
 
 export function getCaseView(pid) {
   const { cfg } = loadCaseCfg(pid);

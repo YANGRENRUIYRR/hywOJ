@@ -2,10 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, get, post, put, del } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Pager, Empty, StatusTag, UserLink } from '../components/Common.jsx';
+import { Card, Modal, Pager, Empty, StatusTag, UserLink, DifficultyTag } from '../components/Common.jsx';
 
 const TABS = [
-  ['overview', '概览'], ['users', '用户管理'], ['submissions', '提交与重测'],
+  ['overview', '概览'], ['problems', '题目管理'], ['users', '用户管理'], ['submissions', '提交与重测'],
   ['discuss', '讨论管理'], ['audits', '题解审核'], ['sandbox', '评测与沙箱'], ['snapshots', '数据快照'],
   ['update', '更新服务'], ['paint', '冬日绘版'], ['links', '友情链接'], ['settings', '站点设置'],
 ];
@@ -21,6 +21,8 @@ export default function Admin() {
   const [sq, setSq] = useState({ page: 1, size: 30 });
   const [selected, setSelected] = useState([]);
   const [audits, setAudits] = useState([]);
+  const [probs, setProbs] = useState({ problems: [], total: 0 });
+  const [pq, setPq] = useState({ q: '', page: 1, size: 20, domain: '', difficulty: '' });
   const [sandbox, setSandbox] = useState(null);
   const [snapshots, setSnapshots] = useState([]);
   const [settings, setSettings] = useState({});
@@ -59,6 +61,12 @@ export default function Admin() {
       if (t === 'paint') {
         setPaintKeys((await get('/admin/paint/keys')).keys || []);
         setPaintStatus(await get('/admin/paint/status'));
+      }
+      if (t === 'problems') {
+        const p = new URLSearchParams({ scope: 'all', page: pq.page, size: pq.size, q: pq.q });
+        if (pq.domain) p.set('domain', pq.domain);
+        if (pq.difficulty) p.set('difficulty', pq.difficulty);
+        setProbs(await get(`/problems?${p}`));
       }
       if (t === 'links') setLinks((await get('/admin/links')).links || []);
       if (t === 'settings') setSettings((await get('/admin/settings')).settings || {});
@@ -105,6 +113,52 @@ export default function Admin() {
         </div> : '加载中…'}
         <div className="divider" />
         <div className="meta">当前身份：{{ super: '超级管理员', senior: '高级管理', admin: '管理员', user: '普通用户' }[me?.level]}</div>
+      </Card>}
+
+      {tab === 'problems' && <Card title="题目管理"
+        extra={<div className="row wrap">
+          <input className="input" style={{ width: 200 }} placeholder="搜索标题 / 编号" value={pq.q}
+            onChange={e => setPq(o => ({ ...o, q: e.target.value, page: 1 }))}
+            onKeyDown={e => e.key === 'Enter' && loadTab('problems')} />
+          <select className="select" style={{ width: 120 }} value={pq.domain}
+            onChange={e => { setPq(o => ({ ...o, domain: e.target.value, page: 1 })); setTimeout(() => loadTab('problems'), 0); }}>
+            <option value="">全部可见性</option><option value="public">公开</option>
+            <option value="link">仅链接</option><option value="private">隐藏</option>
+          </select>
+          <Link className="btn sm primary" to="/create_problem" target="_blank" rel="noreferrer">+ 创建题目</Link>
+          <Link className="btn sm" to="/tags" target="_blank" rel="noreferrer">标签管理</Link>
+          <button className="btn sm" onClick={() => loadTab('problems')}>刷新</button>
+        </div>}>
+        <div className="table-wrap"><table className="tbl">
+          <thead><tr><th style={{ width: 64 }}>编号</th><th>标题</th><th style={{ width: 130 }}>难度</th>
+            <th>出题人</th><th style={{ width: 84 }}>可见性</th><th style={{ width: 70 }}>锁</th><th>操作</th></tr></thead>
+          <tbody>{probs.problems?.map(p => <tr key={p.id}>
+            <td className="num meta">P{p.id}</td>
+            <td><Link to={`/problem/${p.id}`} target="_blank" rel="noreferrer" style={{ fontWeight: 600 }}>{p.title}</Link></td>
+            <td><DifficultyTag value={p.difficulty} /></td>
+            <td className="meta">{p.owner_name || `UID ${p.owner_uid}`}</td>
+            <td><span className={`tag ${p.domain === 'public' ? 'green' : p.domain === 'link' ? 'orange' : 'grey'}`}>
+              {p.domain === 'public' ? '公开' : p.domain === 'link' ? '仅链接' : '隐藏'}</span></td>
+            <td>{p.locked ? <span className="tag red">已锁</span> : <span className="meta">—</span>}</td>
+            <td><div className="row wrap">
+              <a className="btn sm" href={`/problem/${p.id}/edit`} target="_blank" rel="noreferrer">编辑</a>
+              <a className="btn sm" href={`/problem/${p.id}/cases`} target="_blank" rel="noreferrer">测试数据</a>
+              <select className="select" style={{ width: 96, padding: '4px 6px' }} value={p.domain}
+                onChange={e => call(() => put(`/problems/${p.id}`, { domain: e.target.value }), '可见性已更新')}>
+                <option value="public">公开</option><option value="link">仅链接</option><option value="private">隐藏</option>
+              </select>
+              <button className="btn sm" onClick={() => call(() => post(`/problems/${p.id}/lock`, { locked: !p.locked }), p.locked ? '已解锁' : '已加锁')}>
+                {p.locked ? '解锁' : '加锁'}</button>
+              <button className="btn sm danger" onClick={() => {
+                if (!window.confirm(`删除题目 P${p.id}「${p.title}」？题面与测试数据都会删除。`)) return;
+                call(() => del(`/problems/${p.id}`), '已删除');
+              }}>删除</button>
+            </div></td>
+          </tr>)}</tbody>
+        </table></div>
+        {!probs.problems?.length && <div className="empty">没有题目</div>}
+        <Pager page={pq.page} size={pq.size} total={probs.total}
+          onChange={page => { setPq(o => ({ ...o, page })); setTimeout(() => loadTab('problems'), 0); }} />
       </Card>}
 
       {tab === 'users' && <>

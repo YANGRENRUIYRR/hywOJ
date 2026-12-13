@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { get } from '../api.js';
 import { Card, Pager, StatusTag, Empty, UserLink } from '../components/Common.jsx';
 
@@ -8,7 +8,9 @@ const STATUSES = ['', 'AC', 'WA', 'TLE', 'MLE', 'OLE', 'CE', 'RE', 'PENDING', 'J
 const SORTS = [['time', '按提交时间（新→旧）'], ['time_asc', '按提交时间（旧→新）'], ['score', '按分数'], ['runtime', '按耗时']];
 
 export default function Submissions() {
-  const [q, setQ] = useState({ username: '', pid: '', status: '', sort: 'time', page: 1, size: 30 });
+  // 题目页的「提交记录」带 ?pid=，这里直接当筛选条件用（v2 同款入口）。
+  const [sp] = useSearchParams();
+  const [q, setQ] = useState({ username: '', pid: sp.get('pid') || '', status: '', sort: 'time', page: 1, size: 30 });
   const [data, setData] = useState({ submissions: [], total: 0 });
 
   useEffect(() => {

@@ -83,32 +83,47 @@ export function TagPill({ name, color, className = '' }) {
   return <span className={`tag tinted ${className}`} style={{ '--tag-color': c }}>{name}</span>;
 }
 
-// Preset tag picker with keyword search. Tags are stored as a comma-separated string.
+// 预设标签选择器：从标签库里按颜色分组勾选（与 /tags 标签管理页同一份库），
+// 这样同一颜色的标签会聚在一起，而不是所有标签乱堆成一坨。
 export function TagPicker({ value = '', onChange }) {
   const [all, setAll] = useState([]);
   const [filter, setFilter] = useState('');
-  useEffect(() => { fetch('/api/tags', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : { tags: [] }).then(d => setAll(d.tags || [])).catch(() => {}); }, []);
+  useEffect(() => {
+    fetch('/api/tags', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : { tags: [] })
+      .then(d => setAll(d.tags || [])).catch(() => {});
+  }, []);
   const chosen = String(value || '').split(/[,，]/).map(s => s.trim()).filter(Boolean);
   const toggle = name => {
     const set = new Set(chosen);
     if (set.has(name)) set.delete(name); else set.add(name);
     onChange([...set].join(', '));
   };
-  const shown = all.filter(t => (t.name || '').toLowerCase().includes(filter.trim().toLowerCase()));
+  const kw = filter.trim().toLowerCase();
+  const groups = [];
+  for (const t of all) {
+    if (kw && !String(t.name || '').toLowerCase().includes(kw)) continue;
+    const color = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(t.color || '') ? t.color : '#64748b';
+    const g = groups.find(x => x.color === color);
+    if (g) g.items.push(t); else groups.push({ color, items: [t] });
+  }
   return <div className="tag-picker">
     <div className="row" style={{ gap: 6, alignItems: 'center', marginBottom: 6 }}>
       <input className="input tag-filter" placeholder="搜索标签，例如「二分」「DP」" value={filter} onChange={e => setFilter(e.target.value)} />
       <span className="meta">已选 {chosen.length} 个</span>
     </div>
-    <div className="row wrap" style={{ gap: 5 }}>
-      {shown.map(t => {
-        const on = chosen.includes(t.name);
-        return <button type="button" key={t.id} className={`tag tinted ${on ? '' : 'grey'}`}
-          style={{ cursor: 'pointer', opacity: on ? 1 : .7, '--tag-color': t.color || '#64748b' }}
-          onClick={() => toggle(t.name)}>{on ? '✓ ' : ''}{t.name}</button>;
-      })}
-      {!shown.length && <span className="meta">没有匹配的标签</span>}
-    </div>
+    {groups.length ? <div className="tag-groups">
+      {groups.map(g => <div className="tag-group" key={g.color}>
+        <span className="color-dot" style={{ background: g.color }} title={g.color} />
+        <div className="row wrap" style={{ gap: 5 }}>
+          {g.items.map(t => {
+            const on = chosen.includes(t.name);
+            return <button type="button" key={t.id} className="tag tinted"
+              style={{ cursor: 'pointer', opacity: on ? 1 : .62, '--tag-color': t.color || '#64748b', fontWeight: on ? 700 : 500 }}
+              onClick={() => toggle(t.name)}>{on ? '✓ ' : ''}{t.name}</button>;
+          })}
+        </div>
+      </div>)}
+    </div> : <span className="meta">没有匹配的标签</span>}
     <input className="input" style={{ marginTop: 8 }} placeholder="标签（逗号分隔，可直接编辑）" value={value || ''} onChange={e => onChange(e.target.value)} />
   </div>;
 }

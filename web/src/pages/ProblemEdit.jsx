@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { get, put } from '../api.js';
+import { get, post, put } from '../api.js';
 import { useApp } from '../context.jsx';
 import { Card, MdEditor, TagPicker, DifficultyTag } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
@@ -17,14 +17,23 @@ const SECTIONS = [
 const DOMAINS = [['public', '主题库（公开）'], ['link', '仅链接可见'], ['private', '隐藏']];
 
 // 独立页面：整页编辑 + 右侧实时预览，比弹窗好用（长题面不再被 86vh 截断）。
+// 路由 /create_problem 时同一个组件承担「创建题目」（v2 的 + 创建题目 入口）。
 export default function ProblemEdit() {
   const { pid } = useParams();
+  const isNew = !pid;
   const nav = useNavigate();
   const { toast } = useApp();
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (isNew) {
+      setForm({
+        title: '', difficulty: '入门', tags: '', time_limit: 1000, memory_limit: 268435456,
+        domain: 'private', allow_solution: true, statement: {},
+      });
+      return;
+    }
     get(`/problems/${pid}`).then(r => setForm({
       title: r.title || '', difficulty: normalizeDifficulty(r.difficulty), tags: r.tags || '',
       time_limit: r.time_limit || 1000, memory_limit: r.memory_limit || 268435456,
@@ -44,17 +53,24 @@ export default function ProblemEdit() {
   const setS = (k, v) => setForm(f => ({ ...f, statement: { ...f.statement, [k]: v } }));
 
   async function save() {
+    const body = {
+      title: form.title, difficulty: form.difficulty, tags: form.tags,
+      time_limit: Number(form.time_limit) || 1000,
+      memory_limit: Math.round((Number(form.memory_limit) || 256) * 1048576),
+      domain: form.domain, allow_solution: form.allow_solution,
+      background: form.statement.background || '', description: form.statement.description || '',
+      input_desc: form.statement.input_desc || '', output_desc: form.statement.output_desc || '',
+      data_range: form.statement.data_range || '', hint: form.statement.hint || '',
+    };
     setBusy(true);
     try {
-      await put(`/problems/${pid}`, {
-        title: form.title, difficulty: form.difficulty, tags: form.tags,
-        time_limit: Number(form.time_limit) || 1000,
-        memory_limit: Math.round((Number(form.memory_limit) || 256) * 1048576),
-        domain: form.domain, allow_solution: form.allow_solution,
-        background: form.statement.background || '', description: form.statement.description || '',
-        input_desc: form.statement.input_desc || '', output_desc: form.statement.output_desc || '',
-        data_range: form.statement.data_range || '', hint: form.statement.hint || '',
-      });
+      if (isNew) {
+        const r = await post('/problems', body);
+        toast('题目已创建，接着上传测试数据', 'success');
+        nav(`/problem/${r.id}/cases`);
+        return;
+      }
+      await put(`/problems/${pid}`, body);
       toast('已保存', 'success');
       nav(`/problem/${pid}`);
     } catch (e) { toast(e.message, 'error'); }
@@ -64,12 +80,14 @@ export default function ProblemEdit() {
   return <div className="wide-page">
     <div className="page-head">
       <div>
-        <h1>编辑题目 #{pid}</h1>
-        <p className="meta">这页在独立标签页里打开，保存后回到题目页。<Link to={`/problem/${pid}`}>返回题目</Link> · <Link to={`/problem/${pid}/cases`}>测试数据</Link></p>
+        <h1>{isNew ? '创建题目' : `编辑题目 #${pid}`}</h1>
+        <p className="meta">{isNew
+          ? <><span>填好题面后保存，随后进入测试数据页上传数据。</span> · <Link to="/problems">返回题库</Link></>
+          : <>这页在独立标签页里打开，保存后回到题目页。<Link to={`/problem/${pid}`}>返回题目</Link> · <Link to={`/problem/${pid}/cases`}>测试数据</Link></>}</p>
       </div>
       <div className="row">
-        <button className="btn" onClick={() => nav(`/problem/${pid}`)}>取消</button>
-        <button className="btn primary" onClick={save} disabled={busy}>保存修改</button>
+        <button className="btn" onClick={() => nav(isNew ? '/problems' : `/problem/${pid}`)}>取消</button>
+        <button className="btn primary" onClick={save} disabled={busy}>{isNew ? '创建题目' : '保存修改'}</button>
       </div>
     </div>
 
@@ -81,7 +99,7 @@ export default function ProblemEdit() {
           <div className="form-grid-2">
             <label className="field"><span>难度</span>
               <select className="select" value={form.difficulty} onChange={e => setForm(f => ({ ...f, difficulty: e.target.value }))}>
-                {DIFFICULTY_LEVELS.map(d => <option key={d.level} value={d.name}>{d.level === 0 ? d.name : `${d.level} · ${d.name}`}</option>)}
+                {DIFFICULTY_LEVELS.map(d => <option key={d.level} value={d.name}>{d.name}</option>)}
               </select></label>
             <label className="field"><span>可见性</span>
               <select className="select" value={form.domain} onChange={e => setForm(f => ({ ...f, domain: e.target.value }))}>
