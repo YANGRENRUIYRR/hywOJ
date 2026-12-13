@@ -39,14 +39,29 @@ export default function Notifications() {
   };
   useEffect(load, [me?.uid, page, unreadOnly]);
 
-  // New notices arrive over the shared socket, so the open list refreshes in
-  // place instead of waiting for a manual reload. Keep page 1 as the newest.
+  // New notices arrive over the shared socket and are inserted straight into
+  // the visible list: no reload flash, no waiting on a HTTP round-trip. The
+  // App-level listener already patches the topbar badge from the same event.
   useEffect(() => {
     if (!me) return undefined;
     return onSocketMessage(msg => {
-      // App already refreshes /site (topbar badge) on the same event; here we
-      // only need to keep the visible list in sync.
-      if (msg.type === 'notification' && page === 1) load();
+      if (msg.type !== 'notification') return;
+      // Push payload mirrors a notification row; dedupe by id so a reload and
+      // a push arriving together cannot show the same notice twice.
+      setData(prev => {
+        const incoming = { ...msg, is_read: 0 };
+        const items = prev.items || [];
+        if (items.some(n => Number(n.id) === Number(incoming.id))) return prev;
+        // The notice lands on page 1; show it there, and grow the pager total
+        // regardless of which page is currently open.
+        const nextItems = page === 1 ? [incoming, ...items] : items;
+        return {
+          ...prev,
+          items: nextItems,
+          total: (prev.total || 0) + 1,
+          unread: typeof msg.unread === 'number' ? msg.unread : (prev.unread || 0) + 1,
+        };
+      });
     });
   }, [me?.uid, page, unreadOnly]);
 

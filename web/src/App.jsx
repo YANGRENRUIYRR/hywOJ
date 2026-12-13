@@ -310,14 +310,22 @@ export default function App() {
   };
 
   useEffect(() => { refresh(); }, []);
-  // A single socket keeps the topbar badges in sync: new private messages and
-  // new notifications both trigger a refresh of /site (which carries the
-  // unread counts). The Messages and Notifications pages share this socket.
+  // A single socket drives the topbar badges directly: each event carries the
+  // recipient's fresh unread count, so we patch /site in place with no extra
+  // request. refresh() still runs to keep non-count fields (e.g. /me) current.
+  // The Messages and Notifications pages share this same socket.
   useEffect(() => {
     if (!me?.uid) { stopWebSocket(); return undefined; }
     startWebSocket();
     return onSocketMessage(msg => {
-      if (msg.type === 'message' || msg.type === 'notification') refresh();
+      if (msg.type !== 'message' && msg.type !== 'notification') return;
+      setSite(prev => {
+        if (!prev || typeof msg.unread !== 'number') return prev;
+        const key = msg.type === 'message' ? 'unread_messages' : 'unread_notifications';
+        if (prev[key] === msg.unread) return prev;
+        return { ...prev, [key]: msg.unread };
+      });
+      refresh();
     });
   }, [me?.uid]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [displayLoc.pathname]);
