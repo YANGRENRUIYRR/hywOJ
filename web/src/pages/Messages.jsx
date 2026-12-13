@@ -23,6 +23,7 @@ export default function Messages() {
   const [content, setContent] = useState('');
   const [peer, setPeer] = useState(null);
   const [blocked, setBlocked] = useState([]);
+  const [chatLoading, setChatLoading] = useState(false);
   const [page, setPage] = useState(1);
   const listRef = useRef(null);
   const activeUidRef = useRef(uid ? String(uid) : '');
@@ -36,12 +37,14 @@ export default function Messages() {
   }
 
   // Read from refs so a request started before a conversation switch can never
-  // overwrite the messages of the newly selected peer.
-  function loadChat(pageOverride) {
+  // overwrite the messages of the newly selected peer. Silent refreshes (socket
+  // push, send) skip the loading flag so the existing bubbles stay visible.
+  function loadChat(pageOverride, silent = false) {
     const target = activeUidRef.current;
-    if (!target) { setChat(null); setPeer(null); return Promise.resolve(); }
+    if (!target) { setChat(null); setPeer(null); setChatLoading(false); return Promise.resolve(); }
     const wanted = pageOverride || page;
     const seq = ++chatSeqRef.current;
+    if (!silent) setChatLoading(true);
     return get(`/messages/${target}?page=${wanted}`).then(r => {
       if (seq !== chatSeqRef.current || activeUidRef.current !== target) return;
       setChat(prev => {
@@ -51,9 +54,14 @@ export default function Messages() {
         return r;
       });
       setPeer(r.peer);
+      setChatLoading(false);
       loadConvs();
     }).catch(e => {
-      if (seq === chatSeqRef.current) toast(e.message, 'error');
+      if (seq !== chatSeqRef.current) return;
+      setChatLoading(false);
+      // Never leave the pane stuck on "loading" when the request fails.
+      setChat(c => c || { messages: [], total: 0, page: wanted });
+      toast(e.message, 'error');
     });
   }
 
@@ -91,7 +99,7 @@ export default function Messages() {
       if (msg.type !== 'message') return;
       if (Number(msg.data?.sender_uid) === Number(uid)) {
         // Only pull the newest page; leave the user's history view untouched.
-        if (page === 1) loadChat(1);
+        if (page === 1) loadChat(1, true);
         loadConvs();
       }
     });
@@ -138,8 +146,8 @@ export default function Messages() {
     try {
       await post('/messages/send', { to_uid: target, content: text });
       // Jump back to the newest page so the sent message is visible.
-      if (page !== 1) { setPage(1); scrollModeRef.current = 'bottom'; await loadChat(1); }
-      else await loadChat(1);
+      if (page !== 1) { setPage(1); scrollModeRef.current = 'bottom'; await loadChat(1, true); }
+      else await loadChat(1, true);
       loadConvs();
     } catch (e) {
       setChat(c => c ? {
@@ -176,11 +184,11 @@ export default function Messages() {
     <Card title={peer ? (peer.nickname || peer.username) : '选择一个会话'} extra={peer && <button className="btn sm" onClick={toggleBlock}>{blocked.some(b => Number(b.blocked_uid) === Number(uid)) ? '解除拉黑' : '拉黑该用户'}</button>}>
       {chat ? <>
         <div ref={listRef} style={{ maxHeight: 460, overflowY: 'auto', paddingRight: 6 }}>
-          {chat.messages?.map(m => <div key={m.id} style={{ display: 'flex', justifyContent: Number(m.sender_uid) === Number(me.uid) ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
+          {chatLoading ? <Loading /> : chat.messages?.length ? chat.messages.map(m => <div key={m.id} style={{ display: 'flex', justifyContent: Number(m.sender_uid) === Number(me.uid) ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
             <div style={{ maxWidth: '72%', padding: '8px 13px', borderRadius: 12, background: Number(m.sender_uid) === Number(me.uid) ? 'var(--primary)' : 'var(--ui-panel-color, var(--bg))', color: Number(m.sender_uid) === Number(me.uid) ? '#fff' : 'var(--text)' }}>
               <div>{m.content}</div><div style={{ fontSize: 11, opacity: .7, marginTop: 3 }}>{m.created_at}</div>
             </div>
-          </div>)}
+          </div>) : <Empty text="还没有消息，发一条打个招呼吧" />}
         </div>
         {(chat.total || 0) > CHAT_PAGE_SIZE && <div className="row" style={{ justifyContent: 'center', marginTop: 10 }}>
           <Pager page={page} size={CHAT_PAGE_SIZE} total={chat.total} onChange={goPage} />
@@ -188,7 +196,7 @@ export default function Messages() {
         <div className="divider" />
         <textarea className="textarea" style={{ minHeight: 80 }} placeholder="输入消息…" value={content} onChange={e => setContent(e.target.value)} onKeyDown={e => { if (e.ctrlKey && e.key === 'Enter') send(); }} />
         <div className="text-right" style={{ marginTop: 8 }}><button className="btn primary" onClick={send} disabled={!content.trim()}>发送（Ctrl+Enter）</button></div>
-      </> : uid ? <Loading /> : <Empty text="从左侧选择一位用户开始聊天" />}
+      </> : (chatLoading || uid) ? <Loading /> : <Empty text="从左侧选择一位用户开始聊天" />}
     </Card>
   </div>;
 }
