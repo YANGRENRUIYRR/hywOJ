@@ -435,16 +435,25 @@ table.tbl .num { font-variant-numeric: tabular-nums; }
   display: flex; flex-wrap: wrap; gap: 6px; padding: 6px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
 }
-.tab { padding: 8px 16px; border-radius: 8px; color: var(--text-2); font-size: 13.5px; font-weight: 600; cursor: pointer; }
-.tab:hover { background: var(--surface-2); color: var(--primary); }
-.tab.sel { background: var(--primary); color: #fff; box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 28%, transparent); }
-.tab.sel:hover { color: #fff; }
-/* In dark themes the primary palette is light, so white text on it loses
-   contrast (often below 2:1). Flip the selected tab to dark text there. */
-html[data-theme='dark'] .tab.sel { color: var(--st-dark); }
-html[data-theme='dark'] .tab.sel:hover { color: var(--st-dark); }
-/* Muted count text dips below 4.5:1 on several dark presets. */
-html[data-theme='dark'] .prob-count { color: var(--text-2); }
+.tab {
+  padding: 8px 16px; border: 1px solid transparent; border-radius: 8px;
+  color: var(--text-2); font-size: 13.5px; font-weight: 600; cursor: pointer;
+  transition: background .18s, color .18s, border-color .18s;
+}
+.tab:hover { background: var(--surface-2); color: var(--text); }
+/* Selected tabs are marked by an accent outline and a faint tint rather than
+   a solid fill, so no hard-coded black/white text is needed. Label color stays
+   on the normal text token for consistent contrast across every preset. */
+.tab.sel {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  border-color: var(--primary);
+  color: var(--text);
+}
+.tab.sel:hover {
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  color: var(--text);
+}
+.prob-count { color: var(--text-2); }
 .tbl .row { flex-wrap: wrap; gap: 6px; }
 
 /* ---------- Tickets ---------- */
