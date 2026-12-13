@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { get } from '../api.js';
-import { Card, Pager, Empty } from '../components/Common.jsx';
+import { Card, Pager, Empty, Loading } from '../components/Common.jsx';
 
 const DIFFS = ['', '入门', '简单', '中等', '困难', '特别困难', '未知'];
 // Server fixes this page size; the client never sends it as a query param.
@@ -9,20 +9,21 @@ const PAGE_SIZE = 20;
 
 export default function Problems() {
   const [q, setQ] = useState({ q: '', tag: '', difficulty: '', page: 1 });
-  const [data, setData] = useState({ problems: [], total: 0 });
+  const [data, setData] = useState(null);
   const [tags, setTags] = useState([]);
   const nav = useNavigate();
 
   useEffect(() => { get('/tags').then(r => setTags(r.tags || [])).catch(() => {}); }, []);
   useEffect(() => {
     const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== '' && v !== 0));
-    get(`/problems?${p}`).then(setData).catch(() => {});
+    setData(null);
+    get(`/problems?${p}`).then(setData).catch(() => setData({ problems: [], total: 0 }));
   }, [q]);
 
   const set = k => e => setQ(o => ({ ...o, [k]: e.target.value, page: 1 }));
   const diffTag = d => ({ '入门': 'green', '简单': 'green', '中等': 'orange', '困难': 'red', '特别困难': 'red' }[d] || 'grey');
 
-  return <Card title="题库" extra={<span className="meta">共 {data.total || 0} 道题</span>}>
+  return <Card title="题库" extra={<span className="meta">共 {data?.total || 0} 道题</span>}>
     <div className="form-row" style={{ marginBottom: 16 }}>
       <input className="input" placeholder="搜索题号或标题" value={q.q} onChange={set('q')} />
       <select className="select" value={q.tag} onChange={set('tag')}>
@@ -33,7 +34,7 @@ export default function Problems() {
         {DIFFS.map(d => <option key={d} value={d}>{d || '全部难度'}</option>)}
       </select>
     </div>
-    {data.problems?.length ? <>
+    {data === null ? <Loading /> : data.problems?.length ? <>
       <div className="table-wrap"><table className="tbl">
         <thead><tr><th style={{ width: 70 }}>编号</th><th>标题</th><th>难度</th><th>标签</th><th>时限</th><th>空间</th></tr></thead>
         <tbody>{data.problems.map(p => <tr key={p.id}>

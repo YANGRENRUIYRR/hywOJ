@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { get, post, del } from '../api.js';
 import { onSocketMessage } from '../ws.js';
 import { useApp } from '../context.jsx';
-import { Card, Empty, UserLink, Pager } from '../components/Common.jsx';
+import { Card, Empty, Loading, UserLink, Pager } from '../components/Common.jsx';
 
 // Page size for a conversation is fixed by the server; never sent as a query.
 const CHAT_PAGE_SIZE = 50;
@@ -18,7 +18,7 @@ function nowLabel() {
 export default function Messages() {
   const { uid } = useParams();
   const { me, toast } = useApp();
-  const [convs, setConvs] = useState([]);
+  const [convs, setConvs] = useState(null);
   const [chat, setChat] = useState(null);
   const [content, setContent] = useState('');
   const [peer, setPeer] = useState(null);
@@ -32,7 +32,7 @@ export default function Messages() {
   const scrollModeRef = useRef('bottom');
 
   function loadConvs() {
-    return get('/messages/conversations').then(r => setConvs(r.conversations || [])).catch(() => {});
+    return get('/messages/conversations').then(r => setConvs(r.conversations || [])).catch(() => setConvs([]));
   }
 
   // Read from refs so a request started before a conversation switch can never
@@ -161,7 +161,7 @@ export default function Messages() {
 
   return <div className="grid" style={{ gridTemplateColumns: '300px minmax(0,1fr)' }}>
     <Card title="会话" tight>
-      {convs.length ? convs.map(c => <Link key={c.id} to={`/messages/${c.peer_uid}`}
+      {convs === null ? <Loading /> : convs.length ? convs.map(c => <Link key={c.id} to={`/messages/${c.peer_uid}`}
         className="card tight" style={{ margin: '0 0 8px', display: 'block', borderColor: Number(uid) === c.peer_uid ? 'var(--primary)' : undefined }}>
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <b>{c.peer_nickname || c.peer_name}</b>
@@ -188,7 +188,7 @@ export default function Messages() {
         <div className="divider" />
         <textarea className="textarea" style={{ minHeight: 80 }} placeholder="输入消息…" value={content} onChange={e => setContent(e.target.value)} onKeyDown={e => { if (e.ctrlKey && e.key === 'Enter') send(); }} />
         <div className="text-right" style={{ marginTop: 8 }}><button className="btn primary" onClick={send} disabled={!content.trim()}>发送（Ctrl+Enter）</button></div>
-      </> : <Empty text="从左侧选择一位用户开始聊天" />}
+      </> : uid ? <Loading /> : <Empty text="从左侧选择一位用户开始聊天" />}
     </Card>
   </div>;
 }

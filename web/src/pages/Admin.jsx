@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, get, post, put, del } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Pager, Empty, StatusTag, UserLink } from '../components/Common.jsx';
+import { Card, Modal, Pager, Empty, Loading, StatusTag, UserLink } from '../components/Common.jsx';
 
 const TABS = [
   ['overview', '概览'], ['users', '用户管理'], ['submissions', '提交与重测'],
@@ -17,6 +17,7 @@ const PAGE_SIZE = 20;
 export default function Admin() {
   const { me, toast, setSite } = useApp();
   const [tab, setTab] = useState('overview');
+  const [loaded, setLoaded] = useState({});
   const [overview, setOverview] = useState(null);
   const [users, setUsers] = useState({ users: [], total: 0 });
   const [uq, setUq] = useState({ q: '', page: 1 });
@@ -67,6 +68,7 @@ export default function Admin() {
       }
       if (t === 'links') setLinks((await get('/admin/links')).links || []);
       if (t === 'settings') setSettings((await get('/admin/settings')).settings || {});
+      setLoaded(prev => ({ ...prev, [t]: true }));
     } catch (e) { toast(e.message, 'error'); }
   }
 
@@ -107,14 +109,14 @@ export default function Admin() {
             ['讨论帖', overview.discussions], ['待处理工单', overview.tickets], ['待审题解', overview.pending_articles]].map(([k, v]) => (
             <div key={k} className="stat-box"><b>{v}</b><span>{k}</span></div>
           ))}
-        </div> : '加载中…'}
+        </div> : <Loading />}
         <div className="divider" />
         <div className="meta">当前存储掩码：{hex(me?.stored_perm_mask ?? me?.perm_mask ?? 0)} · 有效权限：{me?.level === 'super' ? '全部' : hex(me?.perm_mask || 0)} · 身份：{{ super: '超级管理员', senior: '高级管理', admin: '管理员', user: '普通用户' }[me?.level]}</div>
       </Card>}
 
       {tab === 'users' && <>
         <Card title="用户管理" extra={<input className="input" style={{ width: 220 }} placeholder="搜索用户" value={uq.q} onChange={e => setUq(o => ({ ...o, q: e.target.value, page: 1 }))} onKeyDown={e => e.key === 'Enter' && loadTab('users')} />}>
-          <div className="table-wrap"><table className="tbl">
+          {!loaded.users ? <Loading /> : <div className="table-wrap"><table className="tbl">
             <thead><tr><th>UID</th><th>用户名</th><th>身份</th><th>掩码</th><th>Rating</th><th>状态</th><th>操作</th></tr></thead>
             <tbody>{users.users?.map(u => <tr key={u.uid}>
               <td className="num">{u.uid}</td><td><UserLink uid={u.uid} name={u.username} nickname={u.nickname} /></td>
@@ -132,7 +134,7 @@ export default function Admin() {
                 {u.uid !== 1 && <button className="btn sm" onClick={() => call(() => post(`/admin/users/${u.uid}/mute`, { days: window.prompt('禁言天数（0=永久）', '7') || 0, reason: '' }), '已禁言')}>禁言</button>}
               </div></td>
             </tr>)}</tbody>
-          </table></div>
+          </table></div>}
           <Pager page={uq.page} size={PAGE_SIZE} total={users.total} onChange={page => { setUq(o => ({ ...o, page })); loadTab('users'); }} />
         </Card>
         <Card title="批量 UID 操作">
@@ -173,14 +175,14 @@ export default function Admin() {
           }, '已加入重测队列')}>重测选中</button>
           <button className="btn sm danger" disabled={!selected.length} onClick={() => call(async () => { await post('/admin/submissions/delete', { ids: selected }); setSelected([]); }, '已删除')}>删除选中</button>
         </div>}>
-          <div className="table-wrap"><table className="tbl">
+          {!loaded.submissions ? <Loading /> : <div className="table-wrap"><table className="tbl">
             <thead><tr><th style={{ width: 36 }}></th><th>ID</th><th>用户</th><th>题目</th><th>状态</th><th>得分</th><th>时间</th></tr></thead>
             <tbody>{subs.submissions?.map(s => <tr key={s.id}>
               <td><input type="checkbox" checked={selected.includes(s.id)} onChange={e => setSelected(v => e.target.checked ? [...v, s.id] : v.filter(x => x !== s.id))} /></td>
               <td><Link to={`/submission/${s.id}`}>#{s.id}</Link></td><td><UserLink uid={s.uid} name={s.username} /></td>
               <td>#{s.problem_id}</td><td><StatusTag value={s.status} /></td><td>{s.score}</td><td className="meta">{s.created_at}</td>
             </tr>)}</tbody>
-          </table></div>
+          </table></div>}
           <Pager page={sq.page} size={PAGE_SIZE} total={subs.total} onChange={page => { setSq(o => ({ ...o, page })); setTimeout(() => loadTab('submissions'), 0); }} />
         </Card>
       </>}
@@ -212,12 +214,12 @@ export default function Admin() {
             </td>
           </tr>)}</tbody>
         </table></div>
-        {!discuss.posts?.length && <Empty text="暂无讨论" />}
+        {!loaded.discuss ? <Loading /> : !discuss.posts?.length && <Empty text="暂无讨论" />}
         <Pager page={dq.page} size={PAGE_SIZE} total={discuss.total} onChange={page => { setDq(o => ({ ...o, page })); setTimeout(() => loadTab('discuss'), 0); }} />
       </Card>}
 
       {tab === 'audits' && <Card title="待审题解">
-        {audits.length ? audits.map(a => <div key={a.id} className="row" style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
+        {!loaded.audits ? <Loading /> : audits.length ? audits.map(a => <div key={a.id} className="row" style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
           <div className="col"><Link to={`/article/${a.id}`}>{a.title}</Link><div className="meta"><UserLink uid={a.uid} name={a.username} /> · {a.created_at}</div></div>
           <button className="btn sm primary" onClick={() => call(() => post(`/articles/${a.id}/audit`, { approve: true }), '已通过')}>通过</button>
           <button className="btn sm" onClick={() => call(() => post(`/articles/${a.id}/audit`, { approve: false, note: window.prompt('驳回理由', '') || '' }), '已驳回')}>驳回</button>
@@ -256,7 +258,7 @@ export default function Admin() {
           catch (e) { toast(e.message, 'error'); }
         }}>创建新快照</button>}>
           {job && <div className="rulebox">{job.text}（{job.pct}%）</div>}
-          {snapshots.length ? <div className="table-wrap"><table className="tbl">
+          {!loaded.snapshots ? <Loading /> : snapshots.length ? <div className="table-wrap"><table className="tbl">
             <thead><tr><th>文件名</th><th>大小</th><th>创建时间</th><th>操作</th></tr></thead>
             <tbody>{snapshots.map(s => <tr key={s.name}><td>{s.name}</td><td className="meta">{Math.round(s.size / 1048576)} MB</td><td className="meta">{s.created_at}</td>
               <td><a className="btn sm" href={`/api/admin/snapshots/${encodeURIComponent(s.name)}`}>下载</a>
@@ -367,7 +369,7 @@ export default function Admin() {
                 浏览器每个标签页约 {paintStatus.memory.browser.estimated_mib} MiB · 磁盘快照保留约 29 MiB
               </div>
             </>}
-          </> : <div className="meta">加载中…</div>}
+          </> : <Loading />}
         </Card>
         <Card title="❄ 冬日绘版 · Access Key">
           <div className="meta" style={{ marginBottom: 12 }}>
@@ -383,7 +385,7 @@ export default function Admin() {
               catch { toast('已签发：' + r.item.access_key); }
             })}>签发并复制</button>
           </div>
-          <div className="table-wrap"><table className="tbl">
+          {!loaded.paint ? <Loading /> : <div className="table-wrap"><table className="tbl">
             <thead><tr><th>ID</th><th>UID</th><th>Access Key</th><th>类型</th><th>状态</th><th>签发时间</th><th>操作</th></tr></thead>
             <tbody>{paintKeys.map(k => <tr key={k.id}>
               <td className="num">{k.id}</td><td className="num">{k.uid}</td>
@@ -396,14 +398,14 @@ export default function Admin() {
                 {!k.revoked && <button className="btn sm danger" onClick={() => call(() => post(`/admin/paint/keys/${k.id}/revoke`, {}), '已撤销')}>撤销</button>}
               </div></td>
             </tr>)}</tbody>
-          </table></div>
-          {!paintKeys.length && <Empty text="暂无 Access Key" />}
+          </table></div>}
+          {loaded.paint && !paintKeys.length && <Empty text="暂无 Access Key" />}
         </Card>
       </>}
       {tab === 'links' && <>
         <Card title="友情链接" extra={<button className="btn sm primary" onClick={() => setLinkForm({ title: '', url: '', sort_order: links.length })}>新增链接</button>}>
           <div className="meta" style={{ marginBottom: 10 }}>首页「友情链接」卡片直接读取这里的配置，保存后立即生效。</div>
-          <div className="table-wrap"><table className="tbl">
+          {!loaded.links ? <Loading /> : <div className="table-wrap"><table className="tbl">
             <thead><tr><th style={{ width: 60 }}>顺序</th><th>名称</th><th>地址</th><th style={{ width: 240 }}>操作</th></tr></thead>
             <tbody>{links.map((l, i) => <tr key={l.id}>
               <td className="num">{i + 1}</td>
@@ -416,8 +418,8 @@ export default function Admin() {
                 <button className="btn sm danger" onClick={() => call(async () => { await del(`/admin/links/${l.id}`); setSite(await get('/site')); }, '已删除')}>删除</button>
               </div></td>
             </tr>)}</tbody>
-          </table></div>
-          {!links.length && <Empty text="暂无友情链接" />}
+          </table></div>}
+          {loaded.links && !links.length && <Empty text="暂无友情链接" />}
         </Card>
       </>}
       {tab === 'settings' && <Card title="站点设置">

@@ -2,19 +2,19 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { get, post } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Empty, UserLink, Pager } from '../components/Common.jsx';
+import { Card, Modal, Empty, Loading, UserLink, Pager } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 
 export default function Teams() {
   const { me, toast, navigate } = useApp();
-  const [teams, setTeams] = useState([]);
+  const [teams, setTeams] = useState(null);
   const [myTeam, setMyTeam] = useState(null);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: '', description: '', join_mode: 'open' });
 
-  const load = () => get(`/teams?page=${page}`).then(d => { setTeams(d.teams || []); setTotal(d.total || 0); setMyTeam(d.my_team || null); }).catch(e => toast(e.message, 'error'));
+  const load = () => { setTeams(null); return get(`/teams?page=${page}`).then(d => { setTeams(d.teams || []); setTotal(d.total || 0); setMyTeam(d.my_team || null); }).catch(e => { setTeams([]); toast(e.message, 'error'); }); };
   useEffect(() => { load(); }, [page]);
 
   async function create() {
@@ -32,14 +32,14 @@ export default function Teams() {
     </div>
   }>
     <p className="meta">团队是自发组织：公开可浏览，登录用户可以加入开放团队；每个用户最多创建一个团队。</p>
-    {teams.length ? <div className="team-grid">
+    {teams === null ? <Loading /> : teams.length ? <div className="team-grid">
       {teams.map(t => <div className="team-card" key={t.id}>
         <h3><Link to={`/team/${t.id}`}>{t.name}</Link></h3>
         <p className="meta">团长 <UserLink uid={t.owner_uid} name={t.owner_name} nickname={t.owner_nickname} /> · 成员 {t.members} · 题目 {t.problems} · 题单 {t.lists} · 比赛 {t.contests}</p>
         <div className="team-desc"><Markdown text={String(t.description || '').slice(0, 200)} /></div>
       </div>)}
     </div> : <Empty text="还没有团队，来创建第一个吧" />}
-    <Pager page={page} size={20} total={total} onChange={setPage} />
+    {teams !== null && <Pager page={page} size={20} total={total} onChange={setPage} />}
 
     {open && <Modal title="创建团队" onClose={() => setOpen(false)} width={640}>
       <label className="field"><span>团队名称（2~30 个字符）</span>

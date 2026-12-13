@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { get, post } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Pager, Empty, UserLink } from '../components/Common.jsx';
+import { Card, Modal, Pager, Empty, Loading, UserLink } from '../components/Common.jsx';
 import { ArticleExcerpt } from '../components/Markdown.jsx';
 
 const CATS = [['', '全部'], ['solution', '题解'], ['travel', '游记'], ['other', '其他']];
@@ -11,11 +11,11 @@ export default function Articles() {
   const { me, toast } = useApp();
   const [cat, setCat] = useState('');
   const [page, setPage] = useState(1);
-  const [data, setData] = useState({ articles: [], total: 0 });
+  const [data, setData] = useState(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ title: '', content: '', category: 'solution', problem_id: '' });
 
-  useEffect(() => { get(`/articles?category=${cat}&page=${page}`).then(setData).catch(() => {}); }, [cat, page]);
+  useEffect(() => { setData(null); get(`/articles?category=${cat}&page=${page}`).then(setData).catch(() => setData({ articles: [], total: 0 })); }, [cat, page]);
 
   async function create() {
     try { const r = await post('/articles', { ...form, problem_id: Number(form.problem_id) || 0 }); setOpen(false); toast('文章已提交', 'success'); location.href = `/article/${r.id}`; }
@@ -26,7 +26,7 @@ export default function Articles() {
     <div className="row wrap" style={{ marginBottom: 14 }}>
       {CATS.map(([k, l]) => <button key={k} className={`btn sm ${cat === k ? 'primary' : ''}`} onClick={() => { setCat(k); setPage(1); }}>{l}</button>)}
     </div>
-    {data.articles?.length ? <>
+    {data === null ? <Loading /> : data.articles?.length ? <>
       <div className="grid">
         {data.articles.map(a => <div key={a.id} className="card tight" style={{ margin: 0 }}>
           <div className="row" style={{ justifyContent: 'space-between' }}>

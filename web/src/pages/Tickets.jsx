@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { get, post } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Pager, Empty, UserLink, TicketStatusTag } from '../components/Common.jsx';
+import { Card, Modal, Pager, Empty, Loading, UserLink, TicketStatusTag } from '../components/Common.jsx';
 
 const KINDS = [
   ['other', '其他'], ['permission', '权限变更'], ['problem', '题目完善'],
@@ -13,11 +13,11 @@ const KINDS = [
 export default function Tickets() {
   const { me, toast } = useApp();
   const [page, setPage] = useState(1);
-  const [data, setData] = useState({ tickets: [], total: 0 });
+  const [data, setData] = useState(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ kind: 'other', title: '', content: '', perm_items: '', problem_id: '', article_id: '' });
 
-  useEffect(() => { get(`/tickets?page=${page}`).then(setData).catch(() => {}); }, [page]);
+  useEffect(() => { setData(null); get(`/tickets?page=${page}`).then(setData).catch(() => setData({ tickets: [], total: 0 })); }, [page]);
 
   async function create() {
     try {
@@ -29,7 +29,7 @@ export default function Tickets() {
   }
 
   return <Card title="工单" extra={me && <button className="btn primary sm" onClick={() => setOpen(true)}>新建工单</button>}>
-    {data.tickets?.length ? <>
+    {data === null ? <Loading /> : data.tickets?.length ? <>
       <div className="table-wrap"><table className="tbl">
         <thead><tr><th>编号</th><th>标题</th><th>类型</th><th>状态</th><th>提交人</th><th>时间</th></tr></thead>
         <tbody>{data.tickets.map(t => <tr key={t.id}>

@@ -26,6 +26,13 @@ export function Empty({ text = '暂无数据', icon = 'fa-solid fa-xmark' }) {
   </div>;
 }
 
+export function Loading({ text = '正在加载…' }) {
+  return <div className="empty">
+    <div className="icon"><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /></div>
+    <div>{text}</div>
+  </div>;
+}
+
 export function Pager({ page, size, total, onChange }) {
   const pages = Math.ceil((total || 0) / (size || 20));
   if (pages <= 1) return null;

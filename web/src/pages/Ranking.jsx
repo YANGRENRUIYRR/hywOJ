@@ -1,17 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { get } from '../api.js';
-import { Card, Empty, Modal } from '../components/Common.jsx';
+import { Card, Empty, Loading, Modal } from '../components/Common.jsx';
 import { useApp } from '../context.jsx';
 
 export default function Ranking() {
   const { me } = useApp();
   const [tab, setTab] = useState('rating');
-  const [rows, setRows] = useState([]);
+  const [rows, setRows] = useState(null);
   const [history, setHistory] = useState(null);
   const [guzhi, setGuzhi] = useState(null);
 
   useEffect(() => {
+    setRows(null);
     get(tab === 'rating' ? '/rating?limit=200' : '/guzhi?limit=200')
       .then(r => setRows(r.rows || [])).catch(() => setRows([]));
   }, [tab]);
@@ -34,7 +35,7 @@ export default function Ranking() {
     </Card>
 
     {tab === 'rating' ? <Card title="Rating 排名" extra={<span className="meta">Elo 结算 · 初始 1500 · 点击事件查看历史</span>}>
-      {rows.length ? <div className="table-wrap"><table className="tbl">
+      {rows === null ? <Loading /> : rows.length ? <div className="table-wrap"><table className="tbl">
         <thead><tr><th style={{ width: 70 }}>排名</th><th>用户</th><th>等级</th><th>Rating</th><th>历史最高</th><th></th></tr></thead>
         <tbody>{rows.map(r => <tr key={r.uid}>
           <td className={`num rank-${r.rank}`}>{r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td>
@@ -46,7 +47,7 @@ export default function Ranking() {
         </tr>)}</tbody>
       </table></div> : <Empty text="还没有 Rating 记录" />}
     </Card> : <Card title="咕值排名" extra={<span className="meta">五项 0~100 · 总分 0~500 · 每周重算</span>}>
-      {rows.length ? <div className="table-wrap"><table className="tbl">
+      {rows === null ? <Loading /> : rows.length ? <div className="table-wrap"><table className="tbl">
         <thead><tr><th>排名</th><th>用户</th><th>等级</th><th>总分</th><th>信用</th><th>社区</th><th>比赛</th><th>练习</th><th>成就</th></tr></thead>
         <tbody>{rows.map((r, i) => <tr key={r.uid}>
           <td className="num">{i + 1}</td>

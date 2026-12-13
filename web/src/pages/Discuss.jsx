@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { get, post } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Pager, Empty, UserLink } from '../components/Common.jsx';
+import { Card, Modal, Pager, Empty, Loading, UserLink } from '../components/Common.jsx';
 
 const BOARDS = [['', '全部'], ['academic', '学术'], ['problem', '题目'], ['notice', '站务']];
 // Server fixes this page size; the client never sends it as a query param.
@@ -12,11 +12,11 @@ export default function Discuss() {
   const { me, toast } = useApp();
   const [board, setBoard] = useState('');
   const [q, setQ] = useState({ page: 1 });
-  const [data, setData] = useState({ posts: [], total: 0 });
+  const [data, setData] = useState(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ board: 'academic', title: '', content: '', problem_id: '' });
 
-  useEffect(() => { get(`/discussions?board=${board}&page=${q.page}`).then(setData).catch(() => {}); }, [board, q.page]);
+  useEffect(() => { setData(null); get(`/discussions?board=${board}&page=${q.page}`).then(setData).catch(() => setData({ posts: [], total: 0 })); }, [board, q.page]);
 
   async function create() {
     try { const r = await post('/discussions', { ...form, problem_id: Number(form.problem_id) || 0 }); setOpen(false); toast('发布成功', 'success'); window.location.href = `/discussion/${r.id}`; }
@@ -27,7 +27,7 @@ export default function Discuss() {
     <div className="row wrap" style={{ marginBottom: 14 }}>
       {BOARDS.map(([k, label]) => <button key={k} className={`btn sm ${board === k ? 'primary' : ''}`} onClick={() => { setBoard(k); setQ(o => ({ ...o, page: 1 })); }}>{label}</button>)}
     </div>
-    {data.posts?.length ? <>
+    {data === null ? <Loading /> : data.posts?.length ? <>
       <div className="table-wrap"><table className="tbl">
         <thead><tr><th>标题</th><th>板块</th><th>作者</th><th>回复</th><th>时间</th></tr></thead>
         <tbody>{data.posts.map(p => <tr key={p.id}>

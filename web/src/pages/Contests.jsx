@@ -2,18 +2,18 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { get, post } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Pager, Empty } from '../components/Common.jsx';
+import { Card, Modal, Pager, Empty, Loading } from '../components/Common.jsx';
 
 export default function Contests() {
   const { me, toast } = useApp();
-  const [data, setData] = useState({ contests: [], total: 0 });
+  const [data, setData] = useState(null);
   const [page, setPage] = useState(1);
   const [rules, setRules] = useState([]);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ title: '', description: '', start_time: '', end_time: '', problem_ids: '', rule: 'ioi', rated: false, hack_enabled: false, require_signup: false, invite_only: false });
 
   useEffect(() => { get('/contests/rules').then(r => setRules(r.rules || [])); }, []);
-  useEffect(() => { get(`/contests?page=${page}`).then(setData).catch(() => {}); }, [page]);
+  useEffect(() => { setData(null); get(`/contests?page=${page}`).then(setData).catch(() => setData({ contests: [], total: 0 })); }, [page]);
 
   async function create() {
     try {
@@ -26,7 +26,7 @@ export default function Contests() {
   const phaseTag = p => <span className={`tag ${p === 'running' ? 'green' : p === 'before' ? 'orange' : 'grey'}`}>{p === 'running' ? '进行中' : p === 'before' ? '未开始' : '已结束'}</span>;
 
   return <Card title="比赛" extra={me && <button className="btn primary sm" onClick={() => setOpen(true)}>创建比赛</button>}>
-    {data.contests?.length ? <>
+    {data === null ? <Loading /> : data.contests?.length ? <>
       <div className="table-wrap"><table className="tbl">
         <thead><tr><th>编号</th><th>比赛</th><th>赛制</th><th>状态</th><th>开始时间</th><th>结束时间</th></tr></thead>
         <tbody>{data.contests.map(c => <tr key={c.id}>

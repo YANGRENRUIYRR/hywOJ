@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { get } from '../api.js';
-import { Card, Pager, StatusTag, Empty, UserLink } from '../components/Common.jsx';
+import { Card, Pager, StatusTag, Empty, Loading, UserLink } from '../components/Common.jsx';
 
 const STATUSES = ['', 'AC', 'WA', 'TLE', 'MLE', 'OLE', 'CE', 'RE', 'PENDING', 'JUDGING'];
 // Server fixes this page size; the client never sends it as a query param.
@@ -13,16 +13,17 @@ export default function Submissions() {
     uid: sp.get('uid') || '', pid: sp.get('pid') || '', status: sp.get('status') || '',
     username: '', page: 1,
   });
-  const [data, setData] = useState({ submissions: [], total: 0 });
+  const [data, setData] = useState(null);
 
   useEffect(() => {
     const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== '' && v !== 0));
-    get(`/submissions?${p}`).then(setData).catch(() => {});
+    setData(null);
+    get(`/submissions?${p}`).then(setData).catch(() => setData({ submissions: [], total: 0 }));
   }, [q]);
 
   const set = k => e => setQ(o => ({ ...o, [k]: e.target.value, page: 1 }));
 
-  return <Card title="提交记录" extra={<span className="meta">共 {data.total || 0} 条</span>}>
+  return <Card title="提交记录" extra={<span className="meta">共 {data?.total || 0} 条</span>}>
     <div className="form-row" style={{ marginBottom: 16 }}>
       <input className="input" placeholder="用户名" value={q.username} onChange={set('username')} />
       <input className="input" placeholder="题目编号" value={q.pid} onChange={set('pid')} />
@@ -30,7 +31,7 @@ export default function Submissions() {
         {STATUSES.map(s => <option key={s} value={s}>{s || '全部状态'}</option>)}
       </select>
     </div>
-    {data.submissions?.length ? <>
+    {data === null ? <Loading /> : data.submissions?.length ? <>
       <div className="table-wrap"><table className="tbl">
         <thead><tr><th>编号</th><th>用户</th><th>题目</th><th>状态</th><th>得分</th><th>用时</th><th>语言</th><th>提交时间</th></tr></thead>
         <tbody>{data.submissions.map(s => <tr key={s.id}>
