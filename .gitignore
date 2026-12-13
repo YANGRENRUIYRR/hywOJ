@@ -16,3 +16,4 @@ web/dist/
 *.log
 paintboard/target/
 paintboard/data/
+__pycache__/
