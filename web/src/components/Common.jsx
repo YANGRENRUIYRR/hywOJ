@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { useApp } from '../context.jsx';
 import { difficultyOf } from '../difficulty.js';
+import defaultAvatarUrl from '../assets/default-avatar.png';
 
 // Markdown 渲染器带 marked + KaTeX（约 300KB），只在真正预览时按需加载，
 // 否则每个页面都会被它拖慢首屏。
@@ -95,7 +96,7 @@ export function TicketStatusTag({ value }) {
 }
 
 // 全站统一用用户名渲染；昵称只在个人资料里作为附加信息出现。
-export const DEFAULT_AVATAR = '/default-avatar.png';
+export const DEFAULT_AVATAR = defaultAvatarUrl;
 
 // 头像按 uid 批量拉取并缓存：UserLink 遍布全站，逐个请求会打爆后端，
 // 这里把同一帧里出现的 uid 合成一次 /api/users/avatars。
