@@ -642,3 +642,16 @@ pre { tab-size: 4; -moz-tab-size: 4; }
 .notif-go { color: var(--text-3); margin-top: 4px; font-size: 11px; }
 
 
+
+/* ---------- 路由切换进度条（保留旧页面时显示） ---------- */
+.nav-progress {
+  position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 950;
+  pointer-events: none; opacity: 0; transition: opacity .18s ease;
+}
+.nav-progress.show { opacity: 1; }
+.nav-progress-bar {
+  height: 100%; width: 0;
+  background: linear-gradient(90deg, var(--primary), color-mix(in srgb, var(--primary) 55%, #7aa7ff));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--primary) 45%, transparent);
+  transition: width .18s ease;
+}
