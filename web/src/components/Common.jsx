@@ -49,6 +49,17 @@ export function StatusTag({ value }) {
   return <span className={`st st-${v}`}>{STATUS_LABELS[v]}</span>;
 }
 
+// Tickets use three states; keep every view on the same open/processing/closed mapping.
+const TICKET_STATUS = {
+  open: { label: '待处理', tone: 'green' },
+  processing: { label: '处理中', tone: 'orange' },
+  closed: { label: '已关闭', tone: 'grey' },
+};
+export function TicketStatusTag({ value }) {
+  const s = TICKET_STATUS[value] || TICKET_STATUS.open;
+  return <span className={`tag ${s.tone}`}>{s.label}</span>;
+}
+
 export function UserLink({ uid, name, nickname }) {
   return <Link to={`/user/${uid}`} title={nickname && nickname !== name ? nickname : ''}>{nickname || name}</Link>;
 }

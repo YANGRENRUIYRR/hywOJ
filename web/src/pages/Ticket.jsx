@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, post, put } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, UserLink, Modal, Pager } from '../components/Common.jsx';
+import { Card, UserLink, Modal, Pager, TicketStatusTag } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 
 export default function Ticket() {
@@ -51,9 +51,9 @@ export default function Ticket() {
   const t = data.ticket;
   return <div>
     <Card title={`工单 #${t.id} · ${t.title}`} extra={<div className="row">
-      <span className={`tag ${t.status === 'open' ? 'green' : 'grey'}`}>{t.status === 'open' ? '处理中' : '已关闭'}</span>
+      <TicketStatusTag value={t.status} />
       {data.can_author_edit && <button className="btn sm" onClick={() => { setEditForm({ title: t.title, content: t.content }); setEditOpen(true); }}>修改工单</button>}
-      {['admin', 'senior', 'super'].includes(me?.level) && <button className="btn sm" onClick={() => setStatus(t.status === 'open' ? 'closed' : 'open')}>{t.status === 'open' ? '关闭工单' : '重新打开'}</button>}
+      {['admin', 'senior', 'super'].includes(me?.level) && <button className="btn sm" onClick={() => setStatus(t.status === 'closed' ? 'open' : 'closed')}>{t.status === 'closed' ? '重新打开' : '关闭工单'}</button>}
       {['permission', 'perm'].includes(t.kind) && me?.perms?.ticket && <button className="btn sm primary" onClick={async () => {
         try { const r = await post(`/tickets/${id}/approve-perm`, {}); toast(r.message, 'success'); load(); }
         catch (e) { toast(e.message, 'error'); }
@@ -74,7 +74,7 @@ export default function Ticket() {
       <Markdown text={t.content} mentions quickLinks />
       {data.parent && <div className="rulebox" style={{ marginTop: 10 }}>
         母工单：<Link to={`/ticket/${data.parent.id}`}>#{data.parent.id} {data.parent.title}</Link>
-        <span className="tag">{data.parent.status === 'open' ? '待处理' : data.parent.status === 'closed' ? '已关闭' : '处理中'}</span>
+        <TicketStatusTag value={data.parent.status} />
       </div>}
       {(data.children?.length > 0 || me) && <>
         <div className="divider" />
@@ -84,7 +84,7 @@ export default function Ticket() {
             <span className="tag grey">{data.children?.length || 0}</span>
           </div>
           {data.children?.map(c => <div key={c.id} className="ticket-child-row">
-            <span className="col"><Link to={`/ticket/${c.id}`}>#{c.id} {c.title}</Link> <span className="tag">{c.status === 'open' ? '待处理' : c.status === 'processing' ? '处理中' : '已关闭'}</span></span>
+            <span className="col"><Link to={`/ticket/${c.id}`}>#{c.id} {c.title}</Link> <TicketStatusTag value={c.status} /></span>
             <button className="btn sm ghost" onClick={() => unlinkChild(c.id)}><i className="fa-solid fa-link-slash" aria-hidden="true" /> 解除</button>
           </div>)}
           {me && <div className="row wrap ticket-child-form">
