@@ -649,7 +649,7 @@ pre { tab-size: 4; -moz-tab-size: 4; }
 
 
 
-/* ---------- 路由切换进度条（保留旧页面时显示） ---------- */
+/* ---------- Route transition progress bar (shown while the old page stays mounted) ---------- */
 .nav-progress {
   position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 950;
   pointer-events: none; opacity: 0; transition: opacity .18s ease;
