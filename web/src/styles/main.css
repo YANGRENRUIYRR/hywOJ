@@ -439,6 +439,12 @@ table.tbl .num { font-variant-numeric: tabular-nums; }
 .tab:hover { background: var(--surface-2); color: var(--primary); }
 .tab.sel { background: var(--primary); color: #fff; box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 28%, transparent); }
 .tab.sel:hover { color: #fff; }
+/* In dark themes the primary palette is light, so white text on it loses
+   contrast (often below 2:1). Flip the selected tab to dark text there. */
+html[data-theme='dark'] .tab.sel { color: var(--st-dark); }
+html[data-theme='dark'] .tab.sel:hover { color: var(--st-dark); }
+/* Muted count text dips below 4.5:1 on several dark presets. */
+html[data-theme='dark'] .prob-count { color: var(--text-2); }
 .tbl .row { flex-wrap: wrap; gap: 6px; }
 
 /* ---------- Tickets ---------- */
