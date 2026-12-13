@@ -12,8 +12,18 @@ function startHubServer(hub) {
   });
 }
 
-function nextMessage(ws) {
-  return new Promise(resolve => ws.once('message', data => resolve(JSON.parse(data.toString()))));
+// Server pushes ready + sync as soon as the socket opens, so start buffering
+// before 'open' fires; otherwise those first frames can be missed.
+function queueMessages(ws) {
+  const q = [];
+  const waiters = [];
+  ws.on('message', data => {
+    const msg = JSON.parse(data.toString());
+    const waiter = waiters.shift();
+    if (waiter) waiter(msg); else q.push(msg);
+  });
+  return () => q.length ? Promise.resolve(q.shift())
+    : new Promise(resolve => waiters.push(resolve));
 }
 
 function nextEvent(ws, event) {
@@ -55,17 +65,18 @@ test('pushToUser delivers only to the target uid', async t => {
   const opts = token => ({ headers: { Cookie: `oj_token=${token}`, Origin: `http://127.0.0.1:${port}` } });
   const a = new WebSocket(`ws://127.0.0.1:${port}/api/ws`, opts('a'));
   const b = new WebSocket(`ws://127.0.0.1:${port}/api/ws`, opts('b'));
-  const readyA = nextMessage(a);
-  const readyB = nextMessage(b);
+  const nextA = queueMessages(a);
+  const nextB = queueMessages(b);
   await Promise.all([nextEvent(a, 'open'), nextEvent(b, 'open')]);
-  assert.equal((await readyA).type, 'ready');
-  assert.equal((await readyB).type, 'ready');
+  assert.equal((await nextA()).type, 'ready');
+  assert.equal((await nextA()).type, 'sync');
+  assert.equal((await nextB()).type, 'ready');
+  assert.equal((await nextB()).type, 'sync');
 
-  const gotA = nextMessage(a);
   let leaked = null;
-  b.once('message', data => { leaked = data; });
+  b.on('message', data => { leaked = data; });
   assert.equal(hub.pushToUser(1, 'message', { id: 42, content: 'hi' }), 1);
-  const payload = await gotA;
+  const payload = await nextA();
   assert.equal(payload.type, 'message');
   assert.deepEqual(payload.data, { id: 42, content: 'hi' });
   await new Promise(resolve => setTimeout(resolve, 50));
@@ -74,16 +85,30 @@ test('pushToUser delivers only to the target uid', async t => {
   b.close();
 });
 
+test('new connection immediately receives a data snapshot', async t => {
+  const hub = createWebSocketHub(() => ({ uid: 7 }), () => ({ unread_messages: 3, unread_notifications: 5 }));
+  const { server, port } = await startHubServer(hub);
+  t.after(async () => { hub.close(); await new Promise(resolve => server.close(resolve)); });
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/api/ws`);
+  const next = queueMessages(ws);
+  await nextEvent(ws, 'open');
+  assert.equal((await next()).type, 'ready');
+  const sync = await next();
+  assert.equal(sync.type, 'sync');
+  assert.deepEqual(sync.data, { unread_messages: 3, unread_notifications: 5 });
+  ws.close();
+});
+
 test('client ping is answered without broadcasting', async t => {
   const hub = createWebSocketHub(() => ({ uid: 3 }));
   const { server, port } = await startHubServer(hub);
   t.after(async () => { hub.close(); await new Promise(resolve => server.close(resolve)); });
   const ws = new WebSocket(`ws://127.0.0.1:${port}/api/ws`);
-  const ready = nextMessage(ws);
+  const next = queueMessages(ws);
   await nextEvent(ws, 'open');
-  assert.equal((await ready).type, 'ready');
-  const pong = nextMessage(ws);
+  assert.equal((await next()).type, 'ready');
+  assert.equal((await next()).type, 'sync');
   ws.send(JSON.stringify({ type: 'ping', t: 7 }));
-  assert.deepEqual(await pong, { type: 'pong', t: 7 });
+  assert.deepEqual(await next(), { type: 'pong', t: 7 });
   ws.close();
 });

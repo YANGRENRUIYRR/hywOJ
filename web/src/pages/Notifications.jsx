@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { get, post } from '../api.js';
-import { onSocketMessage } from '../ws.js';
+import { onSocketMessage, onSocketReady } from '../ws.js';
 import { useApp } from '../context.jsx';
 import { Card, Empty, Pager } from '../components/Common.jsx';
 
@@ -38,6 +38,12 @@ export default function Notifications() {
       .finally(() => setLoading(false));
   };
   useEffect(load, [me?.uid, page, unreadOnly]);
+
+  // After a reconnect, reload the list so notices created while offline appear.
+  useEffect(() => {
+    if (!me) return undefined;
+    return onSocketReady(() => load());
+  }, [me?.uid, page, unreadOnly]);
 
   // New notices arrive over the shared socket and are inserted straight into
   // the visible list: no reload flash, no waiting on a HTTP round-trip. The

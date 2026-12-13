@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { Routes, Route, Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { get, post } from './api.js';
-import { startWebSocket, stopWebSocket, onSocketMessage } from './ws.js';
+import { startWebSocket, stopWebSocket, onSocketMessage, onSocketReady } from './ws.js';
 import { AppContext, useApp } from './context.jsx';
 import { ThemeProvider } from './theme/ThemeContext.jsx';
 import ThemeSwitcher from './theme/ThemeSwitcher.jsx';
@@ -317,7 +317,23 @@ export default function App() {
   useEffect(() => {
     if (!me?.uid) { stopWebSocket(); return undefined; }
     startWebSocket();
-    return onSocketMessage(msg => {
+    // Every (re)connect refreshes the full site state, so anything that
+    // changed while offline is picked up immediately.
+    const offReady = onSocketReady(() => refresh());
+    const offMessage = onSocketMessage(msg => {
+      // The server pushes a data snapshot as soon as the socket opens,
+      // including right after an auto-reconnect.
+      if (msg.type === 'sync') {
+        const d = msg.data || {};
+        setSite(prev => {
+          if (!prev) return prev;
+          const messages = typeof d.unread_messages === 'number' ? d.unread_messages : prev.unread_messages;
+          const notifications = typeof d.unread_notifications === 'number' ? d.unread_notifications : prev.unread_notifications;
+          if (prev.unread_messages === messages && prev.unread_notifications === notifications) return prev;
+          return { ...prev, unread_messages: messages, unread_notifications: notifications };
+        });
+        return;
+      }
       if (msg.type !== 'message' && msg.type !== 'notification') return;
       setSite(prev => {
         if (!prev || typeof msg.unread !== 'number') return prev;
@@ -327,6 +343,7 @@ export default function App() {
       });
       refresh();
     });
+    return () => { offReady(); offMessage(); };
   }, [me?.uid]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [displayLoc.pathname]);
 
