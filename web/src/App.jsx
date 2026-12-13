@@ -255,14 +255,6 @@ function Toasts({ toasts, remove }) {
   );
 }
 
-// 页面切换只做位移+透明度，不叠加 filter: blur()：
-// 模糊会强制新建合成层，在关闭硬件加速 / 无 GPU 的环境里可能整页不绘制。
-const pageVariants = {
-  initial: { opacity: 0, y: 14 },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: -8 },
-};
-
 function PageFallback() {
   return <div className="empty"><div className="icon">◌</div>正在加载…</div>;
 }
@@ -304,10 +296,9 @@ export default function App() {
         <div className="content-shell">
           <Topbar />
           <main className="main-area">
-            <AnimatePresence mode="wait">
-              <motion.div key={loc.pathname}
-                variants={pageVariants} initial="initial" animate="animate" exit="exit"
-                transition={{ duration: .28, ease: [0.22, 1, 0.36, 1] }}>
+            {/* 页面切换不做 JS 动画：framer 的 initial opacity:0 在无 rAF 的环境
+                （部分无头浏览器 / 关闭动画的客户端）会让整页停在不可见状态。v2 本来就是直切。 */}
+            <div key={loc.pathname} className="page-fade">
                 <Suspense fallback={<PageFallback />}>
                   <Routes location={loc}>
                     <Route path="/" element={<Home />} />
@@ -346,8 +337,7 @@ export default function App() {
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                 </Suspense>
-              </motion.div>
-            </AnimatePresence>
+            </div>
           </main>
           <footer className="footer">hywOJ v3 · Node.js + React SPA · MIT License</footer>
         </div>
