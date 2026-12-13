@@ -120,9 +120,10 @@ say "编译冬日绘版后端（Rust，首次较慢）…"
 # ---------- 5. Install systemd service (Linux only, overwrite existing unit) ----------
 # Skip on macOS / Git Bash and in containers where systemd is not PID 1.
 if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
-  SERVICE_NAME="hywOJ.service"
+  SERVICE_NAME="hywoj.service"
   SERVICE_FILE="/etc/systemd/system/$SERVICE_NAME"
   SERVICE_TMP="$(mktemp)"
+  INSTALL_HOME="${HOME:-/root}"
   cat > "$SERVICE_TMP" <<EOF
 [Unit]
 Description=hywOJ Online Judge
@@ -133,7 +134,13 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=$PWD
 Environment=NODE_ENV=production
-ExecStart=/bin/bash "$PWD/start.sh"
+Environment=HYWOJ_PORT=8000
+Environment=HYWOJ_PAINT_VERIFY_TOKEN=hywoj-paint-local
+Environment=HOME=$INSTALL_HOME
+Environment=RUSTUP_HOME=$PWD/.rust/rustup
+Environment=CARGO_HOME=$PWD/.rust/cargo
+Environment=PATH=$PWD/.node/bin:$PWD/.rust/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=$PWD/.node/bin/node $PWD/server/src/index.js
 Restart=on-failure
 RestartSec=3
 StandardOutput=journal
@@ -143,19 +150,31 @@ StandardError=journal
 WantedBy=multi-user.target
 EOF
   say "安装 systemd 服务并覆盖已有配置：$SERVICE_FILE"
+  CAN_SYSTEMD=0
   if [ "$(id -u)" -eq 0 ]; then
-    install -m 644 "$SERVICE_TMP" "$SERVICE_FILE"
-    systemctl daemon-reload
-    systemctl enable "$SERVICE_NAME"
-    systemctl restart "$SERVICE_NAME"
+    SUDO=""; CAN_SYSTEMD=1
   elif command -v sudo >/dev/null 2>&1; then
-    sudo install -m 644 "$SERVICE_TMP" "$SERVICE_FILE"
-    sudo systemctl daemon-reload
-    sudo systemctl enable "$SERVICE_NAME"
-    sudo systemctl restart "$SERVICE_NAME"
+    SUDO="sudo"; CAN_SYSTEMD=1
+  fi
+  if [ "$CAN_SYSTEMD" = "1" ]; then
+    # Remove legacy mixed-case units from earlier installs so only one service exists.
+    # $SUDO is intentionally unquoted: an empty prefix must expand to nothing.
+    for OLD_SVC in hywOJ.service HywOJ.service HYWOJ.service; do
+      [ "$OLD_SVC" = "$SERVICE_NAME" ] && continue
+      if [ -f "/etc/systemd/system/$OLD_SVC" ]; then
+        $SUDO systemctl stop "$OLD_SVC" 2>/dev/null || true
+        $SUDO systemctl disable "$OLD_SVC" 2>/dev/null || true
+        $SUDO rm -f "/etc/systemd/system/$OLD_SVC"
+        say "已移除旧服务单元：$OLD_SVC"
+      fi
+    done
+    $SUDO install -m 644 "$SERVICE_TMP" "$SERVICE_FILE"
+    $SUDO systemctl daemon-reload
+    $SUDO systemctl enable "$SERVICE_NAME"
+    $SUDO systemctl restart "$SERVICE_NAME"
   else
-    cp -f "$SERVICE_TMP" "$PWD/hywOJ.service"
-    say "未找到 root 或 sudo 权限，服务单元已写入 $PWD/hywOJ.service；请用 sudo 覆盖到 $SERVICE_FILE 后执行 systemctl daemon-reload && systemctl enable --now $SERVICE_NAME"
+    cp -f "$SERVICE_TMP" "$PWD/$SERVICE_NAME"
+    say "未找到 root 或 sudo 权限，服务单元已写入 $PWD/$SERVICE_NAME；请用 sudo 覆盖到 $SERVICE_FILE 后执行 systemctl daemon-reload && systemctl enable --now $SERVICE_NAME"
   fi
   rm -f "$SERVICE_TMP"
 else

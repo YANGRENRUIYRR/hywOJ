@@ -14,6 +14,8 @@ export HYWOJ_PAINT_VERIFY_TOKEN="${HYWOJ_PAINT_VERIFY_TOKEN:-hywoj-paint-local}"
 export RUSTUP_HOME="${RUSTUP_HOME:-$PWD/.rust/rustup}"
 export CARGO_HOME="${CARGO_HOME:-$PWD/.rust/cargo}"
 export PATH="$CARGO_HOME/bin:$PATH"
+# systemd services start with a clean environment where HOME may be unset.
+HOME="${HOME:-/root}"
 if [ -d "$HOME/scoop/apps/gcc/current/bin" ]; then
   export PATH="$HOME/scoop/apps/gcc/current/bin:$PATH"
 fi
