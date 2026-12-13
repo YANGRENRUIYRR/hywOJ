@@ -435,23 +435,30 @@ table.tbl .num { font-variant-numeric: tabular-nums; }
   display: flex; flex-wrap: wrap; gap: 6px; padding: 6px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
 }
+/* Tabs share a solid near-black block that follows the dark-surface tokens;
+   the selected one is highlighted by an accent border (never white) plus a
+   slightly stronger accent tint, with light label text for strong contrast.
+   The border is a lightened primary so presets whose primary is near-black
+   (archive/paper light) still show a visible outline on the dark block. */
 .tab {
+  --tab-accent: color-mix(in srgb, var(--primary) 68%, #ffffff);
   padding: 8px 16px; border: 1px solid transparent; border-radius: 8px;
-  color: var(--text-2); font-size: 13.5px; font-weight: 600; cursor: pointer;
+  background: var(--st-dark); color: var(--st-dark-text);
+  font-size: 13.5px; font-weight: 600; cursor: pointer;
   transition: background .18s, color .18s, border-color .18s;
 }
-.tab:hover { background: var(--surface-2); color: var(--text); }
-/* Selected tabs are marked by an accent outline and a faint tint rather than
-   a solid fill, so no hard-coded black/white text is needed. Label color stays
-   on the normal text token for consistent contrast across every preset. */
+.tab:hover {
+  background: color-mix(in srgb, var(--tab-accent) 22%, var(--st-dark));
+  color: var(--st-dark-text);
+}
 .tab.sel {
-  background: color-mix(in srgb, var(--primary) 12%, transparent);
-  border-color: var(--primary);
-  color: var(--text);
+  background: color-mix(in srgb, var(--tab-accent) 30%, var(--st-dark));
+  border-color: var(--tab-accent);
+  color: var(--st-dark-text);
 }
 .tab.sel:hover {
-  background: color-mix(in srgb, var(--primary) 18%, transparent);
-  color: var(--text);
+  background: color-mix(in srgb, var(--tab-accent) 38%, var(--st-dark));
+  color: var(--st-dark-text);
 }
 .prob-count { color: var(--text-2); }
 .tbl .row { flex-wrap: wrap; gap: 6px; }
