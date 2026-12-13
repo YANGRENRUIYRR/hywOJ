@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { db, initDb } from './db.js';
-import { PORT, WEB_DIST, STATIC_DIR, MAX_SMALL_BODY, MAX_CHUNK_BODY, MAX_LOGIN_BODY } from './config.js';
+import { PORT, WEB_DIST, MAX_SMALL_BODY, MAX_CHUNK_BODY, MAX_LOGIN_BODY } from './config.js';
 import { parseCookies, nowStr, esc, ValueError } from './util.js';
 import { currentUser, clientIp, ipBanned, isSenior, hasAnyPerm, cookieHeader } from './auth.js';
 import { Router, HttpError, ok, fail } from './routes/router.js';
@@ -19,6 +19,7 @@ import { registerExtraRoutes } from './routes/extra.js';
 import { registerPaintRoutes } from './routes/paint.js';
 import { registerTeamRoutes } from './routes/teams.js';
 import { proxyPaintRequest, proxyPaintUpgrade } from './proxy.js';
+import { isStaticPath, resolveStaticPath } from './static.js';
 import { paintEnabled, startPaint, stopPaint } from './core/paint-process.js';
 import { failStalePending, pump, judgeQueueStatus } from './core/judge.js';
 import { sandboxInfo } from './sandbox.js';
@@ -248,7 +249,12 @@ const server = http.createServer(async (req, res) => {
   let url;
   try { url = new URL(req.url, `http://${req.headers.host || 'localhost'}`); }
   catch { return send(res, 400, 'Bad Request', {}, 'text/plain', req); }
-  const pathname = decodeURIComponent(url.pathname);
+  // decodeURIComponent throws on malformed escapes (e.g. "%E0%A4%A"). The handler
+  // is async, so an uncaught throw becomes an unhandled rejection and Node exits:
+  // one anonymous request would take the whole site down.
+  let pathname;
+  try { pathname = decodeURIComponent(url.pathname); }
+  catch { return send(res, 400, 'Bad Request', {}, 'text/plain', req); }
   const ip = clientIp(req);
 
   if (pathname === '/healthz' || pathname === '/health') {
@@ -267,14 +273,17 @@ const server = http.createServer(async (req, res) => {
     return proxyPaintRequest(req, res, url);
   }
 
-  // Static assets
-  if (pathname.startsWith('/assets/') || pathname.startsWith('/static/') || pathname.startsWith('/katex/') || pathname.startsWith('/codemirror/')) {
-    const rel = pathname.replace(/^\/(assets|static|katex|codemirror)\//, '');
-    let fp = path.join(WEB_DIST, pathname.slice(1));
-    if (!fs.existsSync(fp) && (pathname.startsWith('/katex/') || pathname.startsWith('/codemirror/'))) fp = path.join(STATIC_DIR, pathname.startsWith('/katex/') ? 'katex' : 'codemirror', rel);
-    if (!fs.existsSync(fp) && pathname.startsWith('/static/')) fp = path.join(STATIC_DIR, rel);
-    if (serveFile(req, res, fp, undefined, pathname.startsWith('/assets/') ? 31536000 : 604800)) return;
-    return send(res, 404, 'Not found', {}, 'text/plain', req);
+  // Static assets. The request path is percent-decoded above, but URL
+  // normalization only collapses literal `..` segments: `..%2f` survives parsing
+  // and turns into `../` after decoding. resolveStaticPath() therefore re-checks
+  // every candidate against the static roots, so a traversal can never reach
+  // data/, run/ or the repository itself.
+  if (isStaticPath(pathname)) {
+    if (/%2f|%5c/i.test(url.pathname)) return send(res, 400, 'Bad Request', {}, 'text/plain', req);
+    const file = resolveStaticPath(pathname);
+    if (!file) return send(res, 404, 'Not found', {}, 'text/plain', req);
+    serveFile(req, res, file, undefined, pathname.startsWith('/assets/') ? 31536000 : 604800);
+    return;
   }
 
   if (!pathname.startsWith('/api/')) {
