@@ -23,11 +23,13 @@ export function listDiscussions({ board = '', problemId = 0, page = 1, size = 20
   return { total, page: p, size: s, posts: rows };
 }
 
-export function getDiscussion(id) {
+export function getDiscussion(id, { page = 1, size = 50 } = {}) {
   const post = db.prepare('SELECT * FROM discussions WHERE id=?').get(intOr(id));
   if (!post) throw new ValueError('帖子不存在');
-  const replies = db.prepare('SELECT * FROM discussion_replies WHERE post_id=? ORDER BY id').all(post.id);
-  return { post, replies };
+  const p = Math.max(1, intOr(page, 1)); const s = Math.min(100, Math.max(1, intOr(size, 50)));
+  const total = db.prepare('SELECT COUNT(*) n FROM discussion_replies WHERE post_id=?').get(post.id).n;
+  const replies = db.prepare('SELECT * FROM discussion_replies WHERE post_id=? ORDER BY id LIMIT ? OFFSET ?').all(post.id, s, (p - 1) * s);
+  return { post, replies, total, page: p, size: s };
 }
 
 export function createDiscussion(user, data) {
@@ -197,14 +199,16 @@ export function listTickets(user, { status = '', page = 1, size = 20, mine = fal
   return { total, page: p, size: s, tickets: rows };
 }
 
-export function getTicket(user, id) {
+export function getTicket(user, id, { page = 1, size = 50 } = {}) {
   const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(intOr(id));
   if (!t) throw new ValueError('工单不存在');
   if (Number(user.uid) !== Number(t.uid) && !(Number(user.uid) === 1 || hasPerm(user, 'ticket'))) throw new ValueError('没有权限查看该工单');
-  const replies = db.prepare('SELECT * FROM ticket_replies WHERE ticket_id=? ORDER BY id').all(t.id);
+  const p = Math.max(1, intOr(page, 1)); const s = Math.min(100, Math.max(1, intOr(size, 50)));
+  const total = db.prepare('SELECT COUNT(*) n FROM ticket_replies WHERE ticket_id=?').get(t.id).n;
+  const replies = db.prepare('SELECT * FROM ticket_replies WHERE ticket_id=? ORDER BY id LIMIT ? OFFSET ?').all(t.id, s, (p - 1) * s);
   const children = db.prepare('SELECT id,title,status FROM tickets WHERE parent_id=? ORDER BY id').all(t.id);
   const parent = intOr(t.parent_id) ? db.prepare('SELECT id,title,status FROM tickets WHERE id=?').get(t.parent_id) : null;
-  return { ticket: t, replies, children, parent };
+  return { ticket: t, replies, children, parent, total, page: p, size: s };
 }
 
 // The author may edit title/content of their own ticket once per calendar day.
@@ -389,9 +393,13 @@ export function deleteTicket(user, id) {
 }
 
 // ---------- Problem sets ----------
-export function listProblemLists(user) {
-  const rows = db.prepare("SELECT * FROM problem_lists WHERE domain='public' OR owner_uid=? ORDER BY id DESC").all(user?.uid || 0);
-  return rows.map(l => ({ ...l, count: db.prepare('SELECT COUNT(*) n FROM problem_list_items WHERE list_id=?').get(l.id).n }));
+export function listProblemLists(user, { page = 1, size = 50 } = {}) {
+  const p = Math.max(1, intOr(page, 1)); const s = Math.min(100, Math.max(1, intOr(size, 50)));
+  const where = "domain='public' OR owner_uid=?";
+  const uid = user?.uid || 0;
+  const total = db.prepare(`SELECT COUNT(*) n FROM problem_lists WHERE ${where}`).get(uid).n;
+  const rows = db.prepare(`SELECT * FROM problem_lists WHERE ${where} ORDER BY id DESC LIMIT ? OFFSET ?`).all(uid, s, (p - 1) * s);
+  return { total, page: p, size: s, lists: rows.map(l => ({ ...l, count: db.prepare('SELECT COUNT(*) n FROM problem_list_items WHERE list_id=?').get(l.id).n })) };
 }
 
 export function getProblemList(user, id) {

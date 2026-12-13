@@ -66,13 +66,16 @@ export function teamCounts(teamId) {
   };
 }
 
-export function listTeams() {
-  return db.prepare(`SELECT t.*,u.username AS owner_name,u.nickname AS owner_nickname,
+export function listTeams({ page = 1, size = 20 } = {}) {
+  const p = Math.max(1, intOr(page, 1)); const s = Math.min(100, Math.max(1, intOr(size, 20)));
+  const total = db.prepare('SELECT COUNT(*) n FROM teams').get().n;
+  const rows = db.prepare(`SELECT t.*,u.username AS owner_name,u.nickname AS owner_nickname,
       (SELECT COUNT(*) FROM team_members m WHERE m.team_id=t.id) AS members,
       (SELECT COUNT(*) FROM team_problems p WHERE p.team_id=t.id) AS problems,
       (SELECT COUNT(*) FROM team_lists l WHERE l.team_id=t.id) AS lists,
       (SELECT COUNT(*) FROM team_contests ct WHERE ct.team_id=t.id) AS contests
-    FROM teams t LEFT JOIN users u ON u.uid=t.owner_uid ORDER BY t.id DESC`).all();
+    FROM teams t LEFT JOIN users u ON u.uid=t.owner_uid ORDER BY t.id DESC LIMIT ? OFFSET ?`).all(s, (p - 1) * s);
+  return { total, page: p, size: s, teams: rows };
 }
 
 export function createTeam(user, data) {

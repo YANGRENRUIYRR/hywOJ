@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, post, put } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, UserLink, Modal } from '../components/Common.jsx';
+import { Card, UserLink, Modal, Pager } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 
 export default function Ticket() {
@@ -11,11 +11,12 @@ export default function Ticket() {
   const [data, setData] = useState(null);
   const [content, setContent] = useState('');
   const [childId, setChildId] = useState('');
+  const [page, setPage] = useState(1);
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState({ title: '', content: '' });
 
-  const load = () => get(`/tickets/${id}`).then(setData).catch(e => toast(e.message, 'error'));
-  useEffect(() => { load(); }, [id]);
+  const load = () => get(`/tickets/${id}?page=${page}&size=50`).then(setData).catch(e => toast(e.message, 'error'));
+  useEffect(() => { load(); }, [id, page]);
 
   async function linkChild() {
     if (!childId.trim()) return;
@@ -29,8 +30,13 @@ export default function Ticket() {
   }
 
   async function reply() {
-    try { await post(`/tickets/${id}/reply`, { content }); setContent(''); toast('回复成功', 'success'); load(); }
-    catch (e) { toast(e.message, 'error'); }
+    try {
+      await post(`/tickets/${id}/reply`, { content });
+      setContent(''); toast('回复成功', 'success');
+      const last = Math.max(1, Math.ceil(((data?.total || 0) + 1) / 50));
+      setPage(last);
+      if (last === page) load();
+    } catch (e) { toast(e.message, 'error'); }
   }
   async function saveEdit() {
     try { await put(`/tickets/${id}`, editForm); setEditOpen(false); toast('工单已修改', 'success'); load(); }
@@ -90,11 +96,12 @@ export default function Ticket() {
       </>}
     </Card>
 
-    <Card title={`回复（${data.replies.length}）`}>
+    <Card title={`回复（${data.total || data.replies.length}）`}>
       {data.replies.map(r => <div key={r.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
         <div className="meta"><UserLink uid={r.uid} name={r.username} /> {r.is_admin ? <span className="tag">管理员</span> : null} · {r.created_at}</div>
         <Markdown text={r.content} mentions quickLinks />
       </div>)}
+      <Pager page={page} size={50} total={data.total || 0} onChange={setPage} />
       {me && <><div className="divider" />
         <textarea className="textarea" placeholder="写下回复…（支持 Markdown）" value={content} onChange={e => setContent(e.target.value)} />
         <div className="text-right" style={{ marginTop: 10 }}><button className="btn primary" onClick={reply} disabled={!content.trim()}>回复</button></div>

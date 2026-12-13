@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, post, put, del } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, UserLink, Modal } from '../components/Common.jsx';
+import { Card, UserLink, Modal, Pager } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 
 export default function Discussion() {
@@ -10,19 +10,25 @@ export default function Discussion() {
   const { me, toast } = useApp();
   const [data, setData] = useState(null);
   const [content, setContent] = useState('');
+  const [page, setPage] = useState(1);
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState({ title: '', content: '' });
 
-  const load = () => get(`/discussions/${id}`).then(setData).catch(e => toast(e.message, 'error'));
-  useEffect(() => { load(); }, [id]);
+  const load = () => get(`/discussions/${id}?page=${page}&size=50`).then(setData).catch(e => toast(e.message, 'error'));
+  useEffect(() => { load(); }, [id, page]);
 
   async function saveEdit() {
     try { await put(`/discussions/${id}`, editForm); setEditOpen(false); toast('已保存', 'success'); load(); }
     catch (e) { toast(e.message, 'error'); }
   }
   async function reply() {
-    try { await post(`/discussions/${id}/reply`, { content }); setContent(''); toast('回复成功', 'success'); load(); }
-    catch (e) { toast(e.message, 'error'); }
+    try {
+      await post(`/discussions/${id}/reply`, { content });
+      setContent(''); toast('回复成功', 'success');
+      const last = Math.max(1, Math.ceil(((data?.total || 0) + 1) / 50));
+      setPage(last);
+      if (last === page) load();
+    } catch (e) { toast(e.message, 'error'); }
   }
 
   if (!data) return <Card>加载中…</Card>;
@@ -41,7 +47,7 @@ export default function Discussion() {
     </div>}>
       <Markdown text={p.content} mentions quickLinks />
     </Card>
-    <Card title={`回复（${data.replies.length}）`}>
+    <Card title={`回复（${data.total || data.replies.length}）`}>
       {data.replies.map(r => <div key={r.id} style={{ padding: '12px 0', borderBottom: '1px solid var(--border)' }}>
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <span><UserLink uid={r.uid} name={r.username} /> <span className="meta">{r.created_at}</span></span>
@@ -50,6 +56,7 @@ export default function Discussion() {
         </div>
         <Markdown text={r.content} mentions quickLinks />
       </div>)}
+      <Pager page={page} size={50} total={data.total || 0} onChange={setPage} />
       {me ? <>
         <div className="divider" />
         <textarea className="textarea" placeholder="写下你的回复…（支持 Markdown）" value={content} onChange={e => setContent(e.target.value)} />

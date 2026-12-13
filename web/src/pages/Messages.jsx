@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, post, del } from '../api.js';
 import { onSocketMessage } from '../ws.js';
@@ -58,6 +58,9 @@ export default function Messages() {
   useEffect(() => {
     activeUidRef.current = uid ? String(uid) : '';
     chatSeqRef.current++;
+    // Force the next chat render to jump to the bottom even when reopening
+    // the same conversation (the previous key would otherwise still match).
+    scrollStateRef.current = { key: '', count: 0 };
     setChat(null);
     setPeer(null);
     if (uid) loadChat();
@@ -77,15 +80,25 @@ export default function Messages() {
   }, [uid]);
 
   // Jump to the bottom on conversation switch, glide there on new messages.
-  useEffect(() => {
+  // useLayoutEffect runs before paint, and a second frame waits for the freshly
+  // mounted message rows so scrollHeight reflects the final layout.
+  useLayoutEffect(() => {
     const box = listRef.current;
-    if (!box || !chat) return;
+    if (!box || !chat) return undefined;
     const key = activeUidRef.current;
     const count = chat.messages?.length || 0;
     const prev = scrollStateRef.current;
-    if (prev.key !== key) box.scrollTo({ top: box.scrollHeight, behavior: 'auto' });
-    else if (count > prev.count) box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
+    const jump = prev.key !== key;
+    const appended = !jump && count > prev.count;
     scrollStateRef.current = { key, count };
+    if (!jump && !appended) return undefined;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        box.scrollTo({ top: box.scrollHeight, behavior: appended ? 'smooth' : 'auto' });
+      });
+    });
+    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
   }, [chat]);
 
   async function send() {
