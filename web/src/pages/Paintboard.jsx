@@ -63,9 +63,9 @@ export default function Paintboard() {
   const fitZoom = useCallback(() => {
     const wrap = wrapRef.current;
     if (!wrap) return 1;
-    // The board is a wide 2500x500 strip. Fit its 500px height into the
-    // viewport so pixels stay legible; excess width is reached by scrolling.
-    return Math.min(12, Math.max(0.08, Math.round(((wrap.clientHeight - 48) / BOARD_H) * 1000) / 1000));
+    // Scale by the board's long horizontal edge (2500px) so it fills the
+    // viewport width; the 5:1 aspect ratio keeps the short edge proportional.
+    return Math.min(12, Math.max(0.08, Math.round(((wrap.clientWidth - 48) / BOARD_W) * 1000) / 1000));
   }, []);
   useEffect(() => { setZoom(fitZoom()); }, [fitZoom]);
 
