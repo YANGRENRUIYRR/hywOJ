@@ -115,7 +115,14 @@ say "构建前端 SPA…"
 (cd web && npm run build)
 
 say "编译冬日绘版后端（Rust，首次较慢）…"
-(cd paintboard && cargo build --release)
+# The paintboard is an optional, admin-toggleable feature. A build failure here
+# must not abort the whole install (which would skip service setup and leave the
+# main site down). The admin panel reports an unavailable paintboard accordingly.
+if (cd paintboard && cargo build --release); then
+  say "冬日绘版后端编译完成"
+else
+  say "警告：冬日绘版后端编译失败，主站不受影响；可在稍后手动 cd paintboard && cargo build --release 重试"
+fi
 
 # ---------- 5. Install systemd service (Linux only, overwrite existing unit) ----------
 # Skip on macOS / Git Bash and in containers where systemd is not PID 1.
