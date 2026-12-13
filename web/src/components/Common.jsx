@@ -154,8 +154,10 @@ export function Card({ title, extra, children, className = '', tight = false }) 
 }
 
 export function Empty({ text = '暂无数据', icon = 'fa-solid fa-xmark' }) {
+  // Match Font Awesome class names: fa-solid / fa-regular / fa-brands and legacy fas / far / fab.
+  const isFontAwesome = /^fa[-sbr]/.test(icon);
   return <div className="empty">
-    <div className="icon">{/^fa[bsr]-/.test(icon) ? <i className={icon} aria-hidden="true" /> : icon}</div>
+    <div className="icon">{isFontAwesome ? <i className={icon} aria-hidden="true" /> : icon}</div>
     <div>{text}</div>
   </div>;
 }
