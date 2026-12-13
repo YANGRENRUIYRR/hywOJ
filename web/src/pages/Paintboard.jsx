@@ -37,6 +37,8 @@ export default function Paintboard() {
   const pendingRef = useRef(new Map());
   const tokenRef = useRef('');
   const uidRef = useRef(0);
+  const meRef = useRef(null);
+  meRef.current = me;
   const reconnectTimerRef = useRef(null);
   const retriesRef = useRef(0);
   const stoppedRef = useRef(false);
@@ -153,7 +155,9 @@ export default function Paintboard() {
       // reconnect reloads the board. The first load is done by the mount effect.
       if (hadConnectionRef.current) loadBoard();
       hadConnectionRef.current = true;
-      setStatus(tokenRef.current ? '已连接（可绘画）' : '已连接（只读）');
+      // A logged-in user requests the paint token on mount; show a pending
+      // state while that request is in flight instead of a misleading read-only.
+      setStatus(tokenRef.current ? '已连接（可绘画）' : (meRef.current ? '正在获取绘画权限…' : '已连接（只读）'));
     };
     ws.onclose = () => {
       // Ignore closures from sockets we replaced on purpose (token refresh,
@@ -206,9 +210,18 @@ export default function Paintboard() {
       return tokenRef.current;
     } catch (e) {
       toast(e.message, 'error');
+      setStatus('已连接（只读）');
       return null;
     }
   }, [me, connect, toast]);
+
+  // A logged-in visitor gets the paint token up front instead of staying
+  // read-only until the first click. Keyed on a boolean so background
+  // refreshes (which replace `me`) never re-run it or reconnect the socket.
+  const isLoggedIn = !!me;
+  useEffect(() => {
+    if (isLoggedIn) ensureToken();
+  }, [isLoggedIn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function toBoardCoords(ev) {
     const rect = canvasRef.current.getBoundingClientRect();
