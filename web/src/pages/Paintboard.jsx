@@ -37,6 +37,11 @@ export default function Paintboard() {
   const pendingRef = useRef(new Map());
   const tokenRef = useRef('');
   const uidRef = useRef(0);
+  const reconnectTimerRef = useRef(null);
+  const retriesRef = useRef(0);
+  const stoppedRef = useRef(false);
+  const hadConnectionRef = useRef(false);
+  const connectRef = useRef(null);
 
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -121,23 +126,61 @@ export default function Paintboard() {
     }
   }, [draw, toast]);
 
+  // Exponential backoff for the paint socket, matching the global WS client.
+  // connectRef keeps the timer pointed at the latest connect closure.
+  const scheduleReconnect = useCallback(() => {
+    if (stoppedRef.current || reconnectTimerRef.current) return;
+    const delay = Math.min(30000, 1000 * 2 ** retriesRef.current++);
+    reconnectTimerRef.current = setTimeout(() => {
+      reconnectTimerRef.current = null;
+      connectRef.current?.();
+    }, delay);
+  }, []);
+
   const connect = useCallback(() => {
+    if (stoppedRef.current) return;
     if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) return;
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${location.host}/paint-api/api/paintboard/ws`);
+    let ws;
+    try { ws = new WebSocket(`${proto}//${location.host}/paint-api/api/paintboard/ws`); }
+    catch { scheduleReconnect(); return; }
     ws.binaryType = 'arraybuffer';
     wsRef.current = ws;
     setStatus('连接中…');
-    ws.onopen = () => setStatus(tokenRef.current ? '已连接（可绘画）' : '已连接（只读）');
-    ws.onclose = () => setStatus('已断开');
-    ws.onerror = () => setStatus('连接失败');
+    ws.onopen = () => {
+      retriesRef.current = 0;
+      // Pixels painted while offline are not replayed over the socket, so a
+      // reconnect reloads the board. The first load is done by the mount effect.
+      if (hadConnectionRef.current) loadBoard();
+      hadConnectionRef.current = true;
+      setStatus(tokenRef.current ? '已连接（可绘画）' : '已连接（只读）');
+    };
+    ws.onclose = () => {
+      // Ignore closures from sockets we replaced on purpose (token refresh,
+      // unmount) so they never trigger a duplicate reconnect.
+      if (wsRef.current !== ws) return;
+      wsRef.current = null;
+      if (stoppedRef.current) { setStatus('已断开'); return; }
+      setStatus('连接已断开，正在重连…');
+      scheduleReconnect();
+    };
+    ws.onerror = () => { /* onclose handles reconnection; avoid a double retry. */ };
     ws.onmessage = handleMessage;
-  }, [handleMessage]);
+  }, [handleMessage, loadBoard, scheduleReconnect]);
+  connectRef.current = connect;
 
   useEffect(() => {
+    stoppedRef.current = false;
     loadBoard();
     connect();
-    return () => { try { wsRef.current?.close(); } catch { /* ignore */ } };
+    return () => {
+      stoppedRef.current = true;
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+      const ws = wsRef.current;
+      wsRef.current = null;
+      try { ws?.close(); } catch { /* ignore */ }
+    };
   }, [loadBoard, connect]);
 
   const ensureToken = useCallback(async () => {
