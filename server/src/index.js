@@ -249,7 +249,12 @@ const server = http.createServer(async (req, res) => {
   let url;
   try { url = new URL(req.url, `http://${req.headers.host || 'localhost'}`); }
   catch { return send(res, 400, 'Bad Request', {}, 'text/plain', req); }
-  const pathname = decodeURIComponent(url.pathname);
+  // decodeURIComponent throws on malformed escapes (e.g. "%E0%A4%A"). The handler
+  // is async, so an uncaught throw becomes an unhandled rejection and Node exits:
+  // one anonymous request would take the whole site down.
+  let pathname;
+  try { pathname = decodeURIComponent(url.pathname); }
+  catch { return send(res, 400, 'Bad Request', {}, 'text/plain', req); }
   const ip = clientIp(req);
 
   if (pathname === '/healthz' || pathname === '/health') {
