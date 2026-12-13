@@ -86,7 +86,7 @@ export function sendMessage(fromUid, toUid, content, fromName = '') {
 
 export function conversations(uid) {
   const rows = db.prepare(`SELECT c.*, CASE WHEN c.user_a=? THEN c.user_b ELSE c.user_a END peer_uid,
-    u.username peer_name,u.nickname peer_nick
+    u.username peer_name,u.nickname peer_nick,u.avatar peer_avatar
     FROM private_conversations c JOIN users u ON u.uid=CASE WHEN c.user_a=? THEN c.user_b ELSE c.user_a END
     WHERE c.user_a=? OR c.user_b=? ORDER BY c.updated_at DESC`).all(uid, uid, uid, uid);
   return rows.map(r => ({

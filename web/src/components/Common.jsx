@@ -95,6 +95,22 @@ export function TicketStatusTag({ value }) {
 }
 
 // 全站统一用用户名渲染；昵称只在个人资料里作为附加信息出现。
+export function Avatar({ src = '', name = '', size = 32, className = '' }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [src]);
+  const initial = String(name || '?').trim().slice(0, 1).toUpperCase() || '?';
+  const safeSrc = /^https?:\/\//i.test(String(src || '').trim()) ? String(src).trim() : '';
+  return (
+    <span className={`avatar${className ? ` ${className}` : ''}`}
+      style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * .42)) }}
+      title={name || undefined}>
+      {safeSrc && !failed
+        ? <img src={safeSrc} alt={name ? `${name} 的头像` : '头像'} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+        : <span aria-hidden="true">{initial}</span>}
+    </span>
+  );
+}
+
 export function UserLink({ uid, name, nickname, className = '' }) {
   const label = name || (uid ? `UID ${uid}` : '—');
   return <Link className={className} to={`/user/${uid}`}>{label}</Link>;

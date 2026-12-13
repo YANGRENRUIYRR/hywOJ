@@ -2,14 +2,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, put, post } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, StatusTag, LoadError } from '../components/Common.jsx';
+import { Card, StatusTag, LoadError, Avatar } from '../components/Common.jsx';
 
 export default function UserPage({ settings = false }) {
   const { uid } = useParams();
   const { me, toast, refresh } = useApp();
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState(null);
-  const [form, setForm] = useState({ nickname: '', home_text: '', old_password: '', new_password: '', new_username: '', username_password: '', confirm_name: '', pm_off: false });
+  const [form, setForm] = useState({ nickname: '', home_text: '', avatar: '', old_password: '', new_password: '', new_username: '', username_password: '', confirm_name: '', pm_off: false });
 
   const loadUser = useCallback(() => {
     if (!uid) return;
@@ -17,12 +17,12 @@ export default function UserPage({ settings = false }) {
     get(`/users/${uid}`).then(r => { setData(r); setLoadError(null); }).catch(e => { setData(null); setLoadError(e); });
   }, [uid]);
   useEffect(() => {
-    if (settings && me) { setForm(f => ({ ...f, nickname: me.nickname || '', home_text: me.home_text || '', pm_off: !!me.pm_off })); return; }
+    if (settings && me) { setForm(f => ({ ...f, nickname: me.nickname || '', home_text: me.home_text || '', avatar: me.avatar || '', pm_off: !!me.pm_off })); return; }
     loadUser();
   }, [uid, settings, me, loadUser]);
 
   async function saveProfile() {
-    try { await put('/me', { nickname: form.nickname, home_text: form.home_text }); toast('已保存', 'success'); refresh(); }
+    try { await put('/me', { nickname: form.nickname, home_text: form.home_text, avatar: form.avatar }); toast('已保存', 'success'); refresh(); }
     catch (e) { toast(e.message, 'error'); }
   }
   async function savePassword() {
@@ -42,6 +42,15 @@ export default function UserPage({ settings = false }) {
     </div>
     <div className="grid cols-2">
     <Card title="个人资料">
+      <div className="avatar-editor">
+        <Avatar src={form.avatar} name={form.nickname || me?.username} size={72} />
+        <label className="field" style={{ flex: 1, marginBottom: 0 }}>
+          <span>头像链接（站外图床）</span>
+          <input className="input" type="url" maxLength={1000} placeholder="https://example.com/avatar.png"
+            value={form.avatar} onChange={e => setForm(f => ({ ...f, avatar: e.target.value }))} />
+          <small className="meta">支持 http:// 或 https:// 图片链接；留空则使用昵称首字母头像。</small>
+        </label>
+      </div>
       <label className="field"><span>昵称</span><input className="input" value={form.nickname} onChange={e => setForm(f => ({ ...f, nickname: e.target.value }))} /></label>
       <label className="field"><span>个人简介</span><textarea className="textarea" value={form.home_text} onChange={e => setForm(f => ({ ...f, home_text: e.target.value }))} /></label>
       <button className="btn primary" onClick={saveProfile}>保存资料</button>
@@ -87,7 +96,7 @@ export default function UserPage({ settings = false }) {
   if (!data) return <Card>加载中…</Card>;
   const u = data.user;
   return <div className="grid cols-2">
-    <Card title={u.username} extra={<div className="row" style={{ gap: 8 }}>
+    <Card title={<span className="profile-title"><Avatar src={u.avatar} name={u.username} size={44} /><span>{u.username}</span></span>} extra={<div className="row" style={{ gap: 8 }}>
       <span className="meta">UID {u.uid}</span>
       {Number(me?.uid) === Number(u.uid) && <Link className="btn sm" to="/settings"><i className="fa-solid fa-gear" aria-hidden="true" /> 个人设置</Link>}
     </div>}>

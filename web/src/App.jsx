@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { get, post } from './api.js';
 import { startWebSocket, stopWebSocket, onSocketMessage, onSocketReady } from './ws.js';
 import { AppContext, useApp } from './context.jsx';
+import { Avatar } from './components/Common.jsx';
 import { ThemeProvider } from './theme/ThemeContext.jsx';
 import ThemeSwitcher from './theme/ThemeSwitcher.jsx';
 
@@ -232,7 +233,7 @@ function Topbar() {
                 {unreadMsg > 0 && <span className="badge-dot">{unreadMsg}</span>}
               </Link>
               <Link to={`/user/${me.uid}`} className="tb-btn user-chip" title="个人中心">
-                <span className="avatar" aria-hidden="true">{(me.username || 'U').slice(0, 1).toUpperCase()}</span>
+                <Avatar src={me.avatar} name={me.nickname || me.username} size={22} />
                 <span className="tb-label">个人中心</span>
               </Link>
               <button className="tb-btn" onClick={logout} title="退出登录">

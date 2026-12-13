@@ -70,6 +70,7 @@ export function publicUser(u) {
   if (!u) return null;
   return {
     uid: u.uid, username: u.username, nickname: u.nickname || u.username,
+    avatar: u.avatar || '',
     is_admin: !!u.is_admin, is_senior: !!u.is_senior, is_banned: !!u.is_banned,
     is_muted: !!u.is_muted, credit: u.credit ?? 100, is_cheater: !!u.is_cheater,
     pm_off: !!Number(u.pm_off || 0),
@@ -91,12 +92,31 @@ export function listUsers({ q = '', page = 1, size = 20 } = {}) {
   return { total, page: p, size: s, users: rows.map(publicUser) };
 }
 
+const AVATAR_MAX_LEN = 1000;
+
+// Avatars are external image URLs. Only http(s) is accepted so a stored value
+// can never become a javascript:/data: XSS payload in an <img src>.
+function normalizeAvatar(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  if (raw.length > AVATAR_MAX_LEN) throw new ValueError(`头像链接不能超过 ${AVATAR_MAX_LEN} 个字符`);
+  let url;
+  try { url = new URL(raw); }
+  catch { throw new ValueError('头像链接格式不正确'); }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new ValueError('头像链接必须以 http:// 或 https:// 开头');
+  }
+  if (!url.hostname) throw new ValueError('头像链接缺少域名');
+  return url.href;
+}
+
 export function updateProfile(uid, patch) {
   const u = userRow(uid);
   if (!u) throw new ValueError('用户不存在');
   const nickname = String(patch.nickname ?? u.nickname).trim().slice(0, 50);
   const homeText = String(patch.home_text ?? u.home_text ?? '').slice(0, 5000);
-  db.prepare('UPDATE users SET nickname=?,home_text=? WHERE uid=?').run(nickname, homeText, uid);
+  const avatar = patch.avatar === undefined ? (u.avatar || '') : normalizeAvatar(patch.avatar);
+  db.prepare('UPDATE users SET nickname=?,home_text=?,avatar=? WHERE uid=?').run(nickname, homeText, avatar, uid);
   return publicUser(userRow(uid));
 }
 
