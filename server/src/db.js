@@ -74,6 +74,22 @@ CREATE TABLE IF NOT EXISTS uid_bans (
   reason TEXT DEFAULT '', by_uid INTEGER DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now','localtime'))
 );
+CREATE TABLE IF NOT EXISTS polls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL, username TEXT DEFAULT '',
+  title TEXT DEFAULT '', content TEXT DEFAULT '', multi INTEGER DEFAULT 0,
+  status TEXT DEFAULT 'open', ends_at TEXT DEFAULT '',
+  created_at TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS poll_options (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, poll_id INTEGER NOT NULL,
+  text TEXT DEFAULT '', sort_order INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS poll_votes (
+  poll_id INTEGER NOT NULL, uid INTEGER NOT NULL, opt_id INTEGER NOT NULL,
+  created_at TEXT DEFAULT (datetime('now','localtime')),
+  PRIMARY KEY (poll_id, uid, opt_id)
+);
+CREATE INDEX IF NOT EXISTS idx_poll_votes ON poll_votes(poll_id, opt_id);
 CREATE TABLE IF NOT EXISTS quotes (
   id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, author TEXT DEFAULT '',
   created_by INTEGER DEFAULT 0, created_at TEXT DEFAULT (datetime('now','localtime'))

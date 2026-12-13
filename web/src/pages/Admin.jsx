@@ -721,6 +721,17 @@ export default function Admin() {
           <select className="select" value={settings.registration || '1'} onChange={e => setSettings(s => ({ ...s, registration: e.target.value }))}>
             <option value="1">开放注册</option><option value="0">关闭注册</option>
           </select></label>
+
+        <div className="divider" />
+        <h3 style={{ marginTop: 0 }}>底栏静态页</h3>
+        <p className="meta">支持 Markdown。留空时该页面会提示「还没有内容」。</p>
+        {[['doc_help', '帮助中心（/help）'], ['doc_terms', '用户协议（/terms）'], ['doc_privacy', '隐私政策（/privacy）']].map(([k, label]) => (
+          <label className="field" key={k}><span>{label}</span>
+            <textarea className="input" rows={5} value={settings[k] || ''}
+              onChange={e => setSettings(s => ({ ...s, [k]: e.target.value }))} />
+          </label>
+        ))}
+
         <button className="btn primary" onClick={() => call(() => post('/admin/settings', settings), '设置已保存')}>保存设置</button>
 
         <div className="divider" />

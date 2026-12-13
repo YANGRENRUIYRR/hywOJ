@@ -95,25 +95,70 @@ export function TicketStatusTag({ value }) {
 }
 
 // 全站统一用用户名渲染；昵称只在个人资料里作为附加信息出现。
+export const DEFAULT_AVATAR = '/default-avatar.png';
+
+// 头像按 uid 批量拉取并缓存：UserLink 遍布全站，逐个请求会打爆后端，
+// 这里把同一帧里出现的 uid 合成一次 /api/users/avatars。
+const avatarCache = new Map();
+const avatarWaiters = new Set();
+const avatarPending = new Set();
+let avatarTimer = null;
+
+function flushAvatars() {
+  avatarTimer = null;
+  const ids = [...avatarPending];
+  avatarPending.clear();
+  if (!ids.length) return;
+  fetch(`/api/avatars?uids=${ids.slice(0, 200).join(',')}`, { credentials: 'same-origin' })
+    .then(r => r.ok ? r.json() : { users: [] })
+    .then(d => {
+      for (const u of d.users || []) avatarCache.set(Number(u.uid), u.avatar || '');
+      for (const id of ids) if (!avatarCache.has(id)) avatarCache.set(id, '');
+    })
+    .catch(() => { for (const id of ids) if (!avatarCache.has(id)) avatarCache.set(id, ''); })
+    .finally(() => { for (const fn of avatarWaiters) fn(); });
+}
+
+function useAvatarOf(uid) {
+  const [, force] = useState(0);
+  const id = Number(uid) || 0;
+  useEffect(() => {
+    if (!id || avatarCache.has(id)) return undefined;
+    const fn = () => force(v => v + 1);
+    avatarWaiters.add(fn);
+    avatarPending.add(id);
+    if (!avatarTimer) avatarTimer = setTimeout(flushAvatars, 0);
+    return () => { avatarWaiters.delete(fn); };
+  }, [id]);
+  return id ? avatarCache.get(id) : '';
+}
+
 export function Avatar({ src = '', name = '', size = 32, className = '' }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => { setFailed(false); }, [src]);
-  const initial = String(name || '?').trim().slice(0, 1).toUpperCase() || '?';
   const safeSrc = /^https?:\/\//i.test(String(src || '').trim()) ? String(src).trim() : '';
+  const shown = safeSrc && !failed ? safeSrc : DEFAULT_AVATAR;
   return (
     <span className={`avatar${className ? ` ${className}` : ''}`}
       style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * .42)) }}
       title={name || undefined}>
-      {safeSrc && !failed
-        ? <img src={safeSrc} alt={name ? `${name} 的头像` : '头像'} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
-        : <span aria-hidden="true">{initial}</span>}
+      <img src={shown} alt={name ? `${name} 的头像` : '头像'} loading="lazy" referrerPolicy="no-referrer"
+        onError={() => { if (safeSrc && !failed) setFailed(true); }} />
     </span>
   );
 }
 
-export function UserLink({ uid, name, nickname, className = '' }) {
-  const label = name || (uid ? `UID ${uid}` : '—');
-  return <Link className={className} to={`/user/${uid}`}>{label}</Link>;
+export function UserLink({ uid, name, nickname, avatar = '', className = '', size = 18, plain = false }) {
+  const label = name || nickname || (uid ? `UID ${uid}` : '—');
+  const loaded = useAvatarOf(uid);
+  if (!uid) return <span className={className}>{label}</span>;
+  if (plain) return <Link className={className} to={`/user/${uid}`}>{label}</Link>;
+  return (
+    <Link className={`ulink${className ? ` ${className}` : ''}`} to={`/user/${uid}`}>
+      <Avatar src={avatar || loaded || ''} name={label} size={size} />
+      <span>{label}</span>
+    </Link>
+  );
 }
 
 export function DifficultyTag({ value }) {

@@ -145,6 +145,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
   overflow: hidden; line-height: 1;
 }
 .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 用户名统一带头像（全站 UserLink）：头像略小、贴文字，表格行高只涨一两像素。 */
+.ulink { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; max-width: 100%; }
+.ulink > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ulink .avatar { box-shadow: 0 0 0 1px var(--border); }
 .avatar-editor { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 14px; }
 .profile-title { display: inline-flex; align-items: center; gap: 10px; }
 .badge-dot {
@@ -153,7 +157,47 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 
 .main-area { flex: 1; width: 100%; max-width: 1240px; margin: 0 auto; padding: 24px 20px 54px; }
-.footer { border-top: 1px solid var(--border); color: var(--text-3); text-align: center; padding: 20px 12px; font-size: 12px; background: var(--surface); }
+.footer { border-top: 1px solid var(--border); color: var(--text-3); text-align: center; padding: 26px 12px 18px; font-size: 12px; background: var(--surface); }
+.footer-cols {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px;
+  max-width: 760px; margin: 0 auto 16px; text-align: left;
+}
+.footer-col { display: flex; flex-direction: column; gap: 7px; }
+.footer-col h4 { margin: 0 0 2px; font-size: 12px; font-weight: 700; color: var(--text-2); letter-spacing: .3px; }
+.footer-col a { color: var(--text-3); }
+.footer-col a:hover { color: var(--primary); }
+.footer-bottom { color: var(--text-3); opacity: .85; }
+
+/* 投票：列表行 + 选项条 */
+.poll-list { display: flex; flex-direction: column; gap: 8px; }
+.poll-row {
+  display: flex; justify-content: space-between; gap: 16px; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+}
+.poll-row:hover { border-color: var(--primary); }
+.poll-row-main { min-width: 0; }
+.poll-row-title { font-weight: 600; margin-bottom: 4px; }
+.poll-row-side { display: flex; align-items: center; gap: 10px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+.poll-options { display: flex; flex-direction: column; gap: 8px; }
+.poll-opt {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface); cursor: pointer;
+}
+.poll-opt.checked { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.poll-opt.done { cursor: default; }
+.poll-opt-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.poll-bar { width: 180px; height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; flex: none; }
+.poll-bar i { display: block; height: 100%; background: var(--primary); transition: width .25s ease; }
+.poll-pct { width: 108px; text-align: right; font-size: 12px; color: var(--text-3); flex: none; }
+@media (max-width: 640px) {
+  .poll-row { flex-direction: column; }
+  .poll-row-side { justify-content: flex-start; }
+  .poll-bar { width: 90px; }
+  .poll-pct { width: 82px; }
+}
+@media (max-width: 640px) {
+  .footer-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+}
 .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
 .page-head h1 { margin: 0 0 4px; font-size: 24px; letter-spacing: .2px; }
 .page-head p { margin: 0; }

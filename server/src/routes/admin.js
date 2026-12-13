@@ -76,7 +76,7 @@ export function registerAdminRoutes(r) {
     if (!isSuperUser(ctx.user)) fail('只有超级管理员可以修改站点设置', 403);
     for (const [k, v] of Object.entries(ctx.body || {})) {
       if (!/^[a-z_]{1,40}$/.test(k)) continue;
-      setSetting(k, String(v).slice(0, 4000));
+      setSetting(k, String(v).slice(0, k.startsWith('doc_') ? 20000 : 4000));
     }
     return ok({ ok: true });
   });

@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { get, post } from '../api.js';
 import { onSocketMessage, onSocketReady } from '../ws.js';
 import { useApp } from '../context.jsx';
-import { Card, Empty, Pager } from '../components/Common.jsx';
+import { Card, Empty, Pager, UserLink } from '../components/Common.jsx';
 
 const KINDS = {
   system: ['系统', 'fa-bullhorn'],
@@ -112,7 +112,7 @@ export default function Notifications() {
                 {n.body && <span className="notif-body">{n.body}</span>}
                 <span className="notif-meta">
                   <span className="tag grey">{label}</span>
-                  {n.actor_name && <Link to={`/user/${n.actor_uid}`} onClick={e => e.stopPropagation()}>{n.actor_name}</Link>}
+                  {n.actor_name && <span onClick={e => e.stopPropagation()}><UserLink uid={n.actor_uid} name={n.actor_name} /></span>}
                   <span className="meta">{n.created_at}</span>
                 </span>
               </span>

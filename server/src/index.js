@@ -18,6 +18,7 @@ import { registerUploadRoutes } from './routes/upload.js';
 import { registerExtraRoutes } from './routes/extra.js';
 import { registerPaintRoutes } from './routes/paint.js';
 import { registerTeamRoutes } from './routes/teams.js';
+import { registerPollRoutes } from './routes/polls.js';
 import { proxyPaintRequest, proxyPaintUpgrade } from './proxy.js';
 import { wsHub } from './ws.js';
 import { isStaticPath, resolveStaticPath } from './static.js';
@@ -46,6 +47,7 @@ registerUploadRoutes(router);
 registerExtraRoutes(router);
 registerPaintRoutes(router);
 registerTeamRoutes(router);
+registerPollRoutes(router);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',

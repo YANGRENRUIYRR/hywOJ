@@ -6,7 +6,7 @@ import { cpp } from '@codemirror/lang-cpp';
 import { python } from '@codemirror/lang-python';
 import { get, post, del, put } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Empty, LoadError, useConfirm, DifficultyTag, TagPill } from '../components/Common.jsx';
+import { Card, Empty, LoadError, useConfirm, DifficultyTag, TagPill, UserLink } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 
 const TEMPLATES = {
@@ -134,7 +134,7 @@ export default function Problem({ ide = false }) {
     <aside className="problem-side">
       <Card title="题目信息" tight>
         <div className="kv"><span>题目编号</span><b>P{p.id}</b></div>
-        <div className="kv"><span>提供者</span><Link to={`/user/${p.owner_uid}`}>{p.owner_name || `UID ${p.owner_uid}`}</Link></div>
+        <div className="kv"><span>提供者</span><UserLink uid={p.owner_uid} name={p.owner_name || `UID ${p.owner_uid}`} /></div>
         <div className="kv"><span>难度</span><DifficultyTag value={p.difficulty} /></div>
         <div className="kv"><span>历史分数</span><b>{p.my_score === null || p.my_score === undefined ? '暂无' : p.my_score}</b></div>
         <div className="kv"><span>时间限制</span><span className="meta">{p.time_limit}ms</span></div>

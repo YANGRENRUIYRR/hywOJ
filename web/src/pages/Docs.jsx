@@ -1,0 +1,83 @@
+import React, { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { Markdown } from '../components/Markdown.jsx';
+import { Card, Empty, Loading, UserLink } from '../components/Common.jsx';
+import { get } from '../api.js';
+
+// 底栏静态页：内容由超管在「管理面板 → 站点设置」里维护（Markdown）。
+const DOC_TITLES = { help: '帮助中心', terms: '用户协议', privacy: '隐私政策' };
+
+export function DocPage({ kind = 'help' }) {
+  const [docs, setDocs] = useState(null);
+  useEffect(() => { get('/docs').then(setDocs).catch(() => setDocs({})); }, []);
+  const text = String(docs?.[kind] || '');
+  return <Card title={DOC_TITLES[kind] || '文档'}>
+    {!docs ? <Loading /> : text.trim()
+      ? <Markdown text={text} />
+      : <div className="empty">
+        这一页还没有内容。超级管理员可以在「管理面板 → 站点设置」里用 Markdown 编写「{DOC_TITLES[kind]}」。
+      </div>}
+  </Card>;
+}
+
+export function StaffPage() {
+  const [rows, setRows] = useState(null);
+  useEffect(() => { get('/staff').then(d => setRows(d.rows || [])).catch(() => setRows([])); }, []);
+  return <Card title="管理名单">
+    <p className="meta" style={{ marginTop: 0 }}>按身份排列：高级管理 → 管理员 → 超级管理员。职责与权限范围以「权限分配」为准。</p>
+    {!rows ? <Loading /> : rows.length ? <div className="table-wrap"><table className="tbl">
+      <thead><tr><th style={{ width: 80 }}>UID</th><th>用户名</th><th style={{ width: 130 }}>身份</th><th style={{ width: 90 }}>Rating</th></tr></thead>
+      <tbody>{rows.map(u => <tr key={u.uid}>
+        <td className="num">{u.uid}</td>
+        <td><UserLink uid={u.uid} name={u.username} avatar={u.avatar} /></td>
+        <td className="meta">{u.uid === 1 || u.is_senior ? '高级管理' : '管理员'}</td>
+        <td className="num">{u.rating}</td>
+      </tr>)}</tbody>
+    </table></div> : <Empty text="暂无管理成员" />}
+  </Card>;
+}
+
+const PUNISH_LABEL = { punish: '处罚', ban: '封禁', mute: '禁言', revoke: '撤销' };
+
+export function PunishmentsPage() {
+  const [rows, setRows] = useState(null);
+  useEffect(() => { get('/punishments/public').then(d => setRows(d.rows || [])).catch(() => setRows([])); }, []);
+  return <Card title="陶片 · 处罚公示">
+    <p className="meta" style={{ marginTop: 0 }}>公示的是已经生效的账号处罚记录（封禁、禁言、扣除信用等），按时间倒序。</p>
+    {!rows ? <Loading /> : rows.length ? <div className="table-wrap"><table className="tbl">
+      <thead><tr><th style={{ width: 80 }}>编号</th><th>账号</th><th style={{ width: 110 }}>类型</th><th style={{ width: 160 }}>时间</th></tr></thead>
+      <tbody>{rows.map(r => <tr key={r.id}>
+        <td className="num meta">#{r.id}</td>
+        <td><UserLink uid={r.uid} name={r.username} avatar={r.avatar} /></td>
+        <td><span className="tag red">{PUNISH_LABEL[r.action] || r.action}</span></td>
+        <td className="meta">{r.created_at}</td>
+      </tr>)}</tbody>
+    </table></div> : <Empty text="暂无处罚记录" />}
+  </Card>;
+}
+
+export function AboutPage() {
+  return <Card title="关于 hywOJ">
+    <Markdown text={[
+      '**hywOJ** 是一个面向校内训练与自学的在线评测系统，支持 C++14 / Python 3 / ++C 三种语言、',
+      '题目与题单、比赛与排行榜、讨论与题解、工单与私信、冬日绘版等功能。',
+      '',
+      '- 技术栈：Node.js 22 + React 19 + SQLite，评测沙箱使用 Linux namespace 隔离',
+      '- 开源协议：MIT',
+      '- 源码：<https://github.com/traveler-end-future/hywOJ>',
+      '',
+      '> 题目内容与测试数据由出题人维护；如有问题请通过工单反馈。',
+    ].join('\n')} />
+  </Card>;
+}
+
+// 底栏的几个静态页共用一个按需加载的 chunk。
+export default function DocsApp() {
+  const { pathname } = useLocation();
+  if (pathname === '/staff') return <StaffPage />;
+  if (pathname === '/taopian') return <PunishmentsPage />;
+  if (pathname === '/about') return <AboutPage />;
+  if (pathname === '/terms') return <DocPage kind="terms" />;
+  if (pathname === '/privacy') return <DocPage kind="privacy" />;
+  return <DocPage kind="help" />;
+}

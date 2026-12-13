@@ -73,6 +73,10 @@ const Paintboard = lazy(ROUTE_LOADERS['/paintboard']);
 const Teams = lazy(ROUTE_LOADERS['/teams']);
 const Team = lazy(ROUTE_LOADERS['/team']);
 const Search = lazy(ROUTE_LOADERS['/search']);
+// 底栏静态页（帮助中心 / 协议 / 管理名单 / 陶片 / 关于）共用一个按需 chunk。
+const DocsLazy = lazy(() => import('./pages/Docs.jsx'));
+const PollsPageLazy = lazy(() => import('./pages/Polls.jsx').then(m => ({ default: m.PollsPage })));
+const PollPageLazy = lazy(() => import('./pages/Polls.jsx').then(m => ({ default: m.PollPage })));
 
 // Warm a chunk only while the pointer rests on a link, keeping route-level
 // lazy loading intact. Store the promise so navigation can await it.
@@ -441,12 +445,46 @@ export default function App() {
                     <Route path="/settings" element={<UserPage settings />} />
                     <Route path="/admin" element={<Admin />} />
                     <Route path="/paintboard" element={site?.paint_enabled ? <Paintboard /> : <NotFound />} />
+                    <Route path="/help" element={<DocsLazy />} />
+                    <Route path="/terms" element={<DocsLazy />} />
+                    <Route path="/privacy" element={<DocsLazy />} />
+                    <Route path="/staff" element={<DocsLazy />} />
+                    <Route path="/taopian" element={<DocsLazy />} />
+                    <Route path="/about" element={<DocsLazy />} />
+                    <Route path="/polls" element={<PollsPageLazy />} />
+                    <Route path="/poll/:id" element={<PollPageLazy />} />
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                 </Suspense>
             </div>
           </main>
-          <footer className="footer">hywOJ v3 · Node.js + React SPA · MIT License</footer>
+          <footer className="footer">
+            <div className="footer-cols">
+              <div className="footer-col">
+                <h4>关于</h4>
+                <Link to="/about">关于本站</Link>
+                <a href="https://github.com/traveler-end-future/hywOJ" target="_blank" rel="noreferrer">开源仓库</a>
+              </div>
+              <div className="footer-col">
+                <h4>社区</h4>
+                <Link to="/discuss">讨论区</Link>
+                <Link to="/polls">投票</Link>
+                <Link to="/ranking">排行榜</Link>
+                <Link to="/taopian">陶片</Link>
+              </div>
+              <div className="footer-col">
+                <h4>帮助</h4>
+                <Link to="/help">帮助中心</Link>
+                <Link to="/staff">管理名单</Link>
+              </div>
+              <div className="footer-col">
+                <h4>协议</h4>
+                <Link to="/terms">用户协议</Link>
+                <Link to="/privacy">隐私政策</Link>
+              </div>
+            </div>
+            <div className="footer-bottom">hywOJ v3 · Node.js + React SPA · MIT License</div>
+          </footer>
         </div>
         <Toasts toasts={toasts} remove={id => setToasts(ts => ts.filter(x => x.id !== id))} />
       </div>
