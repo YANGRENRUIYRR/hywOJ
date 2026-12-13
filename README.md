@@ -1,304 +1,309 @@
-# hywOJ
+# hywOJ v3
 
-一个自制的在线评测系统（Online Judge），纯 Python 标准库实现，零第三方依赖。  
-包含题库、比赛（7 种赛制）、Rating、讨论区、专栏题解、工单、私信与拉黑、通知、管理面板等功能，  
-并在 Linux 上把每一次评测都关进 **bubblewrap 沙箱**运行。
+一个完整的在线评测系统（OJ）。**后端是 Node.js 22 LTS，前端是 Vite + React 单页应用**，前后端分离但单端口部署，页面切换带淡入 / 滑动 / 模糊转场动画。
 
-> 本仓库是**纯净版**：不含任何用户、题目、比赛等数据，数据库在首次启动时自动创建。  
-> 第一个注册的账号即获得 `uid=1`，自动成为**超级管理员**。
-
-
+系统包含：题库与测试数据、7 种比赛赛制、Virtual Participant（VP）、Hack、Rating 与咕值、讨论区、专栏与题解审核、工单体系、团队、全局搜索、私信与拉黑、通知、完整管理面板（站点设置与友情链接可后台配置）、评测沙箱、数据快照导入导出、在线更新与重启、编号前移，以及基于 ikapb 的「❄ 冬日绘版」像素画板等完整功能。
 
 ---
 
-## 功能一览
-
-| 模块     | 说明                                                                           |
-| ------ | ---------------------------------------------------------------------------- |
-| 题库     | 题目文件化存储（`data/problems/<id>/`），支持标签库（标签内可含单个空格）、难度八档、**三档可见性**（公开：进主题库 / **仅链接公开**：凭 URL 可访问但不出现在列表 / 隐藏：只有作者与题管可见）、**题目锁定**（锁定后只有出题人与级别更高的管理员能改）、**出题人可改**（题管可转让，受管理链限制）、题目背景、多组样例（题面左右并排）、创建后上传 zip 覆盖测试数据、**题目附件**（PDF/大样例包/图片，每题 20 个、单个 1 GB、总量不限，随题面展示并可下载，自动分片上传）；**普通用户新建的题默认隐藏，也不会自动进主题库**，要进主题库必须发「申请进入主题库」工单由题管审批；普通用户改时限时按**整题总时限**（所有测试点之和）≤ 60s 校验，不是「单点 ≤ 60s」 |
-| 评测     | C++14 / Python 3 / ++C(cqq)；按测试点并行（核数一半）、每点独立容器；重测优先级低于选手评测，只在有重测任务时额外多开 1 个核；AC/WA/TLE/**MLE**/OLE/CE/RE，CE 返回编译器报错、RE 返回信号诊断 |
-| 沙箱     | 编译与运行都在 bubblewrap 容器内：独立 namespace、无网络、无特权、只读系统盘；内存看门狗（VmHWM 采样）判 MLE |
-| 比赛     | IOI / OI / ICPC / 洛谷 / AtCoder / Codeforces / IOI 严格 共 7 种赛制，实时榜单、封榜、Hack、VP；**参赛报名**（可设为「必须报名才能提交」，**邀请赛**则报名必须输入随机生成的 4 位小写邀请码，举办者可重新生成）；**比赛管理组**（按用户名/UID 添加，管理组成员**不能报名参赛**，但可以查看选手提交与完整排行榜、**按赛题重测**、把作弊选手的本场总分改为 **-1**——自动棕名「比赛作弊」并排到最底，只支持 -1 这一种修改） |
-| Rating | 赛后自动按 Elo 结算，无需人工审批 |
-| 半屏 IDE | 左侧完整题面（含数据范围与样例）+ 右侧编辑器，括号自动配对，可快速自测 |
-| 社区     | 讨论区（学术/题目/站务三个板块；**站务版仅管理员可发帖，帖子默认不置顶、需管理员手动置顶，且允许发帖者本人或管理级别高于发帖者的管理员删除**；**高级管理与超管可修改任意站务版帖子（含他人发布的）**；其他板块由讨论管理员**置顶/撤销置顶**）、**讨论管理**（管理面板 →「讨论」可直接把帖子在三个版块之间改版（改到题目版会要求填题号），置顶/删除操作完成后**留在管理面板**而不跳到讨论区；**发帖者本人可以删除自己的帖子与评论**，讨论管理员可以删除任意帖子与评论（站务版仍受管理链约束），**高级管理与超管可删除任意评论**；「提交管理」只负责删提交记录，与讨论区无关）、专栏（题解、游记…，可设为**公开但不推荐到广场**，此时只能凭链接访问；列表中的长文预览会在截断处渐隐并浮出「查看完整文章」按钮）、工单（可删除；**发布者每张工单每天可修改一次自己的标题/正文**；**权限变更工单每用户每天 1 个，但一次可申请多项，还能同时申请「获得」与「解除」**；**母/子工单**可互相关联，母工单列出全部子工单、子工单回链母工单；**结束母工单会连带结束它所有层级的子工单，关单留言同步写到子工单上，但处理子工单不会改变母工单的状态**，关联时双方作者都会收到提醒）、`@` 通知（讨论与工单中的 `@用户名` 会按等级/Rating 上色并链接到个人主页）、禁言、处罚（棕名） |
-| 团队     | 登录用户可创建团队（**每个用户最多创建一个**，可开放加入或仅邀请/管理员添加）；团队有**首页、成员、题库、题单、比赛**五个页面；团长与团队管理员可维护成员（设管理员/移除）、关联题库题目、题单与比赛；**团队比赛可一键提交工单申请为公开赛**，管理员在工单内通过后自动进入公开比赛列表 |
-| 私信     | 登录用户互发私信、会话列表与消息记录（仅参与双方可见、未读角标）；可拉黑/解除拉黑指定用户，被拉黑者发信在写库前拒绝（不写入、不通知、不展示，历史记录保留）；**可以在账号设置里整体关闭私信接收（「不接收私信」，管理员仍可送达）** |
-| 友链与文案 | 首页固定展示「如形の小站」「如形の笔记」；首页随机展示一条**名人名言**（可在「管理面板 → 站点文案」增删、支持署名） |
-| 榜单     | `/rating` Rating 排名（按 rating 降序，金银铜牌标记，含历史最高 rating） |
-| 管理     | 细粒度权限（题目/比赛/讨论/工单&用户/题解审核/**重测**/**提交管理**/**备份权限**/**分配权限**，后两者只有超管能授予，且受分配者不能二次分配；**提交管理**只负责删除提交记录——单条删或在管理面板「提交记录」里批量删，与重测、讨论互不附带）、**管理链**（只允许管理比自己级别低的账号：先比管理项数量，同数量时高级管理压普通管理——下级高级管理也管不了上级普通管理；封禁/禁言/处罚/改名/重置密码/删号/分配权限全部受此约束，锁定题目同理）、**高级管理**级别（由超管指定，额外获得批量永久删号、查看登录 IP 与封禁、提交相关权限附带重测、持备份权限时可**导入**备份）、**注册开关**（超管与高级管理可关闭/开放全站注册；关闭后注册页、登录页与导航栏的注册入口一起隐藏，已有账号不受影响）、重测队列（多任务排队、单题/单场/**全站静默**重测）、批量封禁/删除、**按 UID 或 UID 区间封禁**（防脚本批量注册）、**数据前移**（把用户/记录/比赛/讨论/题目/工单/题单的编号整体压缩并重置计数器）、**服务器端更新**（`git fetch` + `merge` 合并 GitHub 上的新代码，口令确认，可一键重启）、域控制、登录 IP 与 IP 封禁、评测暂停/强制停止 |
-
-## 目录结构
-
-```
-oj_server.py      HTTP 服务、路由、页面渲染（兼容入口）
-oj_core.py        数据层、评测引擎、Markdown 渲染（兼容入口）
-oj_sandbox.py     评测沙箱（bubblewrap）
-ojcore/           真正的实现：common / users / problems / judge / content / contests /
-                  admin / dataio / dataops（数据前移）/ messages
-ojweb/            HTTP 层：state / assets / base / helpers / jobs（重测队列）/ uploads /
-                  dataimport / snapshot / routes_*
-static/           CodeMirror、KaTeX 等前端资源
-toolchain/        ++C 源码与构建脚本、ojruns.c（沙箱执行器）、Python 可选依赖
-data/             运行时数据（数据库、题目、用户），已在 .gitignore 中忽略
-run/              评测临时工作目录
-tests/            回归脚本（verify_fixes.py / verify_messages.py）
-```
-
-**Markdown 扩展**：除常见语法外，还支持 `::::type[标题]{open}` 折叠框（可嵌套）、
-`@用户名` 提及（按等级/Rating 上色并链接主页），以及站内快捷链接
-`?[type](id)`（type 为 `problem/user/ticket/record/discuss/article/list/contest`，
-自动取标题渲染成「题目 #1 A+B 问题」这样的链接，目标不存在时整段消失）。
-
-## 快速开始
-
-### Linux（推荐）
-
-```bash
-bash deploy.sh          # 安装 g++ / python3 / bubblewrap，编译 ++C，自检三种语言与沙箱
-python3 oj_server.py    # 默认监听 0.0.0.0:8000，可用 HYWOJ_PORT=9000 改端口
-```
-
-题目数据 zip 默认单次上传上限 **1 GB**（`HYWOJ_MAX_UPLOAD_MB` 可调），zip 内单个文件 ≤ 1 GB、
-解压后总量**不设上限**（按服务器磁盘剩余空间，`HYWOJ_CASE_TOTAL_MAX_MB` 可收紧）。
-**所有文件上传（题目数据、附件、数据导入包）都走同一套 4 MB 分片**
-（`/upload/begin|chunk|finish`），不再区分大小文件，所以即使前面挂了 nginx 或 Cloudflare
-这类有单请求体积上限的网关，也能传上百 MB 的数据包；nginx 的 `client_max_body_size`
-设成不小于 4m 即可正常分片。
-
-单请求的 body 上限很小（普通表单 2 MB、分片 5 MB、未分片的文件直传 32 MB 仅作无 JS 兜底），
-因为服务端会把整个请求体一次性读进内存；否则任何未登录请求都能用 `Content-Length`
-把进程撑爆（小内存机器会直接 OOM）。题目附件（`data/problems/<pid>/attach/`）默认单个 1 GB、
-每题 20 个、**总量不限**（`HYWOJ_ATTACH_MAX_MB` / `HYWOJ_ATTACH_MAX_COUNT` /
-`HYWOJ_ATTACH_TOTAL_MAX_MB` 可调）。
-
-**数据导入（整站快照包）不限制大小**：包多大取决于服务器上原有数据量，写死上限只会让
-「自己的数据导不回去」；需要限制时用 `HYWOJ_IMPORT_MAX_MB`（上传包）与
-`HYWOJ_IMPORT_MAX_GB`（解压后总量）收紧。分片文件直接以路径交给解压逻辑，
-1 GB 级的数据包和附件也不会被整体读进内存。
-
-### 访问速度
-
-- 登录 Cookie 带 `Max-Age=30 days`（与 `sessions.expires_at` 一致），重开浏览器/重启服务都不用重新登录。
-- 文本响应（HTML/CSS/JS/JSON）按 `Accept-Encoding` 自动 gzip，页面体积一般只剩 1/6。
-- 全局样式表外链为 `/static/app.css?v=<内容哈希>`，按「一年 + immutable」缓存；
-  `/static/` 下第三方资源（katex、CodeMirror）带 `ETag`，二次访问直接命中 `304`。
-- SQLite 开启 `synchronous=NORMAL`、8 MB 页缓存与 256 MB mmap；数据库连接、静态文件内容都在进程内复用。
-
-### 稳定性：不会被一个请求卡住整站
-
-HTTP 层使用 `ThreadingHTTPServer`，每个连接一个工作线程，并发上限由
-`HYWOJ_MAX_CONN`（默认 64）控制；慢连接/异常请求只会影响它自己。连接数接近
-打满时，单个 IP 最多占 3/4（`HYWOJ_MAX_CONN_PER_IP`，默认 32，0 = 关闭），
-避免一个客户端用慢连接把全部工作线程占完：
-- **每 IP 限流**：同一来源每秒最多 10 个动态请求（令牌桶；静态资源、`/healthz`
-  和分片上传不计数），超出返回 `429` 与 `Retry-After: 1`。可用
-  `HYWOJ_RATE_LIMIT`（每秒令牌数，0 = 关闭）与 `HYWOJ_RATE_BURST`（瞬时桶容量）调整。
-
-- **请求头 15 秒、body 120 秒、响应写 30 秒**分阶段超时。只发半个请求、不发 body、
-  或连上后不读响应的客户端会被及时断开，不会长期占着线程。可用
-  `HYWOJ_HEADER_TIMEOUT` / `HYWOJ_BODY_TIMEOUT` / `HYWOJ_WRITE_TIMEOUT` 调整。
-- **全局锁不阻塞请求**：Rating 自动结算使用非阻塞锁，已有线程在算时其它请求立即返回；
-  结算结果由后台 daemon 继续完成。历史上「比赛结束后全站排队」就是这把锁造成的。
-- **请求 watchdog**：普通请求超过 `HYWOJ_REQUEST_HARD_TIMEOUT`（默认 300 秒）仍未结束时，
-  服务会打印所有线程栈并退出进程，由 systemd `Restart=always` 在 3 秒后拉起。
-  上传、下载和大 body 请求自动豁免；设为 `0` 可关闭。
-- **健康检查**：`GET /healthz` 不查数据库、不触发任何后台任务，只返回 `ok`，
-  适合给 systemd timer / 外部监控做探活：
-
-  ```bash
-  curl -fsS --max-time 3 http://127.0.0.1:8000/healthz
-  ```
-
-`deploy.sh` 也可以生成 systemd 单元，方便常驻：
-
-```bash
-sudo cp hywoj.service /etc/systemd/system/ && sudo systemctl enable --now hywoj
-```
-
-> **不要给这个服务设 `LimitCPU=` / `LimitAS=` / `LimitNPROC=`。** `LimitCPU` 是
-> 「进程累计 CPU 秒数」而不是单次任务限时，常驻服务几分钟就会被 `SIGXCPU` 杀掉，
-> 配合 `Restart=always` 表现为「部署完服务反复重启、整机负载飙升」——这是最常见的
-> 「部署后服务器就炸了」事故。`LimitAS` 还会让 g++ / bubblewrap 拿不到虚拟地址。
-> 评测进程的 CPU / 内存 / 进程数由 `oj_sandbox.py` 在容器内用 rlimit 单独限制。
-> 服务启动时也会自检并打印醒目警告。
+## 1. 一键安装与启动
 
 ### Windows
 
 ```bat
-:: 需要 Python 3.10+ 与 MinGW-w64 g++（支持 __int128 的 64 位目标）
-start_oj.bat
+install.cmd
+start.cmd
 ```
 
-或直接 `python oj_server.py`。Windows 下没有 bubblewrap，默认会**拒绝评测**（fail-closed）；  
-`start_oj.bat` 会为本地开发设置 `HYWOJ_ALLOW_UNSANDBOXED=1` 临时允许无沙箱运行。  
-**不要把这样的实例暴露到公网**；生产 Linux 不要设置该变量。
+浏览器打开 <http://127.0.0.1:8000/>。
 
-### 首次登录
+> 系统里同时装有其它版本的 Node.js 时，`start.*` 会优先使用 `install.*` 安装在项目本地 `.node/` 中的 Node 22；若未安装本地版本且系统 Node 不是 22，请先运行 `install.*`。
 
-打开 <http://127.0.0.1:8000/> → 注册。**第一个注册的账号就是超级管理员**，  
-之后可在「管理面板 → 权限分配」给其他人授予题目/比赛/讨论/工单&用户/题解/**重测**/**提交管理**等权限。  
-还可以单独授予**「备份权限」**（生成并下载全站快照）和**「分配权限」**（让他人也能分配管理权限）——
-这两项只有超管能授予或撤销，拿到「分配权限」的人不能再把它们转手给别人。
-重测是独立权限：只有被单独授予「重测」的账号才能重测提交，题目/比赛管理员不再自动具备。
+> **`install.*` 只需执行一次。** 之后每次 `start.*` 都会自动执行 `npm install`（含 devDependencies）、前端 `npm run build` 与冬日绘版 `cargo build --release`；因此 `git pull` 更新代码后直接启动即可，无需重新 installer。
 
-**四级身份**（用户页「权限」列直接显示）：超级管理员（uid=1）/ **高级管理**（超管指定）/
-管理员（拥有任一管理权限）/ 普通用户。高级管理额外包含：
-
-- 有「工单&用户」权限时，可在批量用户操作中**永久删除**账号（含全部内容）
-- 有「工单&用户」权限时，可在安全页查看**登录 IP 与 IP 封禁**（内网地址会单独标注「内网」）
-- 有题目/比赛/重测任一提交相关权限时，**自动附带重测**能力
-- 有「备份权限」时，**可以导入备份**（普通管理员只能下载快照）
-
-**管理链**：管理员只能操作**级别比自己低**的账号，排位规则依次是
-
-1. 超管（uid=1）恒在最高层，可管任何人；
-2. 否则先比**管理项数量**（八项权限里实际拥有的项数）；
-3. 项数相同时，**高级管理**高于普通管理；
-4. 其它情况（同级普通管理之间、下级高级管理对上级普通管理）一律不可操作。
-
-封禁/解封、禁言、处罚、改名、重置密码、批量删号、分配权限、以及**锁定题目的改动与解锁**
-全部走同一套规则；锁定的题目只有出题人本人、加锁人、以及级别高于加锁人的管理员能动。
-
-**注册开关**：管理面板 →「站点设置」可关闭 / 开放全站注册，只有超级管理员与高级管理可见。
-关闭后注册页、登录页与导航栏的注册入口会一起隐藏，后端也会拒绝所有注册请求；已有账号的登录、
-浏览、提交与评测不受影响。
-
-## 评测沙箱
-
-每个测试点的编译与运行都在独立的 bubblewrap 容器里执行：
-
-- `--unshare-all`：user / pid / net / ipc / uts / cgroup / mount 全部隔离
-- 容器内只挂载题目工作目录（编译可写、运行只读）与只读的系统目录，  
-  **看不到 OJ 源码、数据库、其它用户数据**
-- `no_new_privs`：setuid、sudo 等提权手段全部失效
-- 无网络（独立 network namespace），fork 出来的进程随容器一起被内核回收
-- rlimit 限制地址空间、CPU 时间、进程数、单文件大小
-
-安装与自检：
+### Linux / macOS
 
 ```bash
-sudo apt install -y bubblewrap
-python3 oj_sandbox.py     # 打印后端信息并跑一次自检
+bash install.sh
+bash start.sh
 ```
 
-### 异常取证
+`install.*` 会：
 
-沙箱不只是隔离，还会盯着里面的行为：
+1. 在项目本地 `.node/` 安装 **Node.js 22 LTS**（无需管理员权限，不改系统 Node）；
+2. 在项目本地 `.rust/` 安装 **Rust 稳定版工具链**（无需 sudo / 管理员权限）；
+3. 在 `server/` 与 `web/` 执行 `npm install`；
+4. 构建前端到 `web/dist/`，并以 `--release` 编译冬日绘版后端到 `paintboard/target/release/`；
+5. 在启用 systemd 的 Linux 上覆盖写入 `/etc/systemd/system/hywOJ.service`，执行 `daemon-reload`、`enable` 并 `restart`，使 OJ 开机自启、异常退出自动拉起（无 root/sudo 时改为把单元写到项目根目录的 `hywOJ.service` 并提示手动安装）。
 
-- `toolchain/ojruns`（seccomp，`deploy.sh` 自动编译）会在 exec 提交程序前装一个过滤器，
-  拒绝 `fork`/`vfork`/`clone`/`clone3`，所以「自己拉进程/开线程」必然触发 `SIGSYS`；
-- 运行期还会采样容器内进程树，捕捉执行外部程序、执行 setuid 程序（提权尝试）等情况；
-- 命中下列任一情况，该次评测**自动判 RE**，并写入 `data/sandbox_anomalies.log`
-  （JSONL，含时间、提交号、uid、用户名、语言、详情）：
-  提权尝试、创建额外进程、容器被强行终止、容器启动/运行失败、评测结束后残留进程；
-- 每个测试点都是全新容器，整题评测结束还会再做一次收尾核验（清理残留并计时），
-  不会把状态带到下一份提交。管理面板底部有「评测沙箱」卡片，可看最近异常、跑自检、
-  测量容器启动开销（实测 30~70ms/次）。
+**下载镜像**：Windows 脚本（`install.cmd`、`start.cmd`）默认使用国内镜像加速（Node/npm 走 npmmirror，Rust 工具链与 crates.io 走 rsproxy）。Linux / macOS 脚本（`install.sh`、`start.sh`）默认走官方源。Windows 脚本如需改用官方源，运行时加 `--official` 参数或设置环境变量 `HYWOJ_MIRROR=0`：
 
-管理面板底部也有「评测沙箱」卡片，可一键运行自检。若后端显示「未启用」，  
-说明系统缺少 bubblewrap（或不允许非 root 创建 user namespace）；此时评测默认**直接拒绝**，
-不会再退化为无沙箱裸跑。只有显式设置 `HYWOJ_ALLOW_UNSANDBOXED=1`（仅限本地开发）才允许裸跑。
+```bat
+install.cmd --official
+start.cmd --official
+```
 
-## 数据与备份
+Linux / macOS 脚本如需镜像，可用环境变量单独或组合覆盖某个源：`HYWOJ_NODE_DIST`、`HYWOJ_NPM_REGISTRY`、`HYWOJ_RUSTUP_BASE`、`HYWOJ_CARGO_INDEX`，例如：
 
-所有运行数据都在 `data/`：`oj.db`（SQLite）、`problems/<id>/`（题面与测试数据）、  
-`users/<uid>_<name>/`（提交代码）。备份 = 直接打包 `data/`；清空 = 删除 `oj.db` 后重启。
+```bash
+HYWOJ_NPM_REGISTRY=https://registry.npmmirror.com HYWOJ_CARGO_INDEX=sparse+https://rsproxy.cn/index/ bash install.sh
+```
 
-首次启动会自动建好空库，并写入 10 个预设标签（动态规划、贪心、数学…），  
-可在「题库 → 标签管理」里自由增删；题目、比赛、用户等数据一律为空。
+`start.*` 启动 Node 服务；冬日绘版后端（默认 8775 端口）改为由 Node 按后台开关按需拉起与管理，不再由启动脚本直接启动。`npm run dev` 可用于开发模式。
 
-**数据前移**（管理面板 → 安全 → 数据前移）：可勾选用户/记录/比赛/讨论/题目/工单/题单中的
-任意几类，把它们的编号压缩成连续的 1..N，并同步改写所有引用（提交的题目号、题单条目、
-比赛的题目列表、用户的提交目录、题目的数据目录…），同时把 `sqlite_sequence` 计数器
-重置到新的最大值。执行前会自动 `sqlite3.backup` 出一份 `data/oj_before_shift_<时间>.db`。
-编号中间空号太多（删过大量题目/账号）时用它比手工改库安全。
+> 首次注册的账号（UID 1）自动成为超级管理员，存储掩码为 `1`（bit0），无需标记其余权限位即拥有全部管理权限。
 
-**IP 封禁**：登录前先判一次，被封的 IP 只能浏览首页与登录页（**不能注册**）；登录后再判一次，
-管理员与任何持有管理权限的账号不受影响，普通用户依旧只能看首页。用户管理里如果某个账号的
-最后登录 IP 是内网地址（192.168/10./172.16-31），会在 IP 旁标注「内网」，避免「整片校园网
-共用一个公网出口」时一封封掉一片人。
+---
 
-### 数据导入 / 更新服务
+## 2. 技术架构
 
-「管理面板 → 数据导入 / 更新」里有三块，三者都需要输入口令确认：
+```
+浏览器 ──HTTP──> Node.js 22 (server/src/index.js)
+                    ├── /api/* JSON API（自建 Router，无框架依赖）
+                    ├── /paint-api/* 反向代理到 Rust 画板（含 WebSocket）
+                    ├── better-sqlite3（沿用既有 data/oj.db schema）
+                    ├── bubblewrap 沙箱（server/src/sandbox.js）
+                    └── 静态托管 web/dist（React SPA）
 
-- **导入本地快照包**：口令「覆盖导入」，整站 `data/` 按包内数据覆写；
-- **用服务器上的快照导入**：`run/snapshots/` 里留下的快照（「保存快照」生成的）
-  可以直接选一份就地导入，不必先下载再上传；作为来源的那份快照不会被删除，
-  导入后仍可继续下载或再次导入；
-- **更新服务**：口令「更新服务」，在站点目录里执行 `git fetch` + `reset --hard`，
-  把服务器代码**强制对齐**仓库最新提交（服务器上被手动改过的已跟踪文件会被覆盖，
-  不会再因为「本地有改动」就拒绝更新）。仓库地址可在面板里改，默认本仓库；
-  只接受 `https://` / `ssh://` / `git@` / 绝对路径，**不接受**以 `-` 开头的取值。
-  `data/`、`run/` 在 `.gitignore` 里，不参与同步。
-  更新完成后**自动原地重载**（`os.execv` 让进程用新代码替换自己），几秒内生效，
-  **不需要 sudo、不需要 systemctl**；重载前会等正在跑的评测结束（最多 90 秒）。
-  想改成「只落盘、等手动重启」就设 `HYWOJ_UPDATE_AUTORELOAD=0`；
-  「重启服务」是独立功能，任何时候都能单独点，同样不需要 sudo。
+冬日绘版后端（paintboard/，Rust + Tokio）独立运行在 127.0.0.1:8775，
+由 Node 反向代理对外提供，前端不需要直接暴露 8775 端口。
+```
 
-几条部署前提：
+| 目录 | 职责 |
+| --- | --- |
+| `server/src/` | Node 后端入口、数据库、会话、路由、业务核心 |
+| `server/src/core/` | 用户、题目、评测、比赛、内容、私信、咕值/Rating、维护模块 |
+| `server/src/routes/` | 按功能分组的 `/api/*` 路由 |
+| `server/src/permissions.js` | **2^n 位掩码权限定义** |
+| `web/src/` | Vite + React 19 SPA、Framer Motion 转场 |
+| `web/src/pages/Paintboard.jsx` | ❄ 冬日绘版前端（Canvas + WebSocket + Access Key） |
+| `paintboard/` | ikapb Rust 画板后端（画布 2500 × 500、像素协议、快照） |
+| `paintboard/static/default-logo.png` | 画板初始图案（500 × 100，等比缩放铺满画布并居中） |
+| `server/src/routes/paint.js` | Access Key 签发 / 本地校验、画板启停 / 清零 / 状态接口 |
+| `server/src/core/paint-process.js` | 画板子进程管理（pid、启停、清零、内存估算） |
+| `toolchain/` | 评测用的 ++C 编译器源码与预编译 exe、ojruns 沙箱入口 |
+| `static/` | 兼容旧链接的 CodeMirror / KaTeX 静态资源 |
+| `data/` | 运行时数据（SQLite、题目、用户目录），不进仓库 |
+| `run/` | 评测临时目录、分片上传、快照，不进仓库 |
 
-- 站点目录必须是 `git clone` 出来的（没有 `.git` 时面板会直接说明原因，不会乱动文件）；
-- 服务器上要装 `git`（`apt install git` / `dnf install git`）；
-- 公开仓库走 HTTPS，**不需要 SSH 凭据**；私有仓库请先在服务器上配好凭据，
-  或把仓库地址改成 SSH 形式；
-- 更新会**强制对齐远端**（服务器上被手工改过的已跟踪文件一律覆盖，`data/`、`run/` 不动），
-  落盘后先做启动检查（全量 `py_compile` + 子进程 `import oj_core`），不通过就自动回滚到
-  更新前的提交、**不重载**；
-- 通过检查后**原地热重载**（`os.execv`，不需要 sudo / systemctl），页面几秒后自动恢复；
-  `HYWOJ_UPDATE_AUTORELOAD=0` 可退回「只落盘、等手动点重启」；
-- 想用外部命令重启（例如 `systemctl restart hywoj`），加环境变量 `HYWOJ_RESTART_CMD`，
-  配了就用命令、没配就用 `execv`；
-- `HYWOJ_UPDATE_REPO` / `HYWOJ_UPDATE_BRANCH` 可改默认仓库与分支。
+单端口部署：非 `/api/` 请求一律返回 SPA 的 `index.html`；`/api/` 返回 JSON；`/healthz` 返回健康检查。
 
-页面上的所有按钮 / 提交控件都有 **1 秒防连点**（前后端一致的前端节流：同一控件 1 秒内
-重复点击会被丢弃，表单 1 秒内也不会二次提交），个别需要连发的控件可以加
-`data-nothrottle` 豁免。
+---
 
-## 开发与 PR
+## 3. 权限系统：2^n 位掩码
 
-- 纯标准库，无依赖安装步骤；改完直接重启 `oj_server.py` 即可生效（首页那两条友链也就是 `ojcore/common.py` 里，顺手改一下即可）。
-- 代码按功能拆成三个入口 + 两个包（`oj_server.py` / `oj_core.py` 仍是兼容入口，只做再导出）：
-  - `ojweb/`：Web 层。`state.py`（常量/上传）、`assets.py`（CSS/JS、`page()`）、
-    `base.py`（Handler 基类）、`helpers.py`、`routes_get.py`、`routes_post.py`、
-    `routes_messages.py`（私信/拉黑）、`uploads.py`；
-  - `ojcore/`：数据与评测。`common.py`（数据库/权限/通知）、`users.py`、`problems.py`、
-    `judge.py`、`content.py`（讨论/文章/工单/题单）、`contests.py`（赛制/Hack/Rating）、
-    `messages.py`（私信/会话/拉黑）、`admin.py`；
-  - `oj_sandbox.py`：bubblewrap 沙箱；编译工具链在 `toolchain/`（三种语言的来源与构建方式见
-    [`toolchain/README.md`](toolchain/README.md)：++C 源码 + `build_cqq.sh`/`build_cqq.bat`、
-    `ojruns.c`、Python 可选依赖清单）。
-    **注意**：`toolchain/++g`（Linux 可执行）与 `toolchain/ojruns` 不进仓库（在 `.gitignore` 里），
-    Linux 部署后要先 `cd toolchain && bash build_cqq.sh` 编出来，否则提交 ++C 会 CE
-    （报 `ojruns: execv ++g failed`）。
-- 提交 PR 前请：
-  ```bash
-  python3 -m py_compile oj_server.py oj_core.py oj_sandbox.py ojweb/*.py ojcore/*.py
-  python3 oj_sandbox.py          # 确认沙箱自检通过
-  python3 tests/verify_fixes.py     # 隔离实例回归（84/84），不读写真实 data/
-  python3 tests/verify_messages.py  # 私信/拉黑回归（21/21），端口 8125
-  ```
-- 回归脚本会自动把当前源码复制到 `run/verify_env/`（`verify_messages.py` 用
-  `run/verify_messages_env/`）、用空库启动实例，结束后自动关闭；证据在 `run/verify_evidence/`
-  与 `run/verify_messages_results.json`。
-- 涉数据库结构变更请用**幂等迁移**（`CREATE TABLE IF NOT EXISTS` + `PRAGMA table_info` + `ALTER TABLE`），  
-  不要破坏已有数据。
+权限不再是分散的 `perm_*` 布尔列，而是用户表中的一个整数 `perm_mask`。每个权限独占一个二进制位，判定用按位与：
 
-## 安全提醒
+```js
+(user.perm_mask & PERM_BITS.problem) !== 0
+```
 
-OJ 执行的是任意用户代码。请务必：
+| 位 | 数值 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| 0 | 1 | 超级管理员 | 隐式拥有全部管理权限，**只需这一位，后面的位无需标记** |
+| 1 | 2 | 题目管理 | 建题 / 改题 / 删题 / 测试数据 / 题目域 |
+| 2 | 4 | 比赛管理 | 创建 / 修改 / 删除比赛、比赛域与榜单 |
+| 3 | 8 | 讨论管理 | 站务公告、删帖、置顶、改版 |
+| 4 | 16 | 工单&用户管理 | 处理工单、封禁、禁言、处罚 |
+| 5 | 32 | 题解审核 | 审核通过 / 驳回题解 |
+| 6 | 64 | 重测管理 | 单条 / 批量重测、暂停与强制停止 |
+| 7 | 128 | 提交管理 | 删除提交记录 |
+| 8 | 256 | 备份权限 | 生成 / 下载全站快照 |
+| 9 | 512 | 分配权限 | 分配普通管理权限 |
+| 10 | 1024 | 高级管理 | 管理链加权、导入数据与彻底删号（仅超管可授） |
 
-- 在虚拟机 / 容器 / 独立主机上运行，不要放个人资料；
-- 生产环境只暴露反向代理端口（如 nginx → 127.0.0.1:8000），不要直接暴露 8000；
-- 保持 bubblewrap 可用，并定期 `apt upgrade`；
-- 生产环境**不要**设置 `HYWOJ_ALLOW_UNSANDBOXED`；沙箱缺失时评测会 fail-closed；
-- Hack、自测（`/api/run`）与正式评测都走同一个沙箱入口，不再有绕开沙箱的执行路径。
+- `bit0`（值 `1`）是超级管理员位：置位后 `hasPerm()` 对所有权限返回真，`effectiveMask()` 返回全掩码 `2047`，但数据库里**只需存 `1`**，其余位保持 0 也可以。
+- 首个注册的账号自动写入 `perm_mask = 1`，即超级管理员；不需要把 11 个位全部标上。
+- `1 / 256 / 512 / 1024` 只能由超级管理员授予或撤销；其他管理员改动会被静默忽略。UID 1 的掩码本身不可修改。
+- 有效掩码 = 超管时为 `2047`（`2^11 - 1`），否则为存储掩码；管理链排位由 `popcount(有效掩码 & 1022)` 与高级管理位共同决定。
+- 旧数据自动迁移：首次启动按标记文件做一次性迁移，把改造前的位整体左移一位（`1→2`、`2→4`…），并给 UID 1 / `is_admin` 账号补上超级管理员位；旧 `perm_*` 列继续作为兼容镜像同步。
+- API：`GET /api/permissions`、`GET /api/admin/users/:uid/perms`（返回 `mask` 有效值与 `stored_mask` 存储值）、`POST /api/admin/users/:uid/perms`（可提交 `{mask: 1}` 或布尔键）。
+- 管理面板的权限弹窗按 `2^n` 显示每一位；超管只需勾选「超级管理员」，掩码显示以 `stored_mask` 为准。
 
-## License / 许可协议
+---
 
-本项目采用 **MIT License** 协议发布（见 [LICENSE](LICENSE)）。
-界面布局与配色参考洛谷 / 洛谷保存站，仅作学习与交流使用。
+## 4. 功能清单
 
-- 允许商用、修改、再分发，保留版权声明与许可声明即可；
-- 协议全文见 [LICENSE](LICENSE)。
+### 4.1 用户与权限
+
+- 注册 / 登录 / 会话 / Cookie / IP 与 UID 段封禁 / 注册开关
+- 用户名校验、密码修改、昵称与主页文本、30 天冷却自助改名（同步所有署名与磁盘目录）
+- 自助注销申请（生成工单，不直接删数据）
+- 管理链、权限位掩码、高级管理、处罚与信用分、封禁显示名
+- 批量 UID 操作（封禁 / 解封 / 彻底删除）、批量改名、重置密码、查询同 IP 用户
+
+### 4.2 题目与评测
+
+- 题目 CRUD、题面 Markdown + KaTeX、标签（可搜索选择/手动输入）、难度、域名（public / link / private）
+- 测试数据：逐个编辑、ZIP 批量导入、样例与评分配置、时限 / 内存 / 单题分值；普通用户受「整题总时限 ≤ 60s」约束（管理员不受限）
+- 提交代码长度 10 ~ 65536 字符，最短防误提、最长防拖慢评测队列
+- 题面附件上传 / 下载 / 计数、题目锁、题解通道开关
+- 提交、判题队列、多线程 Worker、暂停 / 强制停止 / 取消单条
+- C++14 / Python 3 / ++C 三种语言，编译安全校验、代码落地到用户目录
+- bubblewrap 沙箱：CPU 计时、VmHWM 内存采样、异常取证日志、fail-closed（无沙箱默认拒绝评测）
+- 沙箱自检、异常列表、批量重测任务（按全站 / 题目 / 比赛 / 用户 / 状态）
+
+### 4.3 比赛
+
+- 七种赛制：IOI、OI、ICPC、乐多、AtCoder、Codeforces、IOI（严格）
+- 实时 / 隐藏 / 封榜榜单、罚时、递减计分、CF 分值衰减、逐测试点最高分
+- 比赛域名、题目分值、VP 虚拟参赛与重置、Hack 与增减分
+- Rating Elo 结算、评级标题 / 颜色、历史记录、自动结算
+- 咕值五项指标（信用 / 社区 / 比赛 / 练习 / 成就）与排名、用户名颜色
+- 比赛期间题解保护（含进行中的 VP）
+- 参赛报名：比赛可设「必须报名才能参赛」，未报名提交会被拦下并引导去报名；赛前可取消报名
+- 邀请赛：创建时随机生成 4 位小写邀请码，报名需输入正确邀请码；举办者可在比赛页重新生成（不影响已报名者）
+- 比赛管理组：举办者按用户名 / UID 添加或移除（被加入者收到通知）；管理组成员不能报名或提交比赛代码，加入时自动撤销已有报名，但可查看选手提交、查看完整排行榜（封榜 / 隐藏赛制也可见）、按赛题重测
+- 记作弊（只支持 -1）：写入赛场成绩并自动棕名（原因「比赛作弊」），排行榜总分强制 -1 并排到最底，可撤销 -1（不自动撤棕名）；管理组无全局管理权限时处罚以系统名义记账
+
+### 4.4 内容社区
+
+- 讨论区：学术版 / 题目版 / 站务版；站务版仅管理员可发帖、默认不置顶、需手动置顶；作者可删自己的帖子与评论，讨论管理员可删任意帖子/评论并改版（改到题目版填题号），操作后留在管理面板
+- `@用户名` 通知：正文中提及的用户按等级 / Rating 上色并链接到个人主页
+- `?[type](id)` 站内快捷链接：type 为 problem / user / ticket / record / discuss / article / list / contest，自动取目标标题渲染成蓝色链接（如「题目 #1 A+B 问题」），目标不存在则整段消失；结果进程内缓存（上限 800 条）
+- 专栏：题解 / 游记 / 其他，审核状态、访问统计、域名控制；列表长文预览在截断处渐隐并给出「查看完整文章」
+- 工单：权限变更（可一次多项）、题目完善、公开申请、文章审核、自请禁言、注销、母/子工单；母工单列出全部子工单、子工单回链母工单；状态只向下同步——结束 / 变更母工单连带所有层级子工单，处理子工单不改动母工单；关单留言写到自己与所有子工单，关联/解除时双方作者收到提醒；发布者每天可修改自己工单的标题/正文一次（管理员改状态/回复不占额度）
+- 站务版帖子可由高级管理 / 超级管理员编辑（普通管理员不可改，避免低级别改写高级公告）；高级管理 / 超级管理员删评论不受管理链限制
+- 权限工单审批直接写入位掩码；公开工单审批把题目转为 public
+- 题单：创建 / 修改 / 删除 / 条目增删与排序 / 公开或私有
+- 团队：每个用户最多创建一个，开放加入或仅限邀请；团长 / 团队管理员维护成员（设为管理员 / 移除），关联团队题库、题单、比赛；团队比赛可一键提交工单申请成为公开赛，关联资源与题目/比赛各自的三档可见性保持一致
+- 全局搜索：按用户名 / 昵称 / UID、专栏标题与正文、题号 / 标题 / 标签、比赛、讨论关键字检索，结果按可见性过滤
+- 私信：会话、未读数、拉黑关系、发送权限校验、通知；账号设置可开启「不接收私信」（普通用户被拒收且不写库 / 不通知，超管与管理员仍可送达）
+- 按钮防连点：全站按钮与链接按钮 1 秒内只触发一次，表单 1 秒内不重复提交，冷却中有视觉反馈（`data-nothrottle` 可豁免）
+
+### 4.5 界面主题
+
+- 顶栏调色板按钮打开换肤面板：8 套配色预设（默认 / 现代 / 追忆 / 洛谷仓库 / 书卷 / 青松 / 绯樱 / 极夜，移植自 [rusin-dev/lgs-blog](https://github.com/rusin-dev/lgs-blog) 的 luogu.me 风格）与三种显示模式（跟随系统 / 浅色 / 深色）
+- 每套预设含亮暗两套完整语义色板，通过 `--ui-*` 变量映射到全站 CSS（含状态标签、代码块、表格、弹窗的暗色适配）；偏好保存在浏览器 localStorage，刷新后自动生效
+
+### 4.6 管理与运维
+
+- 管理面板：概览、用户、提交与重测、讨论管理（置顶 / 改版 / 删除）、题解审核、沙箱、快照、更新、编号前移、站点设置
+- 提交管理（独立权限）与重测解耦：结果页「删除此提交」、管理面板批量删提交，同时容错清理代码目录；「重测」只看重测权限，两者互不附带，提交管理无权干涉讨论区
+- 数据快照：后台打包 `data/` 为 `hywoj_data_YYYY-MM-DD.zip`；支持本地分片上传导入与服务器快照就地导入，导入前后校验 + 旧数据模块级替换
+- 在线更新：`git fetch` + `reset --hard`，强制对齐远端；同步后先跑冒烟检查（`node --check` 全部后端源码 + 核心模块导入），任一失败自动回滚到更新前提交且不重载，避免把站点拉死；通过后自动原地重载（无需 sudo / systemctl）
+- 重启服务：独立入口，带口令确认
+- 全站编号前移：用户 / 题目 / 比赛 / 提交 / 讨论 / 文章 / 工单 / 标签 / 题单 ID 压紧为 1..N，并同步引用与磁盘目录
+- 沙箱基准与自检、评测队列状态、异常日志
+- 分片上传（4 MB/片）、Markdown 预览接口
+- 每 IP 令牌桶限流：默认 10 请求/秒，超出返回 429 与 `Retry-After: 1`；静态资源、健康检查、上传与绘版代理不计入。可用 `HYWOJ_RATE_LIMIT`（0 关闭）与 `HYWOJ_RATE_BURST` 调整
+
+### 4.6 ❄ 冬日绘版（ikapb 像素画板）
+
+侧边栏「❄ 冬日绘版」进入，是基于 [ikapb](https://github.com/Ikaleio/ikapb/tree/2026) 的 Rust + Tokio 高性能像素画板，已完整部署在本项目内：
+
+- 画布尺寸 **2500 × 500**（横版），全新初始化时把 `paintboard/static/default-logo.png` 等比缩放铺满画布、水平与垂直居中绘制；该图案只是初始像素，任何人都可以在上面覆盖绘画。恢复已有数据时**不会**重绘初始图案，避免覆盖用户作品。画布方向变更时会自动丢弃旧快照 / WAL（保留 Access Key 数据），重新绘制初始图案。
+- 二进制协议实时同步：点击像素后由 WebSocket 广播给所有在线用户；前端支持调色板、自定义颜色、缩放（8% ~ 1200%）与 Shift + 拖拽平移。**单条 WebSocket 消息上限 128 KB**（`config/default.toml` 的 `websocket.max_message_bytes = 131072`），超限连接以 1009 关闭。
+- **长期运行与生命周期管理**：画板无开放时间限制（event 起止均为 0），数据持久化到独立目录 `data/paintboard/`（快照 + WAL + tokens.db），与主库 `data/oj.db` 隔离。默认**关闭**，由超级管理员在管理面板 → 「冬日绘版 → 运行状态」中启用 / 关闭 / 清零：
+  - **启用**：首次启用会初始化画板数据库并绘制初始图案；Node 拉起 Rust 子进程，端口就绪后开放访问。
+  - **关闭**：仅停止 Rust 子进程，**不删除任何数据**；再次启用时从快照 / WAL 恢复原有绘画（含关闭期间的离线数据）。
+  - **清零**：二次确认后停止进程、清空 `data/paintboard/`、重新初始化数据库与初始图案；若清零前处于启用状态会自动重启。
+  - 侧边栏入口与画板页提示会根据启用状态显示；未启用时访问会提示联系管理员。
+- Access Key 已改为**本地签发**，不再依赖洛谷接口：
+  - 普通用户：在画板页点击「我的 Access Key」申请，**每人仅一个**，同一 UID 重复申请返回原值；前端自动复制到剪贴板。
+  - 超级管理员：管理面板 → 「冬日绘版」分页可为任意 UID 签发**多个** Access Key，签发后自动复制到剪贴板，并支持撤销 / 复制。
+  - Rust 后端通过 `HYWOJ_PAINT_VERIFY_TOKEN` 调用 Node 的 `/api/paint/verify` 校验 Key 与 UID，Key 存于 `data/oj.db` 的 `paint_access_keys` 表。
+
+#### 内存占用估算
+
+| 部分 | 计算 | 大小 |
+| --- | --- | --- |
+| 服务端像素缓冲 `Vec<AtomicU32>` | 2500 × 500 × 4 B | ≈ 4.8 MiB |
+| 服务端 RGB24 影子缓冲 | 2500 × 500 × 3 B | ≈ 3.6 MiB |
+| 取图 / 快照临时缓冲 | 2500 × 500 × 3 B | ≈ 3.6 MiB（每次请求） |
+| 服务端常驻合计 | 上面两项 + 运行时 / 分片 / 缓存 | **约 20 MiB** |
+| 浏览器画板缓冲 | 2500 × 500 × 3 B | ≈ 3.6 MiB |
+| 浏览器 ImageData / 画布 | 2500 × 500 × 4 B | ≈ 4.8 MiB |
+| 浏览器每个标签页合计 | 上面两项 | **约 9 MiB** |
+| 磁盘快照 | 8 份 × 3.6 MiB | ≈ 29 MiB（WAL 与 tokens.db 另计） |
+
+实际数值可在管理面板「运行状态」卡片实时查看（`GET /api/admin/paint/status`）。
+
+---
+
+## 5. 主要 API
+
+所有接口以 `/api` 为前缀，JSON 请求 / 响应，会话使用 `HttpOnly` Cookie `oj_token`。
+
+| 分组 | 示例 |
+| --- | --- |
+| 站点与账号 | `GET /api/site`、`POST /api/auth/register|login|logout`、`GET/PUT /api/me` |
+| 权限 | `GET /api/permissions`、`GET/POST /api/admin/users/:uid/perms` |
+| 题目 | `GET/POST /api/problems`、`GET/PUT/DELETE /api/problems/:pid`、测试点与附件接口 |
+| 提交与评测 | `POST /api/submit`、`GET /api/submissions/:sid`、`POST /api/admin/rejudge/*` |
+| 比赛 | `GET/POST /api/contests`、`/:cid/standings`、VP、Hack、`/:cid/{signup,unsignup,signups,managers,invite-code,cheat,clear-cheat,rejudge-problem}` |
+| 内容 | `/api/discussions`、`/api/articles`、`/api/tickets`、`/api/problem-lists` |
+| 团队 | `GET/POST /api/teams`、`/api/teams/:id/{join,leave,members,problems,lists,contests}`、`/api/teams/:id/contests/:cid/apply-public` |
+| 搜索 | `GET /api/search?q=关键字` |
+| 私信 | `/api/messages`、`/api/blocks`、`POST /api/me/pm` |
+| 快捷链接 | `GET /api/quicklink?type=&id=` |
+| 维护 | `/api/admin/snapshots*`、`/api/admin/update*`、`/api/admin/shift-ids`、`/api/admin/sandbox*` |
+| 新增功能 | `/api/me/guzhi`、`/api/guzhi`、`/api/me/rating-history`、`/api/admin/users/uid-bulk` |
+
+健康检查：`GET /healthz`。
+
+---
+
+## 6. 配置
+
+环境变量（均可不设）：
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `HYWOJ_PORT` | `8000` | 监听端口 |
+| `HYWOJ_PUBLIC` | `0` | 公共模式 |
+| `HYWOJ_ALLOW_UNSANDBOXED` | `0` | 无沙箱评测（仅本地开发，勿用于公网） |
+| `HYWOJ_JUDGE_WORKERS` | CPU 核数一半 | 评测并发数 |
+| `HYWOJ_SUBMIT_GAP` | `5` | 两次提交最小间隔（秒） |
+| `HYWOJ_MAX_UPLOAD_MB` | `1024` | 单片上传上限 |
+| `HYWOJ_IMPORT_MAX_MB` | `0` | 快照上传上限（0 = 不限） |
+| `HYWOJ_UPDATE_REPO` | 本仓库 | 在线更新仓库 |
+| `HYWOJ_UPDATE_BRANCH` | `main` | 在线更新分支 |
+| `HYWOJ_RESTART_CMD` | 空 | 外部重启命令；空则用 Node 原地重启 |
+| `HYWOJ_UPDATE_AUTORELOAD` | `1` | 更新后是否自动重载 |
+| `HYWOJ_PAINT_PORT` | `8775` | Rust 画板后端监听端口 |
+| `paint_enabled`（settings 表） | `0` | 画板启用开关，由管理面板控制；不再使用环境变量 |
+| `HYWOJ_PAINT_VERIFY_TOKEN` | `hywoj-paint-local` | Node 与 Rust 之间的 Access Key 校验令牌（两边必须一致） |
+
+画板后端配置文件为 `paintboard/config/default.toml`，其中 `access_key_verify_token` 需与 `HYWOJ_PAINT_VERIFY_TOKEN` 一致，`default_image` 指定初始图案路径。
+
+服务端本身只需 Node.js 22，无 Python 依赖。评测语言工具链另需 `g++`（C++14 提交）、`python3`（Python 3 提交）与 `bubblewrap`（Linux 沙箱），并执行 `toolchain/build_cqq.sh` 生成 `++g` 与 `ojruns`；细节见 [`toolchain/README.md`](toolchain/README.md)。Windows 下沙箱默认拒绝评测，本地开发可设 `HYWOJ_ALLOW_UNSANDBOXED=1`，但不要对外暴露。
+
+---
+
+## 7. 数据与兼容性
+
+- 数据库路径 `data/oj.db`，由 `better-sqlite3` 直接读写；新增列通过幂等迁移补齐，既有库可直接沿用。
+- `perm_mask` 是权限权威列；旧 `perm_*` 列镜像保留，历史数据首次启动自动折算。
+- 快照包结构固定为 `data/oj.db` + `data/problems/` + `data/users/`。
+- 导入前会校验 ZIP 路径安全与 SQLite 完整性；失败时保持现有数据不变。
+- `data/`、`run/`、`node_modules/`、`web/dist/`、`.node/` 均在 `.gitignore` 中。
+
+---
+
+## 8. 安全约定
+
+- 所有管理接口按位掩码校验，超管专属位不可被二次分配。
+- 管理链要求严格高于目标用户；UID 1 不可被任何非超管操作。
+- 跨站 POST 检查 `Origin`；Cookie `HttpOnly` + `SameSite=Lax`，HTTPS 反代下加 `Secure`。
+- 在线更新只接受 `https://` / `ssh://` / `git@` / 本地绝对路径，拒绝以 `-` 开头的参数。
+- 快照导入与在线更新均需中文口令确认。
+- 评测在 Linux 下强制走 bubblewrap，异常会写入 `data/sandbox_anomalies.log`。
+
+---
+
+## 9. 开发
+
+```bash
+cd server && npm install && npm start   # 后端，默认 8000
+cd web && npm install && npm run dev    # 前端开发服务器，代理 /api
+```
+
+提交前检查：
+
+```bash
+for f in $(find server/src -name '*.js'); do node --check "$f"; done
+cd web && npm run build
+```
+
+运行、部署与 PR 均以 Node.js + React 版本为准。

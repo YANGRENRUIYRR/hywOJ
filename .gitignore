@@ -1,5 +1,3 @@
-__pycache__/
-*.py[cod]
 *.db
 data/*
 !data/.gitkeep
@@ -11,3 +9,10 @@ toolchain/ojruns.exe
 data/sandbox_anomalies.log
 .venv/
 .workbuddy/
+node_modules/
+web/dist/
+.node/
+.rust/
+*.log
+paintboard/target/
+paintboard/data/
