@@ -176,10 +176,27 @@ export function isPrivateIp(ip) {
   return /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(s) || /^(fd|fe[89ab])/i.test(s);
 }
 
+// A notification sink lets the WebSocket hub deliver new notices in real time
+// without making this low-level module depend on ws.js (which imports auth.js).
+// The hub registers itself at startup; tests can inject a spy instead.
+let notifySink = null;
+export function setNotifySink(fn) { notifySink = typeof fn === 'function' ? fn : null; }
+
 export function notify(uid, kind, title, body = '', link = '', actorUid = 0, actorName = '') {
   const n = Number(uid) || 0;
   if (n <= 0 || (actorUid && Number(actorUid) === n)) return 0;
+  const ts = nowLocal();
   const info = db.prepare('INSERT INTO notifications(uid,kind,title,body,link,actor_uid,actor_name,is_read,created_at) VALUES(?,?,?,?,?,?,?,0,?)')
-    .run(n, kind, title, body, link, actorUid || 0, actorName || '', nowLocal());
-  return Number(info.lastInsertRowid);
+    .run(n, kind, title, body, link, actorUid || 0, actorName || '', ts);
+  const id = Number(info.lastInsertRowid);
+  if (notifySink) {
+    const unread = db.prepare('SELECT COUNT(*) n FROM notifications WHERE uid=? AND is_read=0').get(n).n;
+    try {
+      notifySink(n, 'notification', {
+        id, kind, title, body: String(body || '').slice(0, 200), link,
+        actor_uid: actorUid || 0, actor_name: actorName || '', created_at: ts, unread,
+      });
+    } catch { /* A broken socket must never abort the request that created the notice. */ }
+  }
+  return id;
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { get, post } from '../api.js';
+import { onSocketMessage } from '../ws.js';
 import { useApp } from '../context.jsx';
 import { Card, Empty, Pager } from '../components/Common.jsx';
 
@@ -21,7 +22,7 @@ const KINDS = {
 
 // 通知中心（v2 的 /notifications）：全部 / 只看未读，点条目自动标为已读并跳到目标页。
 export default function Notifications() {
-  const { me, toast } = useApp();
+  const { me, toast, refresh } = useApp();
   const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
   const [data, setData] = useState({ items: [], total: 0, unread: 0 });
@@ -38,14 +39,28 @@ export default function Notifications() {
   };
   useEffect(load, [me?.uid, page, unreadOnly]);
 
+  // New notices arrive over the shared socket, so the open list refreshes in
+  // place instead of waiting for a manual reload. Keep page 1 as the newest.
+  useEffect(() => {
+    if (!me) return undefined;
+    return onSocketMessage(msg => {
+      // App already refreshes /site (topbar badge) on the same event; here we
+      // only need to keep the visible list in sync.
+      if (msg.type === 'notification' && page === 1) load();
+    });
+  }, [me?.uid, page, unreadOnly]);
+
   async function markAll() {
-    try { await post('/notifications/read', {}); toast('已全部标为已读', 'success'); load(); }
-    catch (e) { toast(e.message, 'error'); }
+    try {
+      await post('/notifications/read', {});
+      toast('已全部标为已读', 'success');
+      load(); refresh();
+    } catch (e) { toast(e.message, 'error'); }
   }
 
   async function open(n) {
     if (!n.is_read) {
-      try { await post('/notifications/read', { id: n.id }); } catch { /* 已读失败不挡跳转 */ }
+      try { await post('/notifications/read', { id: n.id }); refresh(); } catch { /* 已读失败不挡跳转 */ }
     }
     if (n.link) nav(n.link); else load();
   }

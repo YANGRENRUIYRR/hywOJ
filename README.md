@@ -169,6 +169,7 @@ HYWOJ_NPM_REGISTRY=https://registry.npmmirror.com HYWOJ_CARGO_INDEX=sparse+https
 - 团队：每个用户最多创建一个，开放加入或仅限邀请；团长 / 团队管理员维护成员（设为管理员 / 移除），关联团队题库、题单、比赛；团队比赛可一键提交工单申请成为公开赛，关联资源与题目/比赛各自的三档可见性保持一致
 - 全局搜索：按用户名 / 昵称 / UID、专栏标题与正文、题号 / 标题 / 标签、比赛、讨论关键字检索，结果按可见性过滤
 - 私信：会话、未读数、拉黑关系、发送权限校验、通知；新消息通过 `WS /api/ws` 用 `oj_token` Cookie 鉴权后实时推送给在线接收方，前端全站共用一条连接并自动重连；账号设置可开启「不接收私信」（普通用户被拒收且不写库 / 不通知，超管与管理员仍可送达）
+- 实时通知：所有通知（回复 / 提及 / 工单 / 审核 / 比赛 / 系统等）写入后经同一条 `WS /api/ws` 以 `notification` 事件推送给在线用户；顶栏通知 / 私信角标与通知中心列表均由该连接驱动刷新，不再轮询，离线期间的未读数在重连后随 `/site` 拉取补齐
 - 按钮防连点：全站按钮与链接按钮 1 秒内只触发一次，表单 1 秒内不重复提交，冷却中有视觉反馈（`data-nothrottle` 可豁免）
 
 ### 4.5 界面主题
@@ -235,7 +236,7 @@ HYWOJ_NPM_REGISTRY=https://registry.npmmirror.com HYWOJ_CARGO_INDEX=sparse+https
 | 内容 | `/api/discussions`、`/api/articles`、`/api/tickets`、`/api/problem-lists` |
 | 团队 | `GET/POST /api/teams`、`/api/teams/:id/{join,leave,members,problems,lists,contests}`、`/api/teams/:id/contests/:cid/apply-public` |
 | 搜索 | `GET /api/search?q=关键字` |
-| 私信 | `/api/messages`、`/api/blocks`、`POST /api/me/pm`、`WS /api/ws` |
+| 私信 / 通知 | `/api/messages`、`/api/blocks`、`/api/notifications*`、`POST /api/me/pm`、`WS /api/ws`（`message` / `notification` 事件） |
 | 快捷链接 | `GET /api/quicklink?type=&id=` |
 | 维护 | `/api/admin/snapshots*`、`/api/admin/update*`、`/api/admin/shift-ids`、`/api/admin/sandbox*` |
 | 新增功能 | `/api/me/guzhi`、`/api/guzhi`、`/api/me/rating-history`、`/api/admin/users/uid-bulk` |

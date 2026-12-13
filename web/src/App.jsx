@@ -191,17 +191,10 @@ function Topbar() {
   const { me, site, refresh } = useApp();
   const loc = useLocation();
   const [, label, icon] = sectionOf(loc.pathname);
-  const [unreadNotif, setUnreadNotif] = useState(0);
-
-  useEffect(() => {
-    if (!me) { setUnreadNotif(0); return; }
-    let alive = true;
-    const tick = () => get('/notifications/unread')
-      .then(r => { if (alive) setUnreadNotif(r.count || 0); }).catch(() => {});
-    tick();
-    const id = setInterval(tick, 45000);
-    return () => { alive = false; clearInterval(id); };
-  }, [me?.uid, loc.pathname]);
+  // Both counts come from /site, which refresh() re-fetches whenever the
+  // shared socket reports a new message or notification. No polling needed.
+  const unreadNotif = site?.unread_notifications || 0;
+  const unreadMsg = site?.unread_messages || 0;
 
   async function logout() {
     await post('/auth/logout', {});
@@ -228,7 +221,7 @@ function Topbar() {
               <Link to="/messages" className="tb-btn" title="私信">
                 <i className="fa-solid fa-envelope" aria-hidden="true" />
                 <span className="tb-label">私信</span>
-                {(site?.unread_messages || 0) > 0 && <span className="badge-dot">{site.unread_messages}</span>}
+                {unreadMsg > 0 && <span className="badge-dot">{unreadMsg}</span>}
               </Link>
               <Link to={`/user/${me.uid}`} className="tb-btn user-chip" title="个人中心">
                 <span className="avatar" aria-hidden="true">{(me.username || 'U').slice(0, 1).toUpperCase()}</span>
@@ -309,12 +302,15 @@ export default function App() {
   };
 
   useEffect(() => { refresh(); }, []);
-  // A single socket keeps the unread badge in sync; the Messages page listens
-  // to the same connection for incoming chat messages.
+  // A single socket keeps the topbar badges in sync: new private messages and
+  // new notifications both trigger a refresh of /site (which carries the
+  // unread counts). The Messages and Notifications pages share this socket.
   useEffect(() => {
     if (!me?.uid) { stopWebSocket(); return undefined; }
     startWebSocket();
-    return onSocketMessage(msg => { if (msg.type === 'message') refresh(); });
+    return onSocketMessage(msg => {
+      if (msg.type === 'message' || msg.type === 'notification') refresh();
+    });
   }, [me?.uid]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [displayLoc.pathname]);
 

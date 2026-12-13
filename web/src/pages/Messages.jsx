@@ -17,7 +17,7 @@ function nowLabel() {
 
 export default function Messages() {
   const { uid } = useParams();
-  const { me, toast } = useApp();
+  const { me, toast, refresh } = useApp();
   const [convs, setConvs] = useState(null);
   const [chat, setChat] = useState(null);
   const [content, setContent] = useState('');
@@ -56,6 +56,9 @@ export default function Messages() {
       setPeer(r.peer);
       setChatLoading(false);
       loadConvs();
+      // Opening a conversation marks it read; sync the topbar message badge.
+      // Only do this on explicit opens/paging, not on silent socket refreshes.
+      if (!silent) refresh();
     }).catch(e => {
       if (seq !== chatSeqRef.current) return;
       setChatLoading(false);

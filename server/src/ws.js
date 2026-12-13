@@ -1,5 +1,5 @@
 import { WebSocketServer, WebSocket } from 'ws';
-import { currentUser } from './auth.js';
+import { currentUser, setNotifySink } from './auth.js';
 
 const HEARTBEAT_MS = 30000;
 
@@ -89,3 +89,8 @@ export function createWebSocketHub(authenticate = currentUser) {
 }
 
 export const wsHub = createWebSocketHub();
+
+// Bridge auth.notify() to the socket hub so every notification kind reaches
+// the recipient live, not just private messages. Injecting the sink here keeps
+// auth.js free of a circular dependency on ws.js.
+setNotifySink((uid, type, data) => wsHub.pushToUser(uid, type, data));
