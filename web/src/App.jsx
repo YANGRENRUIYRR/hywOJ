@@ -335,11 +335,14 @@ export default function App() {
         return;
       }
       if (msg.type !== 'message' && msg.type !== 'notification') return;
+      // 未读数是包在 data 里的（{ type, data:{ ..., unread } }）；
+      // 直接读 msg.unread 永远是 undefined，角标就只能等 refresh() 回来。
+      const unread = msg.data?.unread;
       setSite(prev => {
-        if (!prev || typeof msg.unread !== 'number') return prev;
+        if (!prev || typeof unread !== 'number') return prev;
         const key = msg.type === 'message' ? 'unread_messages' : 'unread_notifications';
-        if (prev[key] === msg.unread) return prev;
-        return { ...prev, [key]: msg.unread };
+        if (prev[key] === unread) return prev;
+        return { ...prev, [key]: unread };
       });
       refresh();
     });

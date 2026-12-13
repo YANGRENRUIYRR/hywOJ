@@ -52,10 +52,14 @@ export default function Notifications() {
     if (!me) return undefined;
     return onSocketMessage(msg => {
       if (msg.type !== 'notification') return;
+      // 服务端推的是 { type, data }，真正的通知行在 data 里（曾经直接展开 msg，
+      // 结果 id/title/kind 全是 undefined，列表里插入的是一条空白通知）。
+      const d = msg.data || {};
+      if (!d.id) { load(); return; }
       // Push payload mirrors a notification row; dedupe by id so a reload and
       // a push arriving together cannot show the same notice twice.
       setData(prev => {
-        const incoming = { ...msg, is_read: 0 };
+        const incoming = { ...d, is_read: 0 };
         const items = prev.items || [];
         if (items.some(n => Number(n.id) === Number(incoming.id))) return prev;
         // The notice lands on page 1; show it there, and grow the pager total
@@ -65,7 +69,7 @@ export default function Notifications() {
           ...prev,
           items: nextItems,
           total: (prev.total || 0) + 1,
-          unread: typeof msg.unread === 'number' ? msg.unread : (prev.unread || 0) + 1,
+          unread: typeof d.unread === 'number' ? d.unread : (prev.unread || 0) + 1,
         };
       });
     });
