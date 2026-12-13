@@ -59,9 +59,8 @@ const Teams = lazy(ROUTE_LOADERS['/teams']);
 const Team = lazy(ROUTE_LOADERS['/team']);
 const Search = lazy(ROUTE_LOADERS['/search']);
 
-// Warm the next page's chunk while the pointer rests on a sidebar link, or
-// during idle time after the first paint. Navigation then feels instant.
-// Store the promise so a route change can wait for the code to be ready.
+// Warm a chunk only while the pointer rests on a link, keeping route-level
+// lazy loading intact. Store the promise so navigation can await it.
 const prefetched = new Map();
 function prefetchRoute(path) {
   const loader = ROUTE_LOADERS[path];
@@ -333,19 +332,6 @@ export default function App() {
     ready.then(reveal, reveal);
     return () => { cancelled = true; clearInterval(creep); };
   }, [loc, displayLoc.key]);
-
-  useEffect(() => {
-    if (!ready || navigator.connection?.saveData) return;
-    const pages = NAV
-      .map(([to]) => to)
-      .filter(to => to !== '/' && (to !== '/paintboard' || site?.paint_enabled));
-    const idle = window.requestIdleCallback || (cb => setTimeout(cb, 1200));
-    const id = idle(() => pages.forEach(prefetchRoute));
-    return () => {
-      if (window.cancelIdleCallback) window.cancelIdleCallback(id);
-      else clearTimeout(id);
-    };
-  }, [ready, site?.paint_enabled]);
 
   const ctx = useMemo(() => ({ me, setMe, site, setSite, refresh, toast, navigate }), [me, site, refresh, toast, navigate]);
 
