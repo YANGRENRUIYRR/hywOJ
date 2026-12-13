@@ -173,11 +173,17 @@ export function isMuted(u) {
   return new Date(String(u.mute_until).replace(' ', 'T')).getTime() > Date.now();
 }
 
-export function notifications(uid, { page = 1, size = 30 } = {}) {
+export function notifications(uid, { page = 1, size = 30, unreadOnly = false } = {}) {
   const p = Math.max(1, intOr(page, 1)); const s = Math.min(100, Math.max(1, intOr(size, 30)));
-  const total = db.prepare('SELECT COUNT(*) n FROM notifications WHERE uid=?').get(uid).n;
-  const rows = db.prepare('SELECT * FROM notifications WHERE uid=? ORDER BY id DESC LIMIT ? OFFSET ?').all(uid, s, (p - 1) * s);
-  return { total, items: rows };
+  const where = unreadOnly ? 'uid=? AND is_read=0' : 'uid=?';
+  const total = db.prepare(`SELECT COUNT(*) n FROM notifications WHERE ${where}`).get(uid).n;
+  const unread = db.prepare('SELECT COUNT(*) n FROM notifications WHERE uid=? AND is_read=0').get(uid).n;
+  const rows = db.prepare(`SELECT * FROM notifications WHERE ${where} ORDER BY id DESC LIMIT ? OFFSET ?`).all(uid, s, (p - 1) * s);
+  return { total, unread, items: rows };
+}
+
+export function unreadNotifications(uid) {
+  return db.prepare('SELECT COUNT(*) n FROM notifications WHERE uid=? AND is_read=0').get(uid).n;
 }
 
 export function markNotificationsRead(uid, id = 0) {

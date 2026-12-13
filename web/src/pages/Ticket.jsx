@@ -48,7 +48,13 @@ export default function Ticket() {
     <Card title={`工单 #${t.id} · ${t.title}`} extra={<div className="row">
       <span className={`tag ${ticketStatusInfo(t.status).cls}`}>{ticketStatusInfo(t.status).label}</span>
       {data.can_author_edit && <button className="btn sm" onClick={() => { setEditForm({ title: t.title, content: t.content }); setEditOpen(true); }}>修改工单</button>}
-      {['admin', 'senior', 'super'].includes(me?.level) && <button className="btn sm" onClick={() => setStatus(isTicketClosed(t.status) ? 'open' : 'closed')}>{isTicketClosed(t.status) ? '重新打开' : '关闭工单'}</button>}
+      {['admin', 'senior', 'super'].includes(me?.level) && (isTicketClosed(t.status)
+        ? <button className="btn sm" onClick={() => setStatus('open')}>重新打开</button>
+        : <>
+          <button className="btn sm" onClick={() => setStatus('done')}>标记完成</button>
+          <button className="btn sm" onClick={() => setStatus('rejected')}>驳回</button>
+          <button className="btn sm" onClick={() => setStatus('closed')}>关闭</button>
+        </>)}
       {['permission', 'perm'].includes(t.kind) && me?.perms?.ticket && <button className="btn sm primary" onClick={async () => {
         try { const r = await post(`/tickets/${id}/approve-perm`, {}); toast(r.message, 'success'); load(); }
         catch (e) { toast(e.message, 'error'); }

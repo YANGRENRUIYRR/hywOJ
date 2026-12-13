@@ -32,6 +32,7 @@ const ROUTE_LOADERS = {
   '/tickets': () => import('./pages/Tickets.jsx'),
   '/ticket': () => import('./pages/Ticket.jsx'),
   '/messages': () => import('./pages/Messages.jsx'),
+  '/notifications': () => import('./pages/Notifications.jsx'),
   '/user': () => import('./pages/User.jsx'),
   '/admin': () => import('./pages/Admin.jsx'),
   '/paintboard': () => import('./pages/Paintboard.jsx'),
@@ -59,6 +60,7 @@ const Article = lazy(ROUTE_LOADERS['/article']);
 const Tickets = lazy(ROUTE_LOADERS['/tickets']);
 const Ticket = lazy(ROUTE_LOADERS['/ticket']);
 const Messages = lazy(ROUTE_LOADERS['/messages']);
+const Notifications = lazy(ROUTE_LOADERS['/notifications']);
 const UserPage = lazy(ROUTE_LOADERS['/user']);
 const Admin = lazy(ROUTE_LOADERS['/admin']);
 const Paintboard = lazy(ROUTE_LOADERS['/paintboard']);
@@ -126,6 +128,7 @@ function sectionOf(pathname) {
   if (pathname.startsWith('/admin')) return ADMIN_NAV;
   if (pathname.startsWith('/settings')) return ['/settings', '个人设置', 'fa-solid fa-gear'];
   if (pathname.startsWith('/messages')) return ['/messages', '私信', 'fa-solid fa-envelope'];
+  if (pathname.startsWith('/notifications')) return ['/notifications', '通知中心', 'fa-solid fa-bell'];
   if (pathname.startsWith('/login')) return ['/login', '登录', 'fa-solid fa-right-to-bracket'];
   if (pathname.startsWith('/register')) return ['/register', '注册', 'fa-solid fa-user-plus'];
   if (pathname.startsWith('/user')) return ['/user', '个人中心', 'fa-solid fa-user'];
@@ -175,6 +178,17 @@ function Topbar() {
   const { me, site, refresh } = useApp();
   const loc = useLocation();
   const [, label, icon] = sectionOf(loc.pathname);
+  const [unreadNotif, setUnreadNotif] = useState(0);
+
+  useEffect(() => {
+    if (!me) { setUnreadNotif(0); return; }
+    let alive = true;
+    const tick = () => get('/notifications/unread')
+      .then(r => { if (alive) setUnreadNotif(r.count || 0); }).catch(() => {});
+    tick();
+    const id = setInterval(tick, 45000);
+    return () => { alive = false; clearInterval(id); };
+  }, [me?.uid, loc.pathname]);
 
   async function logout() {
     await post('/auth/logout', {});
@@ -193,6 +207,11 @@ function Topbar() {
           <ThemeSwitcher />
           {me ? (
             <>
+              <Link to="/notifications" className="tb-btn" title="通知中心">
+                <i className="fa-solid fa-bell" aria-hidden="true" />
+                <span className="tb-label">通知</span>
+                {unreadNotif > 0 && <span className="badge-dot">{unreadNotif}</span>}
+              </Link>
               <Link to="/messages" className="tb-btn" title="私信">
                 <i className="fa-solid fa-envelope" aria-hidden="true" />
                 <span className="tb-label">私信</span>
@@ -318,6 +337,7 @@ export default function App() {
                     <Route path="/team/:id" element={<Team />} />
                     <Route path="/team/:id/:tab" element={<Team />} />
                     <Route path="/messages" element={<Messages />} />
+                    <Route path="/notifications" element={<Notifications />} />
                     <Route path="/messages/:uid" element={<Messages />} />
                     <Route path="/user/:uid" element={<UserPage />} />
                     <Route path="/settings" element={<UserPage settings />} />

@@ -258,6 +258,7 @@ table.tbl .num { font-variant-numeric: tabular-nums; }
 .tag.green { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); border-color: color-mix(in srgb, var(--success) 28%, transparent); }
 .tag.red { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 28%, transparent); }
 .tag.orange { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 30%, transparent); }
+.tag.blue { background: color-mix(in srgb, #1e88e5 16%, transparent); color: #1e88e5; border-color: color-mix(in srgb, #1e88e5 30%, transparent); }
 .tag.notice { background: color-mix(in srgb, #7c3aed 14%, transparent); color: #8b5cf6; border-color: color-mix(in srgb, #7c3aed 30%, transparent); }
 /* 预设标签：实心底色 + 白字，和 v2 的标签条一致（不是浅底彩字） */
 .tag.tinted {
@@ -567,7 +568,7 @@ pre { tab-size: 4; -moz-tab-size: 4; }
 }
 
 /* ---------- 难度等级配色（0 暂无评定 … 9 IOI+，与 hywOJ v2 一致） ---------- */
-.diff-0 { --diff-color: #212121; }  /* 暂无评定 黑 */
+.diff-0 { --diff-color: #94a3b8; }  /* 暂无评定 灰 */
 .diff-1 { --diff-color: #e53935; }  /* 入门 红 */
 .diff-2 { --diff-color: #fb8c00; }  /* 普及- 橙 */
 .diff-3 { --diff-color: #fdd835; }  /* 普及 黄 */
@@ -623,3 +624,19 @@ pre { tab-size: 4; -moz-tab-size: 4; }
   .problem-page { grid-template-columns: minmax(0, 1fr); }
   .problem-side { position: static; }
 }
+
+/* ---------- 通知中心 ---------- */
+.notif-list { display: grid; gap: 8px; }
+.notif { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left;
+  padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text); cursor: pointer; transition: border-color .15s, background .15s; }
+.notif:hover { border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); background: var(--surface-3); }
+.notif.unread { background: color-mix(in srgb, var(--primary) 10%, var(--surface-2)); border-color: color-mix(in srgb, var(--primary) 34%, var(--border)); }
+.notif-dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; background: transparent; flex: 0 0 auto; }
+.notif.unread .notif-dot { background: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent); }
+.notif-icon { color: var(--primary); padding-top: 2px; width: 16px; text-align: center; flex: 0 0 auto; }
+.notif-main { display: grid; gap: 3px; min-width: 0; flex: 1 1 auto; }
+.notif-title { font-weight: 600; font-size: 13.5px; }
+.notif-body { font-size: 12.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notif-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); }
+.notif-go { color: var(--text-3); margin-top: 4px; font-size: 11px; }

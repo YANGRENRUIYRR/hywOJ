@@ -1,6 +1,6 @@
 import { db, setting } from '../db.js';
 import { nowStr } from '../util.js';
-import { register, login as doLogin, publicUser, listUsers, updateProfile, changePassword, notifications, markNotificationsRead, registrationOpen, banUser, muteUser, punish, revokePunish } from '../core/users.js';
+import { register, login as doLogin, publicUser, listUsers, updateProfile, changePassword, notifications, unreadNotifications, markNotificationsRead, registrationOpen, banUser, muteUser, punish, revokePunish } from '../core/users.js';
 import { createSession, deleteSession, cookieHeader, clientIp, ipBanned, currentUser, hasPerm, manageGuard, userLevel } from '../auth.js';
 import { listTags, listTagsWithCount, addTag, updateTag, deleteTag } from '../core/problems.js';
 import { ratingRanking } from '../core/contests.js';
@@ -75,7 +75,11 @@ export function registerCoreRoutes(r) {
     return ok({ user: publicUser(u), stats, recent });
   });
 
-  r.get('/api/notifications', ctx => { const u = needLogin(ctx); return ok(notifications(u.uid, { page: ctx.query.page, size: ctx.query.size })); });
+  r.get('/api/notifications', ctx => {
+    const u = needLogin(ctx);
+    return ok(notifications(u.uid, { page: ctx.query.page, size: ctx.query.size, unreadOnly: ctx.query.unread === '1' }));
+  });
+  r.get('/api/notifications/unread', ctx => ok({ count: ctx.user ? unreadNotifications(ctx.user.uid) : 0 }));
   r.post('/api/notifications/read', ctx => { const u = needLogin(ctx); markNotificationsRead(u.uid, ctx.body.id); return ok({ ok: true }); });
 
   // ?counts=1 附带「被多少道题使用」（标签管理页用）
@@ -85,7 +89,7 @@ export function registerCoreRoutes(r) {
   r.del('/api/tags/:id', ctx => { needPerm(ctx, 'problem'); deleteTag(parseId(ctx)); return ok({ ok: true }); });
 
   r.get('/api/rating', ctx => ok({ rows: ratingRanking(parseInt(ctx.query.limit || '100', 10)) }));
-  r.get('/api/quotes', ctx => ok({ quotes: db.prepare('SELECT id,text,author FROM quotes ORDER BY id').all() }));
+  r.get('/api/quotes', ctx => ok({ quotes: db.prepare('SELECT id,text,author,created_at FROM quotes ORDER BY id').all() }));
   r.post('/api/quotes', ctx => {
     needPerm(ctx, 'problem');
     const info = db.prepare('INSERT INTO quotes(text,author,created_by,created_at) VALUES(?,?,?,?)').run(String(ctx.body.text || '').slice(0, 1000), String(ctx.body.author || '').slice(0, 100), ctx.user.uid, nowStr());

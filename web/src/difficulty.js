@@ -2,7 +2,7 @@
 // 与 hywOJ v2（ojcore/common.py 的 DIFFICULTIES）完全一致的九档 + 暂无评定，
 // 服务端 server/src/difficulty.js 必须是同一份顺序与配色。
 export const DIFFICULTY_LEVELS = [
-  { level: 0, name: '暂无评定', color: '#212121' },
+  { level: 0, name: '暂无评定', color: '#94a3b8' },
   { level: 1, name: '入门', color: '#e53935' },        // 红
   { level: 2, name: '普及-', color: '#fb8c00' },       // 橙
   { level: 3, name: '普及', color: '#fdd835' },        // 黄
