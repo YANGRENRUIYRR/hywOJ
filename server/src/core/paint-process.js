@@ -230,6 +230,31 @@ export async function startPaint() {
   return { started: false, error: `画板后端启动失败：${lastError}（详见 data/paintboard.log）`, ...(await paintStatus()) };
 }
 
+// Proxy requests self-heal a dead paintboard. A service restart or a crashed
+// child can leave paint_enabled=1 with nothing listening on the board port,
+// which makes every /paint-api/* call fail until an admin toggles the feature.
+// Probe lazily (short TTL) and share one in-flight promise so concurrent
+// requests never spawn multiple children that fight over the same port.
+let ensurePromise = null;
+let lastHealthyAt = 0;
+const HEALTH_TTL_MS = 2000;
+
+export function ensurePaintRunning() {
+  if (!paintEnabled()) return Promise.resolve({ skipped: true });
+  if (Date.now() - lastHealthyAt < HEALTH_TTL_MS) return Promise.resolve({ running: true });
+  if (ensurePromise) return ensurePromise;
+  ensurePromise = (async () => {
+    if (await probe()) {
+      lastHealthyAt = Date.now();
+      return { running: true };
+    }
+    const result = await startPaint();
+    if (result.started || result.already_running) lastHealthyAt = Date.now();
+    return result;
+  })().finally(() => { ensurePromise = null; });
+  return ensurePromise;
+}
+
 export async function stopPaint({ updateSetting = true } = {}) {
   const pid = readPid();
   if (updateSetting) setPaintEnabled(false);

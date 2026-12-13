@@ -37,6 +37,13 @@ export default function Paintboard() {
   const pendingRef = useRef(new Map());
   const tokenRef = useRef('');
   const uidRef = useRef(0);
+  const meRef = useRef(null);
+  meRef.current = me;
+  const reconnectTimerRef = useRef(null);
+  const retriesRef = useRef(0);
+  const stoppedRef = useRef(false);
+  const hadConnectionRef = useRef(false);
+  const connectRef = useRef(null);
 
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -55,8 +62,10 @@ export default function Paintboard() {
 
   const fitZoom = useCallback(() => {
     const wrap = wrapRef.current;
-    if (!wrap) return 0.4;
-    return Math.min(1, Math.max(0.08, Math.round(((wrap.clientWidth - 48) / BOARD_W) * 1000) / 1000));
+    if (!wrap) return 1;
+    // Scale by the board's long horizontal edge (2500px) so it fills the
+    // viewport width; the 5:1 aspect ratio keeps the short edge proportional.
+    return Math.min(12, Math.max(0.08, Math.round(((wrap.clientWidth - 48) / BOARD_W) * 1000) / 1000));
   }, []);
   useEffect(() => { setZoom(fitZoom()); }, [fitZoom]);
 
@@ -81,7 +90,7 @@ export default function Paintboard() {
     let i = 0;
     while (i < b.length) {
       const op = b[i];
-      if (op === OP_EVENT && i + 9 <= b.length) {
+      if (op === OP_EVENT && i + 8 <= b.length) {
         const x = b[i + 1] | (b[i + 2] << 8);
         const y = b[i + 3] | (b[i + 4] << 8);
         if (x >= 0 && y >= 0 && x < BOARD_W && y < BOARD_H) {
@@ -91,7 +100,7 @@ export default function Paintboard() {
           boardRef.current[idx + 2] = b[i + 7];
           draw();
         }
-        i += 9;
+        i += 8;
       } else if (op === OP_RESULT && i + 6 <= b.length) {
         const id = (b[i + 1] | (b[i + 2] << 8) | (b[i + 3] << 16) | (b[i + 4] << 24)) >>> 0;
         const cb = pendingRef.current.get(id);
@@ -121,23 +130,63 @@ export default function Paintboard() {
     }
   }, [draw, toast]);
 
+  // Exponential backoff for the paint socket, matching the global WS client.
+  // connectRef keeps the timer pointed at the latest connect closure.
+  const scheduleReconnect = useCallback(() => {
+    if (stoppedRef.current || reconnectTimerRef.current) return;
+    const delay = Math.min(30000, 1000 * 2 ** retriesRef.current++);
+    reconnectTimerRef.current = setTimeout(() => {
+      reconnectTimerRef.current = null;
+      connectRef.current?.();
+    }, delay);
+  }, []);
+
   const connect = useCallback(() => {
+    if (stoppedRef.current) return;
     if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) return;
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${location.host}/paint-api/api/paintboard/ws`);
+    let ws;
+    try { ws = new WebSocket(`${proto}//${location.host}/paint-api/api/paintboard/ws`); }
+    catch { scheduleReconnect(); return; }
     ws.binaryType = 'arraybuffer';
     wsRef.current = ws;
     setStatus('连接中…');
-    ws.onopen = () => setStatus(tokenRef.current ? '已连接（可绘画）' : '已连接（只读）');
-    ws.onclose = () => setStatus('已断开');
-    ws.onerror = () => setStatus('连接失败');
+    ws.onopen = () => {
+      retriesRef.current = 0;
+      // Pixels painted while offline are not replayed over the socket, so a
+      // reconnect reloads the board. The first load is done by the mount effect.
+      if (hadConnectionRef.current) loadBoard();
+      hadConnectionRef.current = true;
+      // A logged-in user requests the paint token on mount; show a pending
+      // state while that request is in flight instead of a misleading read-only.
+      setStatus(tokenRef.current ? '已连接（可绘画）' : (meRef.current ? '正在获取绘画权限…' : '已连接（只读）'));
+    };
+    ws.onclose = () => {
+      // Ignore closures from sockets we replaced on purpose (token refresh,
+      // unmount) so they never trigger a duplicate reconnect.
+      if (wsRef.current !== ws) return;
+      wsRef.current = null;
+      if (stoppedRef.current) { setStatus('已断开'); return; }
+      setStatus('连接已断开，正在重连…');
+      scheduleReconnect();
+    };
+    ws.onerror = () => { /* onclose handles reconnection; avoid a double retry. */ };
     ws.onmessage = handleMessage;
-  }, [handleMessage]);
+  }, [handleMessage, loadBoard, scheduleReconnect]);
+  connectRef.current = connect;
 
   useEffect(() => {
+    stoppedRef.current = false;
     loadBoard();
     connect();
-    return () => { try { wsRef.current?.close(); } catch { /* ignore */ } };
+    return () => {
+      stoppedRef.current = true;
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+      const ws = wsRef.current;
+      wsRef.current = null;
+      try { ws?.close(); } catch { /* ignore */ }
+    };
   }, [loadBoard, connect]);
 
   const ensureToken = useCallback(async () => {
@@ -163,9 +212,18 @@ export default function Paintboard() {
       return tokenRef.current;
     } catch (e) {
       toast(e.message, 'error');
+      setStatus('已连接（只读）');
       return null;
     }
   }, [me, connect, toast]);
+
+  // A logged-in visitor gets the paint token up front instead of staying
+  // read-only until the first click. Keyed on a boolean so background
+  // refreshes (which replace `me`) never re-run it or reconnect the socket.
+  const isLoggedIn = !!me;
+  useEffect(() => {
+    if (isLoggedIn) ensureToken();
+  }, [isLoggedIn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function toBoardCoords(ev) {
     const rect = canvasRef.current.getBoundingClientRect();
@@ -191,9 +249,27 @@ export default function Paintboard() {
     packet[8] = uidNum & 0xFF; packet[9] = (uidNum >> 8) & 0xFF; packet[10] = (uidNum >> 16) & 0xFF;
     packet.set(uuidToBytes(tk), 11);
     dv.setUint32(27, id, true);
-    pendingRef.current.set(id, code => toast('绘画失败（' + code.toString(16) + '）', 'error'));
-    if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.send(packet);
-    else toast('连接尚未就绪，请稍后再试', 'error');
+    // Snapshot the pixel so an optimistic stroke can be rolled back if the
+    // server rejects it. Each request keeps its own previous color.
+    const idx = (y * BOARD_W + x) * 3;
+    const prev = [boardRef.current[idx], boardRef.current[idx + 1], boardRef.current[idx + 2]];
+    pendingRef.current.set(id, code => {
+      boardRef.current[idx] = prev[0];
+      boardRef.current[idx + 1] = prev[1];
+      boardRef.current[idx + 2] = prev[2];
+      draw();
+      toast('绘画失败（' + code.toString(16) + '）', 'error');
+    });
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      // Apply locally right away so the stroke is visible without waiting for
+      // the server broadcast (which is slow on high-latency links); the echo
+      // writes the same pixel and is therefore idempotent.
+      boardRef.current[idx] = colorRgb[0];
+      boardRef.current[idx + 1] = colorRgb[1];
+      boardRef.current[idx + 2] = colorRgb[2];
+      draw();
+      wsRef.current.send(packet);
+    } else toast('连接尚未就绪，请稍后再试', 'error');
   }
 
   function onWheel(ev) {
@@ -227,7 +303,7 @@ export default function Paintboard() {
         <div className="row" style={{ gap: 8 }}>
           <span className="meta">状态：{status}</span>
           <button className="btn sm" onClick={() => { loadBoard(); }}>刷新</button>
-          <button className="btn sm" onClick={() => { setZoom(fitZoom()); setOffset({ x: 0, y: 0 }); }}>适应宽度</button>
+          <button className="btn sm" onClick={() => { setZoom(fitZoom()); setOffset({ x: 0, y: 0 }); }}>适应长度</button>
           <button className="btn sm" onClick={() => setShowProtocol(true)}>协议文档</button>
           {me && <button className="btn sm" onClick={async () => {
             try { const k = await get('/paint/my-key'); setAccessKey(k.access_key); setShowKey(true); }
