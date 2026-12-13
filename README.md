@@ -34,7 +34,7 @@ bash start.sh
 2. 在项目本地 `.rust/` 安装 **Rust 稳定版工具链**（无需 sudo / 管理员权限）；
 3. 在 `server/` 与 `web/` 执行 `npm install`；
 4. 构建前端到 `web/dist/`，并以 `--release` 编译冬日绘版后端到 `paintboard/target/release/`；
-5. 在启用 systemd 的 Linux 上覆盖写入 `/etc/systemd/system/hywOJ.service`，执行 `daemon-reload`、`enable` 并 `restart`，使 OJ 开机自启、异常退出自动拉起（无 root/sudo 时改为把单元写到项目根目录的 `hywOJ.service` 并提示手动安装）。
+5. 在启用 systemd 的 Linux 上覆盖写入 `/etc/systemd/system/hywoj.service`，执行 `daemon-reload`、`enable` 并 `restart`，使 OJ 开机自启、异常退出自动拉起。服务单元**直接启动 Node 运行 `server/src/index.js`**（不经过 `start.sh` 的构建步骤，避免重启时重复构建），并自动清理旧版大小写混用的 `hywOJ.service` 单元。无 root/sudo 时改为把单元写到项目根目录的 `hywoj.service` 并提示手动安装。日常更新依赖与构建仍用 `bash start.sh` 手动执行。
 
 **下载镜像**：Windows 脚本（`install.cmd`、`start.cmd`）默认使用国内镜像加速（Node/npm 走 npmmirror，Rust 工具链与 crates.io 走 rsproxy）。Linux / macOS 脚本（`install.sh`、`start.sh`）默认走官方源。Windows 脚本如需改用官方源，运行时加 `--official` 参数或设置环境变量 `HYWOJ_MIRROR=0`：
 
