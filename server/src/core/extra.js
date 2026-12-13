@@ -403,6 +403,21 @@ export function removeListItem(actor, id, pid) {
   return true;
 }
 
+// 题单内题目顺序：把 ids 按给定顺序重写 sort_order（只处理属于该题单的题）。
+export function reorderListItems(actor, id, ids = []) {
+  const l = db.prepare('SELECT * FROM problem_lists WHERE id=?').get(intOr(id));
+  if (!l) throw new ValueError('题单不存在');
+  if (Number(l.owner_uid) !== Number(actor.uid) && !hasPerm(actor, 'problem') && !isSuperUser(actor)) throw new ValueError('没有权限');
+  const own = new Set(db.prepare('SELECT problem_id FROM problem_list_items WHERE list_id=?').all(l.id).map(r => r.problem_id));
+  const order = (Array.isArray(ids) ? ids : []).map(intOr).filter(pid => own.has(pid));
+  const upd = db.prepare('UPDATE problem_list_items SET sort_order=? WHERE list_id=? AND problem_id=?');
+  db.transaction(() => {
+    order.forEach((pid, i) => upd.run(i + 1, l.id, pid));
+    db.prepare('UPDATE problem_lists SET updated_at=? WHERE id=?').run(nowStr(), l.id);
+  })();
+  return true;
+}
+
 export function userAcPids(uid) {
   return db.prepare("SELECT DISTINCT problem_id FROM submissions WHERE uid=? AND status='AC'").all(uid).map(r => r.problem_id);
 }

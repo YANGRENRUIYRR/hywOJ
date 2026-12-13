@@ -1,18 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, get, post, put, del } from '../api.js';
 import { useApp } from '../context.jsx';
 import { Card, Modal, Pager, Empty, StatusTag, UserLink, DifficultyTag } from '../components/Common.jsx';
+import { ticketKindLabel, ticketStatusInfo } from '../tickets.js';
 
 const TABS = [
-  ['overview', '概览'], ['problems', '题目管理'], ['users', '用户管理'], ['submissions', '提交与重测'],
-  ['discuss', '讨论管理'], ['audits', '题解审核'], ['sandbox', '评测与沙箱'], ['snapshots', '数据快照'],
-  ['update', '更新服务'], ['paint', '冬日绘版'], ['links', '友情链接'], ['site', '站点文案'], ['settings', '站点设置'],
+  ['overview', '概览'], ['problems', '题目管理'], ['lists', '题单管理'], ['contests', '比赛管理'],
+  ['tickets', '工单管理'], ['users', '用户管理'], ['perms', '权限分配'], ['submissions', '提交与重测'],
+  ['discuss', '讨论管理'], ['audits', '题解审核'], ['sandbox', '评测与沙箱'], ['security', '安全'],
+  ['snapshots', '数据快照'], ['update', '更新服务'], ['paint', '冬日绘版'], ['links', '友情链接'],
+  ['site', '站点文案'], ['settings', '站点设置'],
 ];
 
 export default function Admin() {
   const { me, toast, setSite } = useApp();
-  const [tab, setTab] = useState('overview');
+  // 页签用 ?tab= 记录，方便刷新/直接分享某个管理面板
+  const [sp, setSp] = useSearchParams();
+  const [tab, setTabState] = useState(sp.get('tab') || 'overview');
+  const setTab = k => { setTabState(k); setSp(k === 'overview' ? {} : { tab: k }, { replace: true }); };
   const [overview, setOverview] = useState(null);
   const [users, setUsers] = useState({ users: [], total: 0 });
   const [uq, setUq] = useState({ q: '', page: 1, size: 20 });
@@ -23,6 +29,17 @@ export default function Admin() {
   const [audits, setAudits] = useState([]);
   const [probs, setProbs] = useState({ problems: [], total: 0 });
   const [quotes, setQuotes] = useState([]);
+  const [allLists, setAllLists] = useState([]);
+  const [ctList, setCtList] = useState({ contests: [], total: 0 });
+  const [tkList, setTkList] = useState({ tickets: [], total: 0 });
+  const [tkStatus, setTkStatus] = useState('');
+  const [tkPage, setTkPage] = useState(1);
+  const [permQ, setPermQ] = useState('');
+  const [permUsers, setPermUsers] = useState({ users: [], total: 0 });
+  const [ipBans, setIpBans] = useState([]);
+  const [uidBans, setUidBans] = useState([]);
+  const [ipForm, setIpForm] = useState({ ip: '', reason: '' });
+  const [uidBanForm, setUidBanForm] = useState({ start_uid: '', end_uid: '', reason: '' });
   const [quoteForm, setQuoteForm] = useState({ text: '', author: '' });
   const [pq, setPq] = useState({ q: '', page: 1, size: 20, domain: '', difficulty: '' });
   const [sandbox, setSandbox] = useState(null);
@@ -65,6 +82,14 @@ export default function Admin() {
         setPaintStatus(await get('/admin/paint/status'));
       }
       if (t === 'problems') await loadProblems();
+      if (t === 'lists') setAllLists((await get('/admin/problem-lists')).lists || []);
+      if (t === 'contests') setCtList(await get('/contests?page=1&size=100'));
+      if (t === 'tickets') setTkList(await get(`/tickets?status=${encodeURIComponent(tkStatus)}&page=${tkPage}&size=30`));
+      if (t === 'perms') setPermUsers(await get(`/admin/users?q=${encodeURIComponent(permQ)}&page=1&size=50`));
+      if (t === 'security') {
+        setIpBans((await get('/admin/ip-bans')).bans || []);
+        setUidBans((await get('/admin/uid-bans')).bans || []);
+      }
       if (t === 'site') setQuotes((await get('/quotes')).quotes || []);
       if (t === 'links') setLinks((await get('/admin/links')).links || []);
       if (t === 'settings') setSettings((await get('/admin/settings')).settings || {});
@@ -168,6 +193,161 @@ export default function Admin() {
         <Pager page={pq.page} size={pq.size} total={probs.total}
           onChange={page => loadProblems({ page })} />
       </Card>}
+
+      {tab === 'lists' && <Card title="题单管理" extra={<div className="row">
+        <Link className="btn sm" to="/lists" target="_blank" rel="noreferrer">题单广场</Link>
+        <button className="btn sm primary" onClick={() => window.open('/lists', '_blank')}>新建题单</button>
+        <button className="btn sm" onClick={() => loadTab('lists')}>刷新</button>
+      </div>}>
+        <div className="table-wrap"><table className="tbl">
+          <thead><tr><th style={{ width: 64 }}>编号</th><th>题单</th><th style={{ width: 130 }}>主人</th>
+            <th style={{ width: 70 }}>题数</th><th style={{ width: 84 }}>可见性</th><th style={{ width: 160 }}>更新时间</th><th style={{ width: 140 }}>操作</th></tr></thead>
+          <tbody>{allLists.map(l => <tr key={l.id}>
+            <td className="num meta">L{l.id}</td>
+            <td><Link to={`/list/${l.id}`} target="_blank" rel="noreferrer" style={{ fontWeight: 600 }}>{l.title || '无标题题单'}</Link></td>
+            <td className="meta"><UserLink uid={l.owner_uid} name={l.owner_name} /></td>
+            <td className="num">{l.count || 0}</td>
+            <td><span className={`tag ${l.domain === 'public' ? 'green' : 'grey'}`}>{l.domain === 'public' ? '公开' : '私有'}</span></td>
+            <td className="meta">{l.updated_at || l.created_at}</td>
+            <td><div className="row wrap">
+              <a className="btn sm" href={`/list/${l.id}`} target="_blank" rel="noreferrer">打开</a>
+              <button className="btn sm danger" onClick={() => {
+                if (!window.confirm(`删除题单「${l.title}」？题单里的题目不会被删除。`)) return;
+                call(() => del(`/problem-lists/${l.id}`), '题单已删除');
+              }}>删除</button>
+            </div></td>
+          </tr>)}</tbody>
+        </table></div>
+        {!allLists.length && <div className="empty">还没有题单</div>}
+      </Card>}
+
+      {tab === 'contests' && <Card title="比赛管理" extra={<div className="row">
+        <Link className="btn sm" to="/contests" target="_blank" rel="noreferrer">新建 / 编辑比赛</Link>
+        <button className="btn sm" onClick={async () => {
+          try { const r = await post('/admin/settle-ratings', {}); toast(`已结算 ${r.settled || 0} 场`, 'success'); loadTab('contests'); }
+          catch (e) { toast(e.message, 'error'); }
+        }}>结算未处理的 Rating</button>
+        <button className="btn sm" onClick={() => loadTab('contests')}>刷新</button>
+      </div>}>
+        <div className="table-wrap"><table className="tbl">
+          <thead><tr><th style={{ width: 64 }}>编号</th><th>比赛</th><th style={{ width: 90 }}>赛制</th>
+            <th style={{ width: 90 }}>状态</th><th style={{ width: 150 }}>开始</th><th style={{ width: 150 }}>结束</th><th>操作</th></tr></thead>
+          <tbody>{ctList.contests?.map(c => <tr key={c.id}>
+            <td className="num meta">C{c.id}</td>
+            <td><Link to={`/contest/${c.id}`} target="_blank" rel="noreferrer" style={{ fontWeight: 600 }}>{c.title}</Link></td>
+            <td className="meta">{c.rule}</td>
+            <td><span className={`tag ${c.phase === 'running' ? 'green' : c.phase === 'before' ? 'orange' : 'grey'}`}>
+              {c.phase === 'running' ? '进行中' : c.phase === 'before' ? '未开始' : '已结束'}</span></td>
+            <td className="meta">{c.start_time}</td>
+            <td className="meta">{c.end_time}</td>
+            <td><div className="row wrap">
+              <a className="btn sm" href={`/contest/${c.id}`} target="_blank" rel="noreferrer">打开</a>
+              <button className="btn sm" onClick={async () => {
+                try {
+                  const r = await post('/admin/rejudge-jobs', { kind: 'contest', target: String(c.id), status_filter: '', label: 'contest:' + c.id });
+                  toast(`已排队 ${r.count} 条`, 'success'); pollJob('rejudge', r.job);
+                } catch (e) { toast(e.message, 'error'); }
+              }}>重测本场</button>
+              <button className="btn sm danger" onClick={() => {
+                if (!window.confirm(`删除比赛「${c.title}」？提交与榜单数据会保留但不再展示该比赛。`)) return;
+                call(() => del(`/contests/${c.id}`), '比赛已删除');
+              }}>删除</button>
+            </div></td>
+          </tr>)}</tbody>
+        </table></div>
+        {!ctList.contests?.length && <div className="empty">还没有比赛</div>}
+      </Card>}
+
+      {tab === 'tickets' && <Card title="工单管理" extra={<div className="row wrap">
+        <select className="select" style={{ width: 130 }} value={tkStatus}
+          onChange={e => { setTkStatus(e.target.value); setTkPage(1); setTimeout(() => loadTab('tickets'), 0); }}>
+          <option value="">全部状态</option>
+          <option value="open">待处理</option><option value="processing">处理中</option>
+          <option value="done">已完成</option><option value="rejected">已驳回</option><option value="closed">已关闭</option>
+        </select>
+        <button className="btn sm" onClick={() => loadTab('tickets')}>刷新</button>
+      </div>}>
+        <div className="table-wrap"><table className="tbl">
+          <thead><tr><th style={{ width: 64 }}>编号</th><th>标题</th><th style={{ width: 120 }}>类型</th>
+            <th style={{ width: 90 }}>状态</th><th style={{ width: 130 }}>提交者</th><th style={{ width: 160 }}>时间</th><th style={{ width: 80 }}>操作</th></tr></thead>
+          <tbody>{tkList.tickets?.map(t => <tr key={t.id}>
+            <td className="num meta">#{t.id}</td>
+            <td><Link to={`/ticket/${t.id}`} target="_blank" rel="noreferrer" style={{ fontWeight: 600 }}>{t.title}</Link></td>
+            <td className="meta">{ticketKindLabel(t.kind)}</td>
+            <td><span className={`tag ${ticketStatusInfo(t.status).cls}`}>{ticketStatusInfo(t.status).label}</span></td>
+            <td className="meta"><UserLink uid={t.uid} name={t.username} /></td>
+            <td className="meta">{t.created_at}</td>
+            <td><a className="btn sm" href={`/ticket/${t.id}`} target="_blank" rel="noreferrer">处理</a></td>
+          </tr>)}</tbody>
+        </table></div>
+        {!tkList.tickets?.length && <div className="empty">没有工单</div>}
+        <Pager page={tkPage} size={30} total={tkList.total} onChange={page => { setTkPage(page); setTimeout(() => loadTab('tickets'), 0); }} />
+      </Card>}
+
+      {tab === 'perms' && <Card title="权限分配" extra={<input className="input" style={{ width: 220 }} placeholder="搜索用户名 / UID"
+        value={permQ} onChange={e => setPermQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && loadTab('perms')} />}>
+        <p className="meta">逐人分配管理权限：点「权限」勾选项目后保存。带锁的项目只有超管能改；超管本身拥有全部权限。</p>
+        <div className="table-wrap"><table className="tbl">
+          <thead><tr><th style={{ width: 70 }}>UID</th><th>用户名</th><th style={{ width: 110 }}>身份</th>
+            <th style={{ width: 90 }}>Rating</th><th style={{ width: 100 }}>操作</th></tr></thead>
+          <tbody>{permUsers.users?.map(u => <tr key={u.uid}>
+            <td className="num">{u.uid}</td>
+            <td><UserLink uid={u.uid} name={u.username} /></td>
+            <td className="meta">{({ super: '超管', senior: '高级管理', admin: '管理员', user: '普通用户' })[u.level] || u.level}</td>
+            <td className="num">{u.rating}</td>
+            <td><button className="btn sm" onClick={async () => {
+              setPermUser(u);
+              try { setPermInfo(await get(`/admin/users/${u.uid}/perms`)); } catch (e) { toast(e.message, 'error'); }
+            }}>权限</button></td>
+          </tr>)}</tbody>
+        </table></div>
+        {!permUsers.users?.length && <div className="empty">没有匹配的用户</div>}
+      </Card>}
+
+      {tab === 'security' && <>
+        <Card title="IP 封禁" extra={<button className="btn sm" onClick={() => loadTab('security')}>刷新</button>}>
+          <div className="row wrap" style={{ marginBottom: 10 }}>
+            <input className="input" style={{ width: 200 }} placeholder="IP，如 1.2.3.4" value={ipForm.ip}
+              onChange={e => setIpForm(f => ({ ...f, ip: e.target.value }))} />
+            <input className="input" style={{ width: 260 }} placeholder="原因（可选）" value={ipForm.reason}
+              onChange={e => setIpForm(f => ({ ...f, reason: e.target.value }))} />
+            <button className="btn primary sm" disabled={!ipForm.ip.trim()} onClick={() => call(async () => {
+              await post('/admin/ip-bans', ipForm); setIpForm({ ip: '', reason: '' });
+            }, '已封禁该 IP')}>封禁 IP</button>
+          </div>
+          <div className="table-wrap"><table className="tbl">
+            <thead><tr><th>IP</th><th>原因</th><th style={{ width: 160 }}>时间</th><th style={{ width: 90 }}>操作</th></tr></thead>
+            <tbody>{ipBans.map(b => <tr key={b.ip}>
+              <td className="num">{b.ip}</td><td className="meta">{b.reason || '—'}</td><td className="meta">{b.created_at}</td>
+              <td><button className="btn sm" onClick={() => call(() => del(`/admin/ip-bans/${encodeURIComponent(b.ip)}`), '已解封')}>解封</button></td>
+            </tr>)}</tbody>
+          </table></div>
+          {!ipBans.length && <div className="empty">没有 IP 封禁记录</div>}
+        </Card>
+
+        <Card title="UID 封禁">
+          <div className="row wrap" style={{ marginBottom: 10 }}>
+            <input className="input" style={{ width: 120 }} placeholder="起始 UID" value={uidBanForm.start_uid}
+              onChange={e => setUidBanForm(f => ({ ...f, start_uid: e.target.value }))} />
+            <input className="input" style={{ width: 120 }} placeholder="结束 UID（留空=单个）" value={uidBanForm.end_uid}
+              onChange={e => setUidBanForm(f => ({ ...f, end_uid: e.target.value }))} />
+            <input className="input" style={{ width: 240 }} placeholder="原因（可选）" value={uidBanForm.reason}
+              onChange={e => setUidBanForm(f => ({ ...f, reason: e.target.value }))} />
+            <button className="btn primary sm" disabled={!uidBanForm.start_uid.trim()} onClick={() => call(async () => {
+              await post('/admin/uid-bans', uidBanForm); setUidBanForm({ start_uid: '', end_uid: '', reason: '' });
+            }, '已封禁该 UID 段')}>封禁 UID</button>
+          </div>
+          <div className="table-wrap"><table className="tbl">
+            <thead><tr><th style={{ width: 160 }}>范围</th><th>原因</th><th style={{ width: 160 }}>时间</th><th style={{ width: 90 }}>操作</th></tr></thead>
+            <tbody>{uidBans.map(b => <tr key={b.id}>
+              <td className="num">{b.start_uid === b.end_uid ? b.start_uid : `${b.start_uid} – ${b.end_uid}`}</td>
+              <td className="meta">{b.reason || '—'}</td><td className="meta">{b.created_at}</td>
+              <td><button className="btn sm" onClick={() => call(() => del(`/admin/uid-bans/${b.id}`), '已解除')}>解除</button></td>
+            </tr>)}</tbody>
+          </table></div>
+          {!uidBans.length && <div className="empty">没有 UID 封禁记录</div>}
+        </Card>
+      </>}
 
       {tab === 'users' && <>
         <Card title="用户管理" extra={<input className="input" style={{ width: 220 }} placeholder="搜索用户" value={uq.q} onChange={e => setUq(o => ({ ...o, q: e.target.value, page: 1 }))} onKeyDown={e => e.key === 'Enter' && loadTab('users')} />}>

@@ -15,6 +15,8 @@ import NotFound from './pages/NotFound.jsx';
 const ROUTE_LOADERS = {
   '/login': () => import('./pages/Auth.jsx'),
   '/problems': () => import('./pages/Problems.jsx'),
+  '/lists': () => import('./pages/Lists.jsx'),
+  '/list': () => import('./pages/List.jsx'),
   '/problem': () => import('./pages/Problem.jsx'),
   '/problem-edit': () => import('./pages/ProblemEdit.jsx'),
   '/problem-cases': () => import('./pages/ProblemCases.jsx'),
@@ -43,6 +45,8 @@ const ROUTE_LOADERS = {
 
 const Auth = lazy(ROUTE_LOADERS['/login']);
 const Problems = lazy(ROUTE_LOADERS['/problems']);
+const Lists = lazy(ROUTE_LOADERS['/lists']);
+const ListPage = lazy(ROUTE_LOADERS['/list']);
 const Problem = lazy(ROUTE_LOADERS['/problem']);
 const ProblemEdit = lazy(ROUTE_LOADERS['/problem-edit']);
 const ProblemCases = lazy(ROUTE_LOADERS['/problem-cases']);
@@ -81,6 +85,7 @@ function prefetchRoute(path) {
 const NAV = [
   ['/', '首页', 'fa-solid fa-house'],
   ['/problems', '题库', 'fa-solid fa-book-open'],
+  ['/lists', '题单', 'fa-solid fa-list-ol'],
   ['/contests', '比赛', 'fa-solid fa-trophy'],
   ['/teams', '团队', 'fa-solid fa-users'],
   ['/search', '搜索', 'fa-solid fa-magnifying-glass'],
@@ -98,6 +103,7 @@ const ADMIN_NAV = ['/admin', '管理面板', 'fa-solid fa-shield-halved'];
 // plural (/problems). Keep the matching sidebar entry highlighted.
 const NAV_ALIASES = {
   '/problems': ['/problem', '/create_problem', '/tags'],
+  '/lists': ['/list'],
   '/submissions': ['/submission'],
   '/contests': ['/contest'],
   '/articles': ['/article'],
@@ -110,13 +116,15 @@ function navIsActive(to, pathname) {
   return pathname.startsWith(to) || (NAV_ALIASES[to] || []).some(prefix => pathname.startsWith(prefix));
 }
 
+const navOf = to => NAV.find(([p]) => p === to);
 const DETAIL_SECTIONS = [
-  ['/problem', NAV[1]],
-  ['/submission', NAV[5]],
-  ['/contest', NAV[2]],
-  ['/article', NAV[8]],
-  ['/ticket', NAV[9]],
-  ['/team', NAV[3]],
+  ['/problem', navOf('/problems')],
+  ['/submission', navOf('/submissions')],
+  ['/contest', navOf('/contests')],
+  ['/article', navOf('/articles')],
+  ['/ticket', navOf('/tickets')],
+  ['/team', navOf('/teams')],
+  ['/list', navOf('/lists')],
 ];
 
 function sectionOf(pathname) {
@@ -305,6 +313,8 @@ export default function App() {
                     <Route path="/login" element={<Auth mode="login" />} />
                     <Route path="/register" element={<Auth mode="register" />} />
                     <Route path="/problems" element={<Problems />} />
+                    <Route path="/lists" element={<Lists />} />
+                    <Route path="/list/:id" element={<ListPage />} />
                     <Route path="/problem/:pid" element={<Problem />} />
                     <Route path="/problem/:pid/edit" element={<ProblemEdit />} />
                     <Route path="/problem/:pid/cases" element={<ProblemCases />} />
