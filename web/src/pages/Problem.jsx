@@ -82,22 +82,68 @@ export default function Problem({ ide = false }) {
     </>
   );
 
-  if (!ide) return <div>
-    <Card title={`#${p.id} ${p.title}`} extra={<div className="row">
-      <span className={`tag ${p.domain === 'public' ? 'green' : 'orange'}`}>{p.domain === 'public' ? '公开' : p.domain === 'link' ? '仅链接' : '隐藏'}</span>
-      <DifficultyTag value={p.difficulty} />
-      {me && <Link className="btn sm primary" to={`/submit/${pid}`} target="_blank" rel="noreferrer">半屏 IDE 提交</Link>}
-      {p.editable && <><a className="btn sm" href={`/problem/${pid}/edit`} target="_blank" rel="noreferrer">编辑题目</a>
-        <a className="btn sm" href={`/problem/${pid}/cases`} target="_blank" rel="noreferrer">测试数据</a>
-        <button className="btn sm" onClick={() => confirm('确定删除这道题？', async () => { await del(`/problems/${pid}`); toast('已删除', 'success'); nav('/problems'); })}>删除</button></>}
-    </div>}>
-      <div className="row wrap" style={{ marginBottom: 14, gap: 10 }}>
-        <span className="meta">出题人 <Link to={`/user/${p.owner_uid}`}>UID {p.owner_uid}</Link> · 时间限制 {p.time_limit}ms · 空间限制 {Math.round(p.memory_limit / 1048576)}MB · {p.case_count} 个测试点</span>
-        <span>{(p.tags || '').split(/[,，]/).map(t => t.trim()).filter(Boolean).map(t => <TagPill key={t} name={t} color={tagColors[t]} />)}</span>
-      </div>
-      <div className="md">{statement}</div>
-    </Card>
+  // 复制 Markdown：把结构化题面还原成一份可粘贴的 md（v2 题目页同款入口）。
+  const copyMarkdown = async () => {
+    const parts = [`# P${p.id} ${p.title}`, ''];
+    if (st.background) parts.push('## 题目背景', '', st.background, '');
+    parts.push('## 题目描述', '', st.description || '', '');
+    if (st.input_desc) parts.push('## 输入格式', '', st.input_desc, '');
+    if (st.output_desc) parts.push('## 输出格式', '', st.output_desc, '');
+    if (st.data_range) parts.push('## 数据范围', '', st.data_range, '');
+    if (st.hint) parts.push('## 提示', '', st.hint, '');
+    try { await navigator.clipboard.writeText(parts.join('\n')); toast('题面 Markdown 已复制', 'success'); }
+    catch (e) { toast('复制失败，请手动选择文本', 'error'); }
+  };
 
+  const tags = (p.tags || '').split(/[,，]/).map(t => t.trim()).filter(Boolean);
+
+  if (!ide) return <div className="problem-page">
+    <div className="problem-col">
+      <Card title={`P${p.id} ${p.title}`} extra={<div className="row wrap">
+        <span className={`tag ${p.domain === 'public' ? 'green' : p.domain === 'link' ? 'orange' : 'grey'}`}>
+          {p.domain === 'public' ? '公开' : p.domain === 'link' ? '仅链接' : '隐藏'}</span>
+        <button className="btn sm" onClick={copyMarkdown}>复制 Markdown</button>
+        {me && <Link className="btn sm primary" to={`/submit/${pid}`} target="_blank" rel="noreferrer">进入 IDE 模式</Link>}
+      </div>}>
+        <div className="md">{statement}</div>
+      </Card>
+    </div>
+
+    <aside className="problem-side">
+      <Card title="题目信息" tight>
+        <div className="kv"><span>题目编号</span><b>P{p.id}</b></div>
+        <div className="kv"><span>提供者</span><Link to={`/user/${p.owner_uid}`}>{p.owner_name || `UID ${p.owner_uid}`}</Link></div>
+        <div className="kv"><span>难度</span><DifficultyTag value={p.difficulty} /></div>
+        <div className="kv"><span>历史分数</span><b>{p.my_score === null || p.my_score === undefined ? '暂无' : p.my_score}</b></div>
+        <div className="kv"><span>时间限制</span><span className="meta">{p.time_limit}ms</span></div>
+        <div className="kv"><span>空间限制</span><span className="meta">{Math.round(p.memory_limit / 1048576)}MB</span></div>
+        <div className="kv"><span>测试点</span><span className="meta">{p.case_count} 个</span></div>
+        <div className="row wrap" style={{ marginTop: 10 }}>
+          <Link className="btn sm" to={`/submissions?pid=${pid}`}>提交记录</Link>
+          <Link className="btn sm" to="/tickets">题目反馈</Link>
+        </div>
+      </Card>
+
+      {tags.length > 0 && <Card title="标签" tight>
+        <div className="row wrap" style={{ gap: 6 }}>
+          {tags.map(t => <TagPill key={t} name={t} color={tagColors[t]} />)}
+        </div>
+      </Card>}
+
+      <Card title="相关讨论" tight>
+        <Link to="/discuss">进入讨论区</Link>
+        <p className="meta" style={{ margin: '6px 0 0' }}>题解请走专栏，讨论请发到讨论区并带上题目编号。</p>
+      </Card>
+
+      {p.editable && <Card title="题目管理" tight>
+        <div className="row wrap" style={{ gap: 6 }}>
+          <a className="btn sm" href={`/problem/${pid}/edit`} target="_blank" rel="noreferrer">编辑题目</a>
+          <a className="btn sm" href={`/problem/${pid}/cases`} target="_blank" rel="noreferrer">测试数据</a>
+          <button className="btn sm danger" onClick={() => confirm('确定删除这道题？', async () => { await del(`/problems/${pid}`); toast('已删除', 'success'); nav('/problems'); })}>删除</button>
+        </div>
+        {p.edit_msg && !p.editable && <p className="meta">{p.edit_msg}</p>}
+      </Card>}
+    </aside>
   </div>;
 
   return <div className="split-view">

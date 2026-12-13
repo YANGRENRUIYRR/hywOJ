@@ -259,13 +259,13 @@ table.tbl .num { font-variant-numeric: tabular-nums; }
 .tag.red { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 28%, transparent); }
 .tag.orange { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 30%, transparent); }
 .tag.notice { background: color-mix(in srgb, #7c3aed 14%, transparent); color: #8b5cf6; border-color: color-mix(in srgb, #7c3aed 30%, transparent); }
-/* 预设标签（带自身颜色） */
+/* 预设标签：实心底色 + 白字，和 v2 的标签条一致（不是浅底彩字） */
 .tag.tinted {
-  background: color-mix(in srgb, var(--tag-color) 14%, transparent);
-  color: color-mix(in srgb, var(--tag-color) 82%, var(--text));
-  border-color: color-mix(in srgb, var(--tag-color) 30%, transparent);
+  background: var(--tag-color);
+  color: #fff;
+  border-color: color-mix(in srgb, var(--tag-color) 74%, #000);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, .26);
 }
-html[data-theme='dark'] .tag.tinted { color: color-mix(in srgb, var(--tag-color) 55%, #fff); }
 
 /* ---------- 评测状态（英文缩写） ---------- */
 .st {
@@ -286,15 +286,17 @@ html[data-theme='dark'] .tag.tinted { color: color-mix(in srgb, var(--tag-color)
 .st-CANCELLED { background: var(--surface-3); color: var(--text-3); border-color: var(--border); text-decoration: line-through; }
 @keyframes st-pulse { 50% { opacity: .55; } }
 
-/* ---------- 难度徽章（0 暂无评定 … IOI+） ---------- */
+/* ---------- 难度徽章（0 暂无评定 … IOI+，实心底色 + 白字，同 v2） ---------- */
 .diff {
   display: inline-flex; align-items: center; padding: 1px 9px; border-radius: 20px;
   font-size: 12px; font-weight: 600; white-space: nowrap; line-height: 1.6;
-  background: color-mix(in srgb, var(--diff-color) 15%, transparent);
-  color: color-mix(in srgb, var(--diff-color) 84%, var(--text));
-  border: 1px solid color-mix(in srgb, var(--diff-color) 34%, transparent);
+  background: var(--diff-color);
+  color: #fff;
+  border: 1px solid color-mix(in srgb, var(--diff-color) 74%, #000);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, .26);
 }
-html[data-theme='dark'] .diff { color: color-mix(in srgb, var(--diff-color) 52%, #fff); }
+/* 黄色底（普及）白字看不清，v2 就是深褐色字 */
+.diff-3 { color: #5d4037; text-shadow: none; }
 .diff-unknown { --diff-color: #94a3b8; }
 
 /* ---------- 首页 ---------- */
@@ -564,18 +566,17 @@ pre { tab-size: 4; -moz-tab-size: 4; }
   .form-grid-2 { grid-template-columns: 1fr; }
 }
 
-/* ---------- 难度等级配色（0 暂无评定 … 10 IOI+） ---------- */
-.diff-0  { --diff-color: #111827; }
-.diff-1  { --diff-color: #fe4c61; }
-.diff-2  { --diff-color: #f39c11; }
-.diff-3  { --diff-color: #ffc116; }
-.diff-4  { --diff-color: #52c41a; }
-.diff-5  { --diff-color: #13c2c2; }
-.diff-6  { --diff-color: #3498db; }
-.diff-7  { --diff-color: #9d3dcf; }
-.diff-8  { --diff-color: #1e293b; }
-.diff-9  { --diff-color: #6d28d9; }
-.diff-10 { --diff-color: #db2777; }
+/* ---------- 难度等级配色（0 暂无评定 … 9 IOI+，与 hywOJ v2 一致） ---------- */
+.diff-0 { --diff-color: #212121; }  /* 暂无评定 黑 */
+.diff-1 { --diff-color: #e53935; }  /* 入门 红 */
+.diff-2 { --diff-color: #fb8c00; }  /* 普及- 橙 */
+.diff-3 { --diff-color: #fdd835; }  /* 普及 黄 */
+.diff-4 { --diff-color: #43a047; }  /* 普及+/提高- 绿 */
+.diff-5 { --diff-color: #00acc1; }  /* 提高 青 */
+.diff-6 { --diff-color: #1e88e5; }  /* 提高+/省选- 蓝 */
+.diff-7 { --diff-color: #8e24aa; }  /* 省选/NOI- 紫 */
+.diff-8 { --diff-color: #212121; }  /* NOI/IOI/CTS 黑 */
+.diff-9 { --diff-color: #212121; }  /* IOI+ 黑 */
 /* Markdown 内联标签徽章（颜色由行内 style 决定） */
 .md .md-tag { border: 1px solid transparent; font-weight: 600; }
 
@@ -584,3 +585,41 @@ pre { tab-size: 4; -moz-tab-size: 4; }
 .msg-bubble.mine { background: var(--primary); color: #fff; border-color: var(--primary); }
 .msg-bubble.mine .msg-time { color: rgba(255,255,255,.86); }
 .msg-time { font-size: 11px; opacity: .72; margin-top: 3px; }
+
+/* ---------- 题库列表：通过标记（v2 的 ✓ / ✗ / –） ---------- */
+.pv-cell { width: 46px; text-align: center; }
+.pv { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px;
+  border-radius: 50%; font-size: 11px; font-weight: 700; line-height: 1; }
+.pv-ac { color: #15803d; background: color-mix(in srgb, #22c55e 20%, transparent); }
+.pv-wa { color: #b91c1c; background: color-mix(in srgb, #ef4444 18%, transparent); }
+.pv-none { color: var(--text-2); background: var(--surface-2); }
+
+/* ---------- 标签库：按颜色分组 ---------- */
+.color-groups { display: grid; gap: 12px; }
+.color-group { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-2); }
+.color-group-head { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; }
+.color-group-body { display: flex; flex-wrap: wrap; gap: 8px; }
+.color-dot { width: 12px; height: 12px; border-radius: 3px; flex: 0 0 auto; box-shadow: 0 0 0 1px rgba(0,0,0,.12) inset; }
+.tag-item { display: flex; align-items: center; gap: 7px; padding: 4px 6px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); }
+.tag-item.editing { gap: 5px; }
+.tag-chip { display: inline-block; padding: 2px 9px; border-radius: 6px; font-size: 12.5px; font-weight: 600;
+  color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.28); }
+.swatches { display: flex; flex-wrap: wrap; gap: 5px; }
+.swatch.sel { box-shadow: 0 0 0 2px var(--primary); border-color: var(--surface); }
+
+/* ---------- 标签选择器：同一颜色聚成一组 ---------- */
+.tag-groups { display: grid; gap: 6px; max-height: 260px; overflow-y: auto; padding-right: 4px; }
+.tag-group { display: flex; align-items: flex-start; gap: 8px; padding: 5px 7px; border-radius: 8px; background: var(--surface-2); }
+.tag-group .color-dot { margin-top: 5px; }
+
+/* ---------- 题目页：左题面 + 右信息栏（v2 版式） ---------- */
+.problem-page { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.problem-side { display: grid; gap: 12px; position: sticky; top: 14px; }
+.kv { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.kv:last-of-type { border-bottom: none; }
+.kv > span:first-child { color: var(--text-2); }
+@media (max-width: 1000px) {
+  .problem-page { grid-template-columns: minmax(0, 1fr); }
+  .problem-side { position: static; }
+}

@@ -1,59 +1,129 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { get } from '../api.js';
+import { useApp } from '../context.jsx';
 import { Card, Pager, Empty, Loading, DifficultyTag, TagPill } from '../components/Common.jsx';
 import { DIFFICULTY_LEVELS } from '../difficulty.js';
 
-// Server fixes this page size; the client never sends it as a query param.
-const PAGE_SIZE = 20;
+// The server fixes the page size; the client never sends size as a query param.
+const PAGE_SIZE = 30;
 
+// 题库：按 hywOJ v2 的版式还原 —— 顶部范围页签（主题库 / 我的题目 / 全部）、
+// 搜索行、以及「通过 / 编号 / 题目 / 难度 / 标签 / 出题人 / 域 / 题解通道」表。
 export default function Problems() {
-  const [q, setQ] = useState({ q: '', tag: '', difficulty: '', page: 1 });
-  const [data, setData] = useState(null);
+  const { me } = useApp();
+  const [sp, setSp] = useSearchParams();
+  const [data, setData] = useState({ problems: [], total: 0 });
   const [tags, setTags] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const scope = sp.get('scope') || '';
+  const page = Number(sp.get('page') || 1) || 1;
+  const query = useMemo(() => ({
+    q: sp.get('q') || '',
+    tag: sp.get('tag') || '',
+    difficulty: sp.get('difficulty') || '',
+    sort: sp.get('sort') || 'id',
+  }), [sp]);
+
+  const isAdmin = !!(me && me.level !== 'user');
 
   useEffect(() => { get('/tags').then(r => setTags(r.tags || [])).catch(() => {}); }, []);
   useEffect(() => {
-    const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== '' && v !== 0));
-    setData(null);
-    get(`/problems?${p}`).then(setData).catch(() => setData({ problems: [], total: 0 }));
-  }, [q]);
+    let alive = true;
+    setLoading(true);
+    const p = new URLSearchParams({ ...query, page });
+    if (scope) p.set('scope', scope);
+    [...p.entries()].forEach(([k, v]) => { if (v === '') p.delete(k); });
+    get(`/problems?${p}`).then(r => { if (alive) setData(r); })
+      .catch(() => { if (alive) setData({ problems: [], total: 0 }); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [sp]);
 
   const tagColor = useMemo(() => new Map(tags.map(t => [t.name, t.color])), [tags]);
-  const set = k => e => setQ(o => ({ ...o, [k]: e.target.value, page: 1 }));
 
-  return <Card title="题库" extra={<span className="meta">共 {data?.total || 0} 道题</span>}>
-    <div className="form-row" style={{ marginBottom: 16 }}>
-      <input className="input" placeholder="搜索题号或标题" value={q.q} onChange={set('q')} />
-      <select className="select" value={q.tag} onChange={set('tag')}>
-        <option value="">全部标签</option>
-        {tags.map(t => <option key={t.id} value={t.name}>{t.name}</option>)}
-      </select>
-      <select className="select" value={q.difficulty} onChange={set('difficulty')}>
-        <option value="">全部难度</option>
-        {DIFFICULTY_LEVELS.map(d => <option key={d.level} value={d.name}>{d.level === 0 ? d.name : `${d.level} · ${d.name}`}</option>)}
-      </select>
-      <select className="select" value={q.sort} onChange={set('sort')}>
-        <option value="id">按编号</option>
-        <option value="difficulty">按难度</option>
-        <option value="title">按标题</option>
-      </select>
+  const go = patch => {
+    const next = new URLSearchParams(sp);
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === '' || v === null || v === undefined) next.delete(k); else next.set(k, String(v));
+    }
+    if (!('page' in patch)) next.delete('page');
+    setSp(next, { replace: true });
+  };
+  const submitSearch = e => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    go({ q: f.get('q') || '', difficulty: f.get('difficulty') || '', tag: f.get('tag') || '', sort: f.get('sort') || 'id' });
+  };
+
+  const tabs = [
+    ['', '主题库'],
+    ...(me ? [['mine', '我的题目']] : []),
+    ...(isAdmin ? [['all', '全部（含隐藏 / 仅链接）']] : []),
+  ];
+
+  return <Card title="题库" extra={<span className="meta">共 {data.total || 0} 道题</span>}>
+    <div className="tabs" style={{ marginBottom: 14 }}>
+      {tabs.map(([k, label]) => <button key={k || 'all'} type="button"
+        className={`tab ${scope === k ? 'sel' : ''}`} onClick={() => go({ scope: k })}>{label}</button>)}
+      {me && <Link className="tab" to="/create_problem">+ 创建题目</Link>}
+      {isAdmin && <Link className="tab" to="/tags">标签管理</Link>}
     </div>
-    {data === null ? <Loading /> : data.problems?.length ? <>
-      <div className="table-wrap"><table className="tbl">
-        <thead><tr><th style={{ width: 70 }}>编号</th><th>标题</th><th>难度</th><th>标签</th><th>时限</th><th>空间</th></tr></thead>
-        <tbody>{data.problems.map(p => <tr key={p.id}>
-          <td className="num meta">#{p.id}</td>
-          <td><Link to={`/problem/${p.id}`} style={{ fontWeight: 600 }}>{p.title}</Link></td>
-          <td><DifficultyTag value={p.difficulty} /></td>
-          <td>{(p.tags || '').split(/[,，]/).map(s => s.trim()).filter(Boolean).slice(0, 3).map(t => (
-            <TagPill key={t} name={t} color={tagColor.get(t)} />
-          ))}</td>
-          <td className="num meta">{(p.time_limit / 1000).toFixed(1)}s</td>
-          <td className="num meta">{Math.round(p.memory_limit / 1048576)}MB</td>
-        </tr>)}</tbody>
-      </table></div>
-      <Pager page={q.page} size={PAGE_SIZE} total={data.total} onChange={page => setQ(o => ({ ...o, page }))} />
-    </> : <Empty text="没有符合条件的题目" />}
+
+    <form className="form-row" style={{ marginBottom: 16, alignItems: 'flex-end' }} onSubmit={submitSearch}>
+      <label className="field" style={{ flex: 2, margin: 0 }}><span>搜索（编号 / 标题 / 标签）</span>
+        <input className="input" name="q" defaultValue={query.q} placeholder="如：斐波那契" /></label>
+      <label className="field" style={{ margin: 0 }}><span>难度</span>
+        <select className="select" name="difficulty" defaultValue={query.difficulty}>
+          <option value="">全部难度</option>
+          {DIFFICULTY_LEVELS.map(d => <option key={d.level} value={d.name}>{d.name}</option>)}
+        </select></label>
+      <label className="field" style={{ margin: 0 }}><span>标签</span>
+        <select className="select" name="tag" defaultValue={query.tag}>
+          <option value="">全部标签</option>
+          {tags.map(t => <option key={t.id} value={t.name}>{t.name}</option>)}
+        </select></label>
+      <label className="field" style={{ margin: 0 }}><span>排序</span>
+        <select className="select" name="sort" defaultValue={query.sort}>
+          <option value="id">按编号</option>
+          <option value="difficulty">按难度</option>
+          <option value="title">按标题</option>
+        </select></label>
+      <div className="row" style={{ flex: '0 0 auto' }}>
+        <button className="btn primary" type="submit">搜索</button>
+        <button className="btn ghost" type="button" onClick={() => setSp(new URLSearchParams(), { replace: true })}>重置</button>
+      </div>
+    </form>
+
+    {loading ? <Loading />
+      : data.problems?.length ? <>
+        <div className="table-wrap"><table className="tbl">
+          <thead><tr>
+            <th className="pv-cell">通过</th><th style={{ width: 70 }}>编号</th><th>题目</th>
+            <th style={{ width: 130 }}>难度</th><th>标签</th><th>出题人</th>
+            {isAdmin && <th>域</th>}<th className="pv-cell">题解</th>
+          </tr></thead>
+          <tbody>{data.problems.map(p => <tr key={p.id}>
+            <td className="pv-cell">{p.mark === 'ac'
+              ? <span className="pv pv-ac" title="已通过">✓</span>
+              : p.mark === 'wa' ? <span className="pv pv-wa" title="提交过但未通过">✗</span>
+                : <span className="pv pv-none" title="没有提交记录">–</span>}</td>
+            <td className="num meta">P{p.id}</td>
+            <td><Link to={`/problem/${p.id}`} style={{ fontWeight: 600 }}>{p.title}</Link></td>
+            <td><DifficultyTag value={p.difficulty} /></td>
+            <td>{(p.tags || '').split(/[,，]/).map(s => s.trim()).filter(Boolean).slice(0, 3).map(t => (
+              <TagPill key={t} name={t} color={tagColor.get(t)} />
+            ))}</td>
+            <td className="meta">{p.owner_name || `UID ${p.owner_uid}`}</td>
+            {isAdmin && <td><span className={`tag ${p.domain === 'public' ? 'green' : p.domain === 'link' ? 'orange' : 'grey'}`}>
+              {p.domain === 'public' ? '公开' : p.domain === 'link' ? '仅链接' : '隐藏'}</span></td>}
+            <td className="pv-cell">{p.allow_solution === 0
+              ? <span className="pv pv-wa" title="未开放题解通道">✗</span>
+              : <span className="pv pv-ac" title="题解通道开放">✓</span>}</td>
+          </tr>)}</tbody>
+        </table></div>
+        <Pager page={page} size={PAGE_SIZE} total={data.total} onChange={p => go({ page: p })} />
+      </> : <Empty text="没有符合条件的题目" />}
   </Card>;
 }

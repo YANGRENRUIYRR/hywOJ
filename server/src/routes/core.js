@@ -2,7 +2,7 @@ import { db, setting } from '../db.js';
 import { nowStr } from '../util.js';
 import { register, login as doLogin, publicUser, listUsers, updateProfile, changePassword, notifications, markNotificationsRead, registrationOpen, banUser, muteUser, punish, revokePunish } from '../core/users.js';
 import { createSession, deleteSession, cookieHeader, clientIp, ipBanned, currentUser, hasPerm, manageGuard, userLevel } from '../auth.js';
-import { listTags, addTag, deleteTag } from '../core/problems.js';
+import { listTags, listTagsWithCount, addTag, updateTag, deleteTag } from '../core/problems.js';
 import { ratingRanking } from '../core/contests.js';
 import { autoSettleRatings } from '../core/contests.js';
 import { ok, fail, needLogin, needPerm, parseId } from './router.js';
@@ -78,8 +78,10 @@ export function registerCoreRoutes(r) {
   r.get('/api/notifications', ctx => { const u = needLogin(ctx); return ok(notifications(u.uid, { page: ctx.query.page, size: 30 })); });
   r.post('/api/notifications/read', ctx => { const u = needLogin(ctx); markNotificationsRead(u.uid, ctx.body.id); return ok({ ok: true }); });
 
-  r.get('/api/tags', ctx => ok({ tags: listTags() }));
+  // ?counts=1 附带「被多少道题使用」（标签管理页用）
+  r.get('/api/tags', ctx => ok({ tags: ctx.query.counts ? listTagsWithCount() : listTags() }));
   r.post('/api/tags', ctx => { needPerm(ctx, 'problem'); return ok({ id: addTag(ctx.body.name, ctx.body.color) }, { status: 201 }); });
+  r.put('/api/tags/:id', ctx => { needPerm(ctx, 'problem'); updateTag(parseId(ctx), ctx.body); return ok({ ok: true }); });
   r.del('/api/tags/:id', ctx => { needPerm(ctx, 'problem'); deleteTag(parseId(ctx)); return ok({ ok: true }); });
 
   r.get('/api/rating', ctx => ok({ rows: ratingRanking(parseInt(ctx.query.limit || '100', 10)) }));
