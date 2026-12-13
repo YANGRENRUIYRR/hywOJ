@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, lazy, Suspense } from 'react';
+import React, { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
 import { Routes, Route, Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { get, post } from './api.js';
@@ -35,6 +35,7 @@ const ROUTE_LOADERS = {
   '/article': () => import('./pages/Article.jsx'),
   '/tickets': () => import('./pages/Tickets.jsx'),
   '/ticket': () => import('./pages/Ticket.jsx'),
+  '/help': () => import('./pages/Help.jsx'),
   '/messages': () => import('./pages/Messages.jsx'),
   '/notifications': () => import('./pages/Notifications.jsx'),
   '/user': () => import('./pages/User.jsx'),
@@ -65,6 +66,7 @@ const Articles = lazy(ROUTE_LOADERS['/articles']);
 const Article = lazy(ROUTE_LOADERS['/article']);
 const Tickets = lazy(ROUTE_LOADERS['/tickets']);
 const Ticket = lazy(ROUTE_LOADERS['/ticket']);
+const Help = lazy(ROUTE_LOADERS['/help']);
 const Messages = lazy(ROUTE_LOADERS['/messages']);
 const Notifications = lazy(ROUTE_LOADERS['/notifications']);
 const UserPage = lazy(ROUTE_LOADERS['/user']);
@@ -100,30 +102,36 @@ function loaderKeyForPath(pathname) {
     .sort((a, b) => b.length - a.length)[0] || null;
 }
 
+// 主导航沿用参考站点的层级与入口名称：顶栏（品牌 / 折叠 / 返回比赛，
+// 右侧搜索、主题、通知、私信、账号），左侧栏为全站功能入口。
 const NAV = [
   ['/', '首页', 'fa-solid fa-house'],
-  ['/problems', '题库', 'fa-solid fa-book-open'],
-  ['/lists', '题单', 'fa-solid fa-list-ol'],
-  ['/contests', '比赛', 'fa-solid fa-trophy'],
-  ['/teams', '团队', 'fa-solid fa-users'],
-  ['/search', '搜索', 'fa-solid fa-magnifying-glass'],
-  ['/submissions', '提交记录', 'fa-solid fa-paper-plane'],
-  ['/ranking', '排名', 'fa-solid fa-ranking-star'],
-  ['/discuss', '讨论区', 'fa-solid fa-comments'],
-  ['/articles', '专栏', 'fa-solid fa-newspaper'],
-  ['/tickets', '工单', 'fa-solid fa-headset'],
-  ['/paintboard', '冬日绘版', 'fa-solid fa-snowflake'],
+  ['/problems', '题库', 'fa-solid fa-list-ul'],
+  ['/contests', '比赛', 'fa-regular fa-calendar-days'],
+  ['/submissions', '评测', 'fa-solid fa-tasks'],
+  ['/ranking', '排名', 'fa-solid fa-signal'],
+  ['/discuss', '讨论', 'fa-regular fa-comments'],
+  ['/tags', '标签', 'fa-solid fa-tags'],
+  ['/tickets', '工单', 'fa-solid fa-ticket'],
+  ['/help', '帮助', 'fa-regular fa-circle-question'],
 ];
 
-const ADMIN_NAV = ['/admin', '管理面板', 'fa-solid fa-shield-halved'];
+// 当前站点独有的板块放在主入口之后的「更多」分组，保证既有页面入口不丢失。
+const MORE_NAV = [
+  ['/lists', '题单', 'fa-solid fa-list-ol'],
+  ['/teams', '团队', 'fa-solid fa-users'],
+  ['/articles', '专栏', 'fa-regular fa-newspaper'],
+  ['/paintboard', '冬日绘版', 'fa-regular fa-snowflake'],
+];
 
 // Detail pages use singular paths (/problem/1), while the sidebar links are
 // plural (/problems). Keep the matching sidebar entry highlighted.
 const NAV_ALIASES = {
-  '/problems': ['/problem', '/create_problem', '/tags'],
+  '/problems': ['/problem', '/create_problem'],
   '/lists': ['/list'],
   '/submissions': ['/submission'],
   '/contests': ['/contest'],
+  '/discuss': ['/discussion'],
   '/articles': ['/article'],
   '/tickets': ['/ticket'],
   '/teams': ['/team'],
@@ -134,82 +142,84 @@ function navIsActive(to, pathname) {
   return pathname.startsWith(to) || (NAV_ALIASES[to] || []).some(prefix => pathname.startsWith(prefix));
 }
 
-const navOf = to => NAV.find(([p]) => p === to);
-const DETAIL_SECTIONS = [
-  ['/problem', navOf('/problems')],
-  ['/submission', navOf('/submissions')],
-  ['/contest', navOf('/contests')],
-  ['/article', navOf('/articles')],
-  ['/ticket', navOf('/tickets')],
-  ['/team', navOf('/teams')],
-  ['/list', navOf('/lists')],
-];
-
-function sectionOf(pathname) {
-  if (pathname === '/') return NAV[0];
-  const nav = NAV.find(([to]) => to !== '/' && pathname.startsWith(to));
-  if (nav) return nav;
-  const detail = DETAIL_SECTIONS.find(([prefix]) => pathname.startsWith(prefix));
-  if (detail) return detail[1];
-  if (pathname.startsWith('/admin')) return ADMIN_NAV;
-  if (pathname.startsWith('/settings')) return ['/settings', '个人设置', 'fa-solid fa-gear'];
-  if (pathname.startsWith('/messages')) return ['/messages', '私信', 'fa-solid fa-envelope'];
-  if (pathname.startsWith('/notifications')) return ['/notifications', '通知中心', 'fa-solid fa-bell'];
-  if (pathname.startsWith('/login')) return ['/login', '登录', 'fa-solid fa-right-to-bracket'];
-  if (pathname.startsWith('/register')) return ['/register', '注册', 'fa-solid fa-user-plus'];
-  if (pathname.startsWith('/user')) return ['/user', '个人中心', 'fa-solid fa-user'];
-  return ['/', 'hywOJ', 'fa-solid fa-house'];
+const SIDEBAR_KEY = 'hywoj_sidebar_collapsed';
+function readCollapsed() {
+  try { return localStorage.getItem(SIDEBAR_KEY) === 'true'; } catch { return false; }
 }
 
-function Sidebar() {
-  const { me, site } = useApp();
+function NavItem({ to, label, icon, onNavigate }) {
   const loc = useLocation();
-  const canSeeAdmin = me && ['admin', 'senior', 'super'].includes(me.level);
+  const active = navIsActive(to, loc.pathname);
+  return (
+    <NavLink to={to} title={label} aria-label={label} aria-current={active ? 'page' : undefined}
+      className={() => `nav-link${active ? ' active' : ''}`}
+      onMouseEnter={() => prefetchRoute(to)}
+      onFocus={() => prefetchRoute(to)}
+      onClick={onNavigate}>
+      <i className={icon} aria-hidden="true" />
+      <span className="nav-text">{label}</span>
+    </NavLink>
+  );
+}
+
+function Sidebar({ onNavigate }) {
+  const { me, site } = useApp();
+  const canSeePaint = !!site?.paint_enabled;
+  const mainNav = NAV.filter(([to]) => to !== '/tickets' || !!me);
+  const moreNav = MORE_NAV.filter(([to]) => to !== '/paintboard' || canSeePaint);
 
   return (
-    <aside className="sidebar">
-      <Link to="/" className="brand">
-        <span className="brand-mark">OJ</span>
-        <span className="brand-name">hywOJ</span>
+    <aside className="sidebar" aria-label="站内导航">
+      <Link to="/" className="sidebar-brand" onClick={onNavigate} title="hywOJ 首页">
+        <span className="sidebar-logo" aria-hidden="true">OJ</span>
+        <span className="sidebar-brand-name">hywOJ</span>
       </Link>
       <nav className="nav" aria-label="主导航">
-        {NAV.filter(([to]) => to !== '/paintboard' || site?.paint_enabled).map(([to, label, icon]) => {
-          const active = navIsActive(to, loc.pathname);
-          return (
-            <NavLink key={to} to={to} title={label} aria-label={label}
-              className={() => `nav-link${active ? ' active' : ''}`}
-              onMouseEnter={() => prefetchRoute(to)}
-              onFocus={() => prefetchRoute(to)}>
-              <i className={icon} aria-hidden="true" />
-              <span className="nav-text">{label}</span>
-            </NavLink>
-          );
-        })}
-        {canSeeAdmin && (
-          <NavLink to="/admin" title="管理面板" aria-label="管理面板"
-            className={() => `nav-link${loc.pathname.startsWith('/admin') ? ' active' : ''}`}
-            onMouseEnter={() => prefetchRoute('/admin')}
-            onFocus={() => prefetchRoute('/admin')}>
-            <i className={ADMIN_NAV[2]} aria-hidden="true" />
-            <span className="nav-text">管理面板</span>
-          </NavLink>
-        )}
+        {mainNav.map(([to, label, icon]) => (
+          <NavItem key={to} to={to} label={label} icon={icon} onNavigate={onNavigate} />
+        ))}
       </nav>
+      {moreNav.length > 0 && <>
+        <div className="sidebar-group-title">更多</div>
+        <nav className="nav nav-more" aria-label="更多入口">
+          {moreNav.map(([to, label, icon]) => (
+            <NavItem key={to} to={to} label={label} icon={icon} onNavigate={onNavigate} />
+          ))}
+        </nav>
+      </>}
       <div className="sidebar-foot">hywOJ v3</div>
     </aside>
   );
 }
 
-function Topbar() {
+function Topbar({ collapsed, onToggleNav }) {
   const { me, site, refresh } = useApp();
   const loc = useLocation();
-  const [, label, icon] = sectionOf(loc.pathname);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
   // Both counts come from /site, which refresh() re-fetches whenever the
   // shared socket reports a new message or notification. No polling needed.
   const unreadNotif = site?.unread_notifications || 0;
   const unreadMsg = site?.unread_messages || 0;
+  const badge = n => (n > 99 ? '99+' : n);
+  const inContest = loc.pathname.startsWith('/contest/');
+
+  useEffect(() => { setMenuOpen(false); }, [loc.pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onDown = e => { if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false); };
+    const onKey = e => { if (e.key === 'Escape') setMenuOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
 
   async function logout() {
+    setMenuOpen(false);
     await post('/auth/logout', {});
     await refresh();
     window.location.href = '/';
@@ -217,43 +227,77 @@ function Topbar() {
 
   return (
     <header className="topbar">
-      <div className="topbar-inner">
-        <div className="topbar-title">
-          <i className={icon} aria-hidden="true" />
-          <span>{label}</span>
-        </div>
-        <div className="topbar-actions">
-          <ThemeSwitcher />
-          {me ? (
-            <>
-              <Link to="/notifications" className="tb-btn" title="通知中心">
-                <i className="fa-solid fa-bell" aria-hidden="true" />
-                <span className="tb-label">通知</span>
-                {unreadNotif > 0 && <span className="badge-dot">{unreadNotif}</span>}
-              </Link>
-              <Link to="/messages" className="tb-btn" title="私信">
-                <i className="fa-solid fa-envelope" aria-hidden="true" />
-                <span className="tb-label">私信</span>
-                {unreadMsg > 0 && <span className="badge-dot">{unreadMsg}</span>}
-              </Link>
-              <Link to={`/user/${me.uid}`} className="tb-btn user-chip" title="个人中心">
-                <Avatar src={me.avatar} name={me.nickname || me.username} size={22} />
-                <span className="tb-label">个人中心</span>
-              </Link>
-              <button className="tb-btn" onClick={logout} title="退出登录">
-                <i className="fa-solid fa-right-from-bracket" aria-hidden="true" />
-                <span className="tb-label">退出</span>
+      <div className="topbar-left">
+        <button type="button" className="topbar-toggle" onClick={onToggleNav}
+          title={collapsed ? '展开侧栏' : '折叠侧栏'} aria-label={collapsed ? '展开侧栏' : '折叠侧栏'}
+          aria-expanded={!collapsed}>
+          <i className="fa-solid fa-bars" aria-hidden="true" />
+        </button>
+        <Link to="/" className="topbar-brand">
+          <span className="topbar-logo" aria-hidden="true">OJ</span>
+          <span className="topbar-brand-name">hywOJ</span>
+        </Link>
+        {inContest && (
+          <Link to="/contests" className="topbar-back">
+            <i className="fa-solid fa-arrow-left" aria-hidden="true" />返回比赛
+          </Link>
+        )}
+      </div>
+      <div className="topbar-right">
+        <Link to="/search" className="topbar-icon" title="站内搜索" aria-label="站内搜索">
+          <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
+        </Link>
+        <ThemeSwitcher />
+        {me ? (
+          <>
+            <Link to="/notifications" className="topbar-icon" title="通知中心" aria-label="通知中心">
+              <i className="fa-regular fa-bell" aria-hidden="true" />
+              {unreadNotif > 0 && <span className="topbar-badge">{badge(unreadNotif)}</span>}
+            </Link>
+            <Link to="/messages" className="topbar-icon" title="私信" aria-label="私信">
+              <i className="fa-regular fa-envelope" aria-hidden="true" />
+              {unreadMsg > 0 && <span className="topbar-badge">{badge(unreadMsg)}</span>}
+            </Link>
+            <div className="topbar-user-wrap" ref={menuRef}>
+              <button type="button" className={`topbar-user${menuOpen ? ' open' : ''}`}
+                onClick={() => setMenuOpen(o => !o)} aria-haspopup="menu" aria-expanded={menuOpen}>
+                <span className="avatar" aria-hidden="true">{(me.username || 'U').slice(0, 1).toUpperCase()}</span>
+                <span className="topbar-username">{me.username || '我的账号'}</span>
+                <i className="fa-solid fa-caret-down" aria-hidden="true" />
               </button>
-            </>
-          ) : (
-            <>
-              <Link to="/login" className="tb-btn"><i className="fa-solid fa-right-to-bracket" aria-hidden="true" /><span className="tb-label">登录</span></Link>
-              {site?.registration_open !== false && (
-                <Link to="/register" className="tb-btn primary"><i className="fa-solid fa-user-plus" aria-hidden="true" /><span className="tb-label">注册</span></Link>
+              {menuOpen && (
+                <div className="user-menu" role="menu">
+                  <Link className="user-menu-item" role="menuitem" to={`/user/${me.uid}`}>
+                    <i className="fa-solid fa-user" aria-hidden="true" />我的主页
+                  </Link>
+                  <Link className="user-menu-item" role="menuitem" to="/settings">
+                    <i className="fa-solid fa-pen-to-square" aria-hidden="true" />修改资料
+                  </Link>
+                  <Link className="user-menu-item" role="menuitem" to={`/submissions?uid=${me.uid}`}>
+                    <i className="fa-solid fa-paper-plane" aria-hidden="true" />我的提交
+                  </Link>
+                  {['admin', 'senior', 'super'].includes(me.level) && <>
+                    <div className="user-menu-divider" />
+                    <Link className="user-menu-item" role="menuitem" to="/admin">
+                      <i className="fa-solid fa-shield-halved" aria-hidden="true" />管理面板
+                    </Link>
+                  </>}
+                  <div className="user-menu-divider" />
+                  <button type="button" className="user-menu-item" role="menuitem" onClick={logout}>
+                    <i className="fa-solid fa-right-from-bracket" aria-hidden="true" />退出登录
+                  </button>
+                </div>
               )}
-            </>
-          )}
-        </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <Link to="/login" className="topbar-text-btn">登录</Link>
+            {site?.registration_open !== false && (
+              <Link to="/register" className="topbar-text-btn primary">注册</Link>
+            )}
+          </>
+        )}
       </div>
     </header>
   );
@@ -295,6 +339,9 @@ export default function App() {
   const [toasts, setToasts] = useState([]);
   const loc = useLocation();
   const navigate = useNavigate();
+  // 侧栏折叠 / 移动端抽屉：折叠偏好与参考站点一致，存本机 localStorage。
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [navOpen, setNavOpen] = useState(false);
   // The rendered page lags behind the URL until its chunk is ready, so the
   // previous page stays visible under the progress bar during navigation.
   const [displayLoc, setDisplayLoc] = useState(loc);
@@ -315,6 +362,16 @@ export default function App() {
   };
 
   useEffect(() => { refresh(); }, []);
+
+  // Keep the html attribute in sync so first paint (inline script in index.html)
+  // and runtime agree on the collapsed state without a flash.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (collapsed) root.setAttribute('data-sidebar-collapsed', 'true');
+    else root.removeAttribute('data-sidebar-collapsed');
+    try { localStorage.setItem(SIDEBAR_KEY, collapsed ? 'true' : 'false'); } catch { /* storage may be unavailable */ }
+  }, [collapsed]);
+
   // A single socket drives the topbar badges directly: each event carries the
   // recipient's fresh unread count, so we patch /site in place with no extra
   // request. refresh() still runs to keep non-count fields (e.g. /me) current.
@@ -354,6 +411,38 @@ export default function App() {
     return () => { offReady(); offMessage(); };
   }, [me?.uid]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [displayLoc.pathname]);
+
+  // Navigation closes the mobile drawer.
+  useEffect(() => { setNavOpen(false); }, [loc.pathname]);
+
+  // Drawer: lock page scroll and allow Escape to dismiss while open.
+  useEffect(() => {
+    if (!navOpen) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = e => { if (e.key === 'Escape') setNavOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [navOpen]);
+
+  // Leaving the mobile breakpoint drops the drawer so the desktop sidebar
+  // is shown in its persisted state.
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia('(max-width: 900px)');
+    const onChange = e => { if (!e.matches) setNavOpen(false); };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const toggleNav = () => {
+    const mobile = typeof window !== 'undefined' && window.innerWidth <= 900;
+    if (mobile) setNavOpen(o => !o);
+    else setCollapsed(c => !c);
+  };
 
   // Keep the outgoing page mounted, animate a top progress bar, then reveal
   // the new page once its lazy chunk has loaded (with a minimum visible time).
@@ -398,11 +487,12 @@ export default function App() {
   return (
     <ThemeProvider>
     <AppContext.Provider value={ctx}>
-      <div className="app-shell">
+      <div className={`app-shell${navOpen ? ' nav-open' : ''}`}>
         <NavProgress value={progress} />
-        <Sidebar />
+        <Topbar collapsed={collapsed} onToggleNav={toggleNav} />
+        <Sidebar onNavigate={() => setNavOpen(false)} />
+        <div className="nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />
         <div className="content-shell">
-          <Topbar />
           <main className="main-area">
             {/* Page changes are a hard cut: an animation starting from opacity:0
                 can leave the whole page invisible without rAF or during the
@@ -433,6 +523,7 @@ export default function App() {
                     <Route path="/article/:id" element={<Article />} />
                     <Route path="/tickets" element={<Tickets />} />
                     <Route path="/ticket/:id" element={<Ticket />} />
+                    <Route path="/help" element={<Help />} />
                     <Route path="/search" element={<Search />} />
                     <Route path="/teams" element={<Teams />} />
                     <Route path="/teams/new" element={<Teams />} />
@@ -445,7 +536,6 @@ export default function App() {
                     <Route path="/settings" element={<UserPage settings />} />
                     <Route path="/admin" element={<Admin />} />
                     <Route path="/paintboard" element={site?.paint_enabled ? <Paintboard /> : <NotFound />} />
-                    <Route path="/help" element={<DocsLazy />} />
                     <Route path="/terms" element={<DocsLazy />} />
                     <Route path="/privacy" element={<DocsLazy />} />
                     <Route path="/staff" element={<DocsLazy />} />

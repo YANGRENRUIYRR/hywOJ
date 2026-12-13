@@ -1,7 +1,7 @@
 /* 主题切换器 UI。所有颜色来自 ThemeContext 注入的 --ui-* / 语义别名，
  * 深浅色与预设由变量直接决定，这里不再为「深色模式」单独打补丁。 */
 
-.theme-trigger { padding: 7px 11px !important; }
+.theme-trigger { width: 36px; height: 34px; padding: 0 !important; font-size: 15px; }
 
 .theme-section-title { font-size: 13px; font-weight: 700; color: var(--text-2); margin: 6px 0 12px; }
 

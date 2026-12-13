@@ -1,70 +1,63 @@
 @echo off
 setlocal EnableDelayedExpansion
 cd /d "%~dp0"
+
+REM Start only: dependencies and build outputs are produced once by install.cmd.
+REM Use --build / -b to rebuild web/dist after a git pull without reinstalling deps.
+
+REM ---------- Node.js 22 ----------
 if exist "%~dp0.node\node.exe" (
   set "PATH=%~dp0.node;%PATH%"
 ) else (
   where node >nul 2>&1
   if errorlevel 1 (
-    echo [hywOJ] Node.js not found. Please run install.cmd first.
-    exit /b 1
+    echo [hywOJ] ��??? Node.js?????????? install.cmd
+    pause & exit /b 1
   )
   for /f "tokens=1 delims=v." %%a in ('node -v') do set "NODE_MAJOR=%%a"
   if not "!NODE_MAJOR!"=="22" (
-    echo [hywOJ] Node.js 22 LTS is required. Current: !NODE_MAJOR!. Run install.cmd to install local Node 22.
-    exit /b 1
+    echo [hywOJ] ??? Node.js 22 LTS?????? !NODE_MAJOR!???????? install.cmd ?????????? Node 22??
+    pause & exit /b 1
   )
 )
-if not defined HYWOJ_PORT set "HYWOJ_PORT=8000"
-set "HYWOJ_PAINT_VERIFY_TOKEN=hywoj-paint-local"
-set "RUSTUP_HOME=%~dp0.rust\rustup"
-set "CARGO_HOME=%~dp0.rust\cargo"
-set "PATH=%CARGO_HOME%\bin;%PATH%"
-REM Keep deps and build outputs in sync with the current checkout, so install.cmd is only needed once.
-set "MIRROR=%HYWOJ_MIRROR%"
-if "%MIRROR%"=="" set "MIRROR=1"
+
+set "DO_BUILD=0"
 for %%a in (%*) do (
-  if /i "%%a"=="--mirror" set "MIRROR=1"
-  if /i "%%a"=="-m" set "MIRROR=1"
-  if /i "%%a"=="--official" set "MIRROR=0"
-  if /i "%%a"=="-o" set "MIRROR=0"
+  if /i "%%a"=="--build" set "DO_BUILD=1"
+  if /i "%%a"=="-b" set "DO_BUILD=1"
 )
-if "%MIRROR%"=="1" (
-  set "NPM_REGISTRY_FLAG=--registry=https://registry.npmmirror.com"
-) else (
-  set "NPM_REGISTRY_FLAG="
+
+REM ---------- Preflight ----------
+if not defined HYWOJ_PORT set "HYWOJ_PORT=8000"
+set "PORT_IN_USE="
+for /f "tokens=*" %%p in ('netstat -ano ^| findstr /r /c:"LISTENING" ^| findstr /r /c:":!HYWOJ_PORT! "') do set "PORT_IN_USE=1"
+if defined PORT_IN_USE (
+  echo [hywOJ] ??? !HYWOJ_PORT! ?????????????????????��?
+  echo [hywOJ] ?????? http://127.0.0.1:!HYWOJ_PORT!/ ????????????????????? HYWOJ_PORT ???????
+  pause & exit /b 1
 )
-echo [hywOJ] 检查依赖与构建产物（更新后自动重建）…
-pushd "%~dp0server"
-call npm install --no-audit --no-fund --include=dev !NPM_REGISTRY_FLAG!
-if errorlevel 1 ( popd & echo [hywOJ] 后端依赖更新失败 & pause & exit /b 1 )
-popd
-pushd "%~dp0web"
-call npm install --no-audit --no-fund --include=dev !NPM_REGISTRY_FLAG!
-if errorlevel 1 ( popd & echo [hywOJ] 前端依赖更新失败 & pause & exit /b 1 )
-call npm run build
-if errorlevel 1 ( popd & echo [hywOJ] 前端构建失败 & pause & exit /b 1 )
-popd
-REM Prefer a modern MinGW GCC; old Dev-Cpp GCC does not support --high-entropy-va.
-set "GCC_BIN=%USERPROFILE%\scoop\apps\gcc\current\bin\gcc.exe"
-if exist "%GCC_BIN%" (
-  set "PATH=%USERPROFILE%\scoop\apps\gcc\current\bin;%PATH%"
-  set "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=%GCC_BIN%"
-  set "SELF_CONTAINED=%RUSTUP_HOME%\toolchains\stable-x86_64-pc-windows-gnu\lib\rustlib\x86_64-pc-windows-gnu\lib\self-contained"
-  if exist "!SELF_CONTAINED!" set "RUSTFLAGS=!RUSTFLAGS! -L native=!SELF_CONTAINED!"
+if not exist "%~dp0server\node_modules\better-sqlite3\build\Release\better_sqlite3.node" (
+  echo [hywOJ] ???????��?????????????? install.cmd
+  pause & exit /b 1
 )
-where cargo >nul 2>&1
-if errorlevel 1 (
-  echo [hywOJ] Rust 工具链未就绪，请先运行一次 install.cmd
-  pause
-  exit /b 1
+if not exist "%~dp0web\dist\index.html" (
+  if "!DO_BUILD!"=="0" (
+    echo [hywOJ] ?????��?????????????? install.cmd???????? start.cmd --build
+    pause & exit /b 1
+  )
 )
-pushd "%~dp0paintboard"
-call cargo build --release
-if errorlevel 1 ( popd & echo [hywOJ] 画板后端构建失败 & pause & exit /b 1 )
-popd
-rem The winter paintboard child process is managed by the Node server according
-rem to the admin toggle (settings.paint_enabled), so it is not started here.
-set "NODE_ENV=production"
+
+if "!DO_BUILD!"=="1" (
+  echo [hywOJ] ???1???????
+  pushd "%~dp0web"
+  call npm run build
+  if errorlevel 1 ( popd & echo [hywOJ] ????????? & pause & exit /b 1 )
+  popd
+)
+
+REM ---------- Runtime environment ----------
+set "HYWOJ_PAINT_VERIFY_TOKEN=hywoj-paint-local"
+
+echo [hywOJ] ????????http://127.0.0.1:!HYWOJ_PORT!/
 node server\src\index.js
 pause

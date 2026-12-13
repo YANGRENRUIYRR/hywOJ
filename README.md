@@ -17,9 +17,13 @@ start.cmd
 
 浏览器打开 <http://127.0.0.1:8000/>。
 
-> 系统里同时装有其它版本的 Node.js 时，`start.*` 会优先使用 `install.*` 安装在项目本地 `.node/` 中的 Node 22；若未安装本地版本且系统 Node 不是 22，请先运行 `install.*`。
+`install.cmd` 和 `start.cmd` 保存时请**保持** ANSI/GBK 编码，别存成 UTF-8，否则中文提示会错乱。 ——如形
 
-> **`install.*` 只需执行一次。** 之后每次 `start.*` 都会自动执行 `npm install`（含 devDependencies）、前端 `npm run build` 与冬日绘版 `cargo build --release`；因此 `git pull` 更新代码后直接启动即可，无需重新 installer。
+> 系统里同时装有其它版本的 Node.js 时，两个脚本都会优先使用 `install.cmd` 装在项目本地 `.node/` 中的 Node 22；若本地版本缺失且系统 Node 不是 22，`start.cmd` 会提示先运行 `install.cmd`。
+
+> **`install.cmd` 只需执行一次**，它依次完成：下载 Node.js 22 到 `.node/` → `web/` `npm install --include=dev` 并 `npm run build` → `server/` `npm install --ignore-scripts` → 用 `prebuild-install` 取 `better-sqlite3` 预编译模块（无需 VS 生成工具）。
+>
+> 之后 `start.cmd` 只负责启动（`node server\src\index.js`），不再联网安装依赖、也不重复构建。`git pull` 后要刷新前端产物时运行 `start.cmd --build`；冬日绘版后端默认不编译，需要时运行 `install.cmd --paint`。
 
 ### Linux / macOS
 
@@ -36,11 +40,11 @@ bash start.sh
 4. 构建前端到 `web/dist/`，并以 `--release` 编译冬日绘版后端到 `paintboard/target/release/`；
 5. 在启用 systemd 的 Linux 上覆盖写入 `/etc/systemd/system/hywoj.service`，执行 `daemon-reload`、`enable` 并 `restart`，使 OJ 开机自启、异常退出自动拉起。服务单元**直接启动 Node 运行 `server/src/index.js`**（不经过 `start.sh` 的构建步骤，避免重启时重复构建），并自动清理旧版大小写混用的 `hywOJ.service` 单元。无 root/sudo 时改为把单元写到项目根目录的 `hywoj.service` 并提示手动安装。日常更新依赖与构建仍用 `bash start.sh` 手动执行。
 
-**下载镜像**：Windows 脚本（`install.cmd`、`start.cmd`）默认使用国内镜像加速（Node/npm 走 npmmirror，Rust 工具链与 crates.io 走 rsproxy）。Linux / macOS 脚本（`install.sh`、`start.sh`）默认走官方源。Windows 脚本如需改用官方源，运行时加 `--official` 参数或设置环境变量 `HYWOJ_MIRROR=0`：
+**下载镜像**：`install.cmd` 默认使用国内镜像加速（Node/npm 与 `better-sqlite3` 预编译包走 npmmirror，Rust 工具链与 crates.io 走 rsproxy）；`start.cmd` 不联网，因此镜像参数只对 `install.cmd` 有意义。Linux / macOS 脚本（`install.sh`、`start.sh`）默认走官方源。Windows 如需改用官方源，运行时加 `--official` 参数或设置环境变量 `HYWOJ_MIRROR=0`：
 
 ```bat
 install.cmd --official
-start.cmd --official
+install.cmd --paint
 ```
 
 Linux / macOS 脚本如需镜像，可用环境变量单独或组合覆盖某个源：`HYWOJ_NODE_DIST`、`HYWOJ_NPM_REGISTRY`、`HYWOJ_RUSTUP_BASE`、`HYWOJ_CARGO_INDEX`，例如：
