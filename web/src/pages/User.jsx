@@ -80,7 +80,7 @@ export default function UserPage({ settings = false }) {
   if (!data) return <Card>加载中…</Card>;
   const u = data.user;
   return <div className="grid cols-2">
-    <Card title={u.nickname || u.username} extra={<div className="row" style={{ gap: 8 }}>
+    <Card title={u.username} extra={<div className="row" style={{ gap: 8 }}>
       <span className="meta">UID {u.uid}</span>
       {Number(me?.uid) === Number(u.uid) && <Link className="btn sm" to="/settings"><i className="fa-solid fa-gear" aria-hidden="true" /> 个人设置</Link>}
     </div>}>

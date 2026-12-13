@@ -26,7 +26,13 @@ export function registerJudgeRoutes(r) {
     const page = Math.max(1, parseInt(ctx.query.page || '1', 10));
     const size = Math.min(200, Math.max(1, parseInt(ctx.query.size || '20', 10)));
     const total = db.prepare(`SELECT COUNT(*) n FROM submissions ${sql}`).get(...args).n;
-    const rows = db.prepare(`SELECT id,uid,username,problem_id,contest_id,language,status,score,runtime,created_at,hacked,locked,vp FROM submissions ${sql} ORDER BY id DESC LIMIT ? OFFSET ?`).all(...args, size, (page - 1) * size);
+    // 排序固定为“提交时间（id）”，可选按分数/耗时；任何排序都再以 id 兜底，避免同分乱序。
+    const sortKey = String(ctx.query.sort || 'time');
+    const order = sortKey === 'score' ? 'score DESC, id DESC'
+      : sortKey === 'runtime' ? 'runtime ASC, id DESC'
+      : sortKey === 'time_asc' ? 'id ASC'
+      : 'id DESC';
+    const rows = db.prepare(`SELECT id,uid,username,problem_id,contest_id,language,status,score,runtime,created_at,hacked,locked,vp FROM submissions ${sql} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...args, size, (page - 1) * size);
     return ok({ total, page, size, submissions: rows.map(x => submissionView(x)) });
   });
 

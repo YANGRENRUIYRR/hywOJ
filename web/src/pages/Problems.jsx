@@ -1,15 +1,13 @@
-import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { get } from '../api.js';
-import { Card, Pager, Empty } from '../components/Common.jsx';
-
-const DIFFS = ['', '入门', '简单', '中等', '困难', '特别困难', '未知'];
+import { Card, Pager, Empty, DifficultyTag, TagPill } from '../components/Common.jsx';
+import { DIFFICULTY_LEVELS } from '../difficulty.js';
 
 export default function Problems() {
-  const [q, setQ] = useState({ q: '', tag: '', difficulty: '', page: 1, size: 30 });
+  const [q, setQ] = useState({ q: '', tag: '', difficulty: '', page: 1, size: 30, sort: 'id' });
   const [data, setData] = useState({ problems: [], total: 0 });
   const [tags, setTags] = useState([]);
-  const nav = useNavigate();
 
   useEffect(() => { get('/tags').then(r => setTags(r.tags || [])).catch(() => {}); }, []);
   useEffect(() => {
@@ -17,8 +15,8 @@ export default function Problems() {
     get(`/problems?${p}`).then(setData).catch(() => {});
   }, [q]);
 
+  const tagColor = useMemo(() => new Map(tags.map(t => [t.name, t.color])), [tags]);
   const set = k => e => setQ(o => ({ ...o, [k]: e.target.value, page: 1 }));
-  const diffTag = d => ({ '入门': 'green', '简单': 'green', '中等': 'orange', '困难': 'red', '特别困难': 'red' }[d] || 'grey');
 
   return <Card title="题库" extra={<span className="meta">共 {data.total || 0} 道题</span>}>
     <div className="form-row" style={{ marginBottom: 16 }}>
@@ -28,7 +26,13 @@ export default function Problems() {
         {tags.map(t => <option key={t.id} value={t.name}>{t.name}</option>)}
       </select>
       <select className="select" value={q.difficulty} onChange={set('difficulty')}>
-        {DIFFS.map(d => <option key={d} value={d}>{d || '全部难度'}</option>)}
+        <option value="">全部难度</option>
+        {DIFFICULTY_LEVELS.map(d => <option key={d.level} value={d.name}>{d.level === 0 ? d.name : `${d.level} · ${d.name}`}</option>)}
+      </select>
+      <select className="select" value={q.sort} onChange={set('sort')}>
+        <option value="id">按编号</option>
+        <option value="difficulty">按难度</option>
+        <option value="title">按标题</option>
       </select>
     </div>
     {data.problems?.length ? <>
@@ -37,8 +41,10 @@ export default function Problems() {
         <tbody>{data.problems.map(p => <tr key={p.id}>
           <td className="num meta">#{p.id}</td>
           <td><Link to={`/problem/${p.id}`} style={{ fontWeight: 600 }}>{p.title}</Link></td>
-          <td><span className={`tag ${diffTag(p.difficulty)}`}>{p.difficulty}</span></td>
-          <td>{(p.tags || '').split(/[,，]/).filter(Boolean).slice(0, 3).map(t => <span key={t} className="tag grey">{t}</span>)}</td>
+          <td><DifficultyTag value={p.difficulty} /></td>
+          <td>{(p.tags || '').split(/[,，]/).map(s => s.trim()).filter(Boolean).slice(0, 3).map(t => (
+            <TagPill key={t} name={t} color={tagColor.get(t)} />
+          ))}</td>
           <td className="num meta">{(p.time_limit / 1000).toFixed(1)}s</td>
           <td className="num meta">{Math.round(p.memory_limit / 1048576)}MB</td>
         </tr>)}</tbody>

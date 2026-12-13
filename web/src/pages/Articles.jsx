@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { get, post } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Pager, Empty, UserLink } from '../components/Common.jsx';
+import { Card, Modal, MdEditor, Pager, Empty, UserLink } from '../components/Common.jsx';
 import { ArticleExcerpt } from '../components/Markdown.jsx';
 
 const CATS = [['', '全部'], ['solution', '题解'], ['travel', '游记'], ['other', '其他']];
@@ -46,7 +46,8 @@ export default function Articles() {
         <label className="field"><span>分类</span><select className="select" value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))}>{CATS.filter(x => x[0]).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
         <label className="field"><span>关联题目（题解必填）</span><input className="input" type="number" value={form.problem_id} onChange={e => setForm(f => ({ ...f, problem_id: e.target.value }))} /></label>
       </div>
-      <label className="field"><span>正文（Markdown）</span><textarea className="textarea" style={{ minHeight: 320 }} value={form.content} onChange={e => setForm(f => ({ ...f, content: e.target.value }))} /></label>
+      <label className="field"><span>正文</span>
+        <MdEditor value={form.content} onChange={v => setForm(f => ({ ...f, content: v }))} minHeight={320} /></label>
       <div className="meta">题解需要管理员审核后才会对其他用户可见。</div>
       <div className="text-right" style={{ marginTop: 12 }}><button className="btn primary" onClick={create}>发布</button></div>
     </Modal>}

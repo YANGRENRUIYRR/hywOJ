@@ -2,13 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { get, post } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Pager, Empty, UserLink } from '../components/Common.jsx';
-
-const KINDS = [
-  ['other', '其他'], ['permission', '权限变更'], ['problem', '题目完善'],
-  ['publish', '申请进入主题库'], ['contest', '比赛相关'], ['article', '专栏/题解审核'],
-  ['mute', '自请禁言'],
-];
+import { Card, Modal, MdEditor, Pager, Empty, UserLink } from '../components/Common.jsx';
+import { TICKET_KINDS as KINDS, ticketKindLabel, ticketStatusInfo } from '../tickets.js';
 
 export default function Tickets() {
   const { me, toast } = useApp();
@@ -35,8 +30,8 @@ export default function Tickets() {
         <tbody>{data.tickets.map(t => <tr key={t.id}>
           <td className="num">#{t.id}</td>
           <td><Link to={`/ticket/${t.id}`}>{t.title}</Link></td>
-          <td className="meta">{KINDS.find(k => k[0] === t.kind)?.[1] || t.kind}</td>
-          <td><span className={`tag ${t.status === 'open' ? 'green' : 'grey'}`}>{t.status === 'open' ? '处理中' : '已关闭'}</span></td>
+          <td className="meta">{ticketKindLabel(t.kind)}</td>
+          <td><span className={`tag ${ticketStatusInfo(t.status).cls}`}>{ticketStatusInfo(t.status).label}</span></td>
           <td className="meta"><UserLink uid={t.uid} name={t.username} /></td><td className="meta">{t.created_at}</td>
         </tr>)}</tbody>
       </table></div>
@@ -46,7 +41,8 @@ export default function Tickets() {
     {open && <Modal title="新建工单" onClose={() => setOpen(false)}>
       <label className="field"><span>类型</span><select className="select" value={form.kind} onChange={e => setForm(f => ({ ...f, kind: e.target.value }))}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label className="field"><span>标题</span><input className="input" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} /></label>
-      <label className="field"><span>内容</span><textarea className="textarea" style={{ minHeight: 180 }} value={form.content} onChange={e => setForm(f => ({ ...f, content: e.target.value }))} /></label>
+      <label className="field"><span>内容</span>
+        <MdEditor value={form.content} onChange={v => setForm(f => ({ ...f, content: v }))} minHeight={180} /></label>
       {form.kind === 'permission' && <label className="field"><span>{'申请权限（JSON，如 [{"target":"problem","action":"grant"}]）'}</span><textarea className="textarea" style={{ minHeight: 80 }} value={form.perm_items} onChange={e => setForm(f => ({ ...f, perm_items: e.target.value }))} /></label>}
       {['problem', 'problem_improve', 'publish', 'contest'].includes(form.kind) && <label className="field"><span>{form.kind === 'contest' ? '比赛 ID' : '题目 ID'}</span><input className="input" value={form.problem_id} onChange={e => setForm(f => ({ ...f, problem_id: e.target.value }))} /></label>}
       {form.kind === 'article' && <label className="field"><span>文章 ID</span><input className="input" value={form.article_id} onChange={e => setForm(f => ({ ...f, article_id: e.target.value }))} /></label>}

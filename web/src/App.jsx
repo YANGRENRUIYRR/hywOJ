@@ -16,6 +16,8 @@ const ROUTE_LOADERS = {
   '/login': () => import('./pages/Auth.jsx'),
   '/problems': () => import('./pages/Problems.jsx'),
   '/problem': () => import('./pages/Problem.jsx'),
+  '/problem-edit': () => import('./pages/ProblemEdit.jsx'),
+  '/problem-cases': () => import('./pages/ProblemCases.jsx'),
   '/submissions': () => import('./pages/Submissions.jsx'),
   '/submission': () => import('./pages/Submission.jsx'),
   '/contests': () => import('./pages/Contests.jsx'),
@@ -39,6 +41,8 @@ const ROUTE_LOADERS = {
 const Auth = lazy(ROUTE_LOADERS['/login']);
 const Problems = lazy(ROUTE_LOADERS['/problems']);
 const Problem = lazy(ROUTE_LOADERS['/problem']);
+const ProblemEdit = lazy(ROUTE_LOADERS['/problem-edit']);
+const ProblemCases = lazy(ROUTE_LOADERS['/problem-cases']);
 const Submissions = lazy(ROUTE_LOADERS['/submissions']);
 const Submission = lazy(ROUTE_LOADERS['/submission']);
 const Contests = lazy(ROUTE_LOADERS['/contests']);
@@ -191,7 +195,7 @@ function Topbar() {
                 {(site?.unread_messages || 0) > 0 && <span className="badge-dot">{site.unread_messages}</span>}
               </Link>
               <Link to={`/user/${me.uid}`} className="tb-btn user-chip" title="个人中心">
-                <span className="avatar" aria-hidden="true">{(me.nickname || me.username || 'U').slice(0, 1).toUpperCase()}</span>
+                <span className="avatar" aria-hidden="true">{(me.username || 'U').slice(0, 1).toUpperCase()}</span>
                 <span className="tb-label">个人中心</span>
               </Link>
               <button className="tb-btn" onClick={logout} title="退出登录">
@@ -263,19 +267,6 @@ export default function App() {
   useEffect(() => { refresh(); }, []);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [loc.pathname]);
 
-  useEffect(() => {
-    if (!ready || navigator.connection?.saveData) return;
-    const pages = NAV
-      .map(([to]) => to)
-      .filter(to => to !== '/' && (to !== '/paintboard' || site?.paint_enabled));
-    const idle = window.requestIdleCallback || (cb => setTimeout(cb, 1200));
-    const id = idle(() => pages.forEach(prefetchRoute));
-    return () => {
-      if (window.cancelIdleCallback) window.cancelIdleCallback(id);
-      else clearTimeout(id);
-    };
-  }, [ready, site?.paint_enabled]);
-
   const ctx = useMemo(() => ({ me, setMe, site, setSite, refresh, toast, navigate }), [me, site, refresh, toast, navigate]);
 
   if (!ready) return <ThemeProvider><div className="app-shell"><div className="empty"><div className="icon">◌</div>正在加载…</div></div></ThemeProvider>;
@@ -299,6 +290,8 @@ export default function App() {
                     <Route path="/register" element={<Auth mode="register" />} />
                     <Route path="/problems" element={<Problems />} />
                     <Route path="/problem/:pid" element={<Problem />} />
+                    <Route path="/problem/:pid/edit" element={<ProblemEdit />} />
+                    <Route path="/problem/:pid/cases" element={<ProblemCases />} />
                     <Route path="/submit/:pid" element={<Problem ide />} />
                     <Route path="/submissions" element={<Submissions />} />
                     <Route path="/submission/:sid" element={<Submission />} />

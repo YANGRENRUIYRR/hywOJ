@@ -49,7 +49,12 @@ export function registerPaintRoutes(r) {
 
   r.get('/api/admin/paint/status', async ctx => {
     paintAdmin(ctx);
-    return ok(await paintStatus());
+    const st = await paintStatus();
+    // 管理页只需要运行状态与数据规模，路径/进程/端口/内存估算不下发。
+    return ok({
+      enabled: !!st.enabled, running: !!st.running, binary_exists: !!st.binary_exists,
+      data_files: st.data_files || 0, data_bytes: st.data_bytes || 0,
+    });
   });
 
   r.post('/api/admin/paint/enable', async ctx => {

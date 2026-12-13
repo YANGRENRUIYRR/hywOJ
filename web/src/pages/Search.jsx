@@ -41,7 +41,7 @@ export default function Search() {
       <p className="meta">关键字：<b>{q}</b></p>
       <Card title="用户">
         {data?.users?.length ? data.users.map(u => <div key={u.uid} className="post-item">
-          <UserLink uid={u.uid} name={u.username} nickname={u.nickname} />
+          <UserLink uid={u.uid} name={u.username} />
           <div className="meta">UID {u.uid} · {ratingBadge(u.rating)}</div>
         </div>) : <div className="meta">没有匹配的用户</div>}
       </Card>

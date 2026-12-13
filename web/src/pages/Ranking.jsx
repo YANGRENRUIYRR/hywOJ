@@ -38,7 +38,7 @@ export default function Ranking() {
         <thead><tr><th style={{ width: 70 }}>排名</th><th>用户</th><th>等级</th><th>Rating</th><th>历史最高</th><th></th></tr></thead>
         <tbody>{rows.map(r => <tr key={r.uid}>
           <td className={`num rank-${r.rank}`}>{r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</td>
-          <td><Link to={`/user/${r.uid}`}>{r.nickname || r.username}</Link><span className="meta"> @{r.username}</span></td>
+          <td><Link to={`/user/${r.uid}`}>{r.username}</Link></td>
           <td><span style={{ color: r.color, fontWeight: 700 }}>{r.title}</span></td>
           <td className="num"><b style={{ color: r.color }}>{r.rating}</b></td>
           <td className="num meta">{r.rating_max}</td>
@@ -50,7 +50,7 @@ export default function Ranking() {
         <thead><tr><th>排名</th><th>用户</th><th>等级</th><th>总分</th><th>信用</th><th>社区</th><th>比赛</th><th>练习</th><th>成就</th></tr></thead>
         <tbody>{rows.map((r, i) => <tr key={r.uid}>
           <td className="num">{i + 1}</td>
-          <td><Link to={`/user/${r.uid}`}>{r.nickname || r.username}</Link></td>
+          <td><Link to={`/user/${r.uid}`}>{r.username}</Link></td>
           <td><span className={`tag ${r.level?.class || ''}`}>{r.level?.name || '灰名'}</span></td>
           <td className="num"><b>{r.guzhi}</b></td>
           {['credit', 'community', 'contest', 'practice', 'achievement'].map(k => <td key={k} className="num meta">{r.guzhi_detail?.items?.[k] ?? '—'}</td>)}

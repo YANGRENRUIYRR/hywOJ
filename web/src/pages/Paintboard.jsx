@@ -218,7 +218,7 @@ export default function Paintboard() {
     width: BOARD_W * zoom, height: BOARD_H * zoom,
     transform: `translate(${offset.x}px, ${offset.y}px)`,
     imageRendering: 'pixelated', cursor: pan ? 'grabbing' : 'crosshair',
-    border: '1px solid #cfd8e6', boxShadow: '0 8px 32px rgba(30,60,120,.16)', background: '#fff',
+    border: '1px solid var(--border)', boxShadow: 'var(--shadow-hover)', background: 'var(--surface)', color: 'var(--text)',
   };
 
   return (

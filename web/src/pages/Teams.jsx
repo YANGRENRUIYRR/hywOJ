@@ -33,7 +33,7 @@ export default function Teams() {
     {teams.length ? <div className="team-grid">
       {teams.map(t => <div className="team-card" key={t.id}>
         <h3><Link to={`/team/${t.id}`}>{t.name}</Link></h3>
-        <p className="meta">团长 <UserLink uid={t.owner_uid} name={t.owner_name} nickname={t.owner_nickname} /> · 成员 {t.members} · 题目 {t.problems} · 题单 {t.lists} · 比赛 {t.contests}</p>
+        <p className="meta">团长 <UserLink uid={t.owner_uid} name={t.owner_name} /> · 成员 {t.members} · 题目 {t.problems} · 题单 {t.lists} · 比赛 {t.contests}</p>
         <div className="team-desc"><Markdown text={String(t.description || '').slice(0, 200)} /></div>
       </div>)}
     </div> : <Empty text="还没有团队，来创建第一个吧" />}

@@ -7,10 +7,8 @@ import { Card, Modal, Pager, Empty, StatusTag, UserLink } from '../components/Co
 const TABS = [
   ['overview', '概览'], ['users', '用户管理'], ['submissions', '提交与重测'],
   ['discuss', '讨论管理'], ['audits', '题解审核'], ['sandbox', '评测与沙箱'], ['snapshots', '数据快照'],
-  ['update', '更新服务'], ['shift', '编号前移'], ['paint', '冬日绘版'], ['links', '友情链接'], ['settings', '站点设置'],
+  ['update', '更新服务'], ['paint', '冬日绘版'], ['links', '友情链接'], ['settings', '站点设置'],
 ];
-
-const hex = n => '0x' + (Number(n) >>> 0).toString(16).toUpperCase().padStart(4, '0');
 
 export default function Admin() {
   const { me, toast, setSite } = useApp();
@@ -106,17 +104,16 @@ export default function Admin() {
           ))}
         </div> : '加载中…'}
         <div className="divider" />
-        <div className="meta">当前存储掩码：{hex(me?.stored_perm_mask ?? me?.perm_mask ?? 0)} · 有效权限：{me?.level === 'super' ? '全部' : hex(me?.perm_mask || 0)} · 身份：{{ super: '超级管理员', senior: '高级管理', admin: '管理员', user: '普通用户' }[me?.level]}</div>
+        <div className="meta">当前身份：{{ super: '超级管理员', senior: '高级管理', admin: '管理员', user: '普通用户' }[me?.level]}</div>
       </Card>}
 
       {tab === 'users' && <>
         <Card title="用户管理" extra={<input className="input" style={{ width: 220 }} placeholder="搜索用户" value={uq.q} onChange={e => setUq(o => ({ ...o, q: e.target.value, page: 1 }))} onKeyDown={e => e.key === 'Enter' && loadTab('users')} />}>
           <div className="table-wrap"><table className="tbl">
-            <thead><tr><th>UID</th><th>用户名</th><th>身份</th><th>掩码</th><th>Rating</th><th>状态</th><th>操作</th></tr></thead>
+            <thead><tr><th>UID</th><th>用户名</th><th>身份</th><th>Rating</th><th>状态</th><th>操作</th></tr></thead>
             <tbody>{users.users?.map(u => <tr key={u.uid}>
-              <td className="num">{u.uid}</td><td><UserLink uid={u.uid} name={u.username} nickname={u.nickname} /></td>
+              <td className="num">{u.uid}</td><td><UserLink uid={u.uid} name={u.username} /></td>
               <td className="meta">{{ super: '超管', senior: '高级管理', admin: '管理员', user: '普通用户' }[u.level]}</td>
-              <td className="num meta">{hex(u.stored_perm_mask ?? u.perm_mask)}</td>
               <td className="num">{u.rating}</td>
               <td>{u.is_banned ? <span className="tag red">封禁</span> : u.is_muted ? <span className="tag orange">禁言</span> : <span className="tag green">正常</span>}</td>
               <td><div className="row wrap">
@@ -223,11 +220,10 @@ export default function Admin() {
       {tab === 'sandbox' && <div>
         <Card title="评测沙箱" extra={<button className="btn sm" onClick={() => call(() => get('/admin/sandbox-bench').then(r => setSandbox({ ...sandbox, checks: r.checks })), '自检完成')}>运行自检</button>}>
           {sandbox && <>
-            <div className="grid cols-4">
-              <div><div className="meta">后端</div>{sandbox.info?.backend}</div>
-              <div><div className="meta">bwrap</div>{sandbox.info?.bwrap || '未安装'}</div>
-              <div><div className="meta">ojruns</div>{sandbox.info?.runner || '未编译'}</div>
-              <div><div className="meta">队列</div>{sandbox.queued ?? '—'}</div>
+            <div className="grid cols-3">
+              <div><div className="meta">沙箱状态</div>{sandbox.info?.enabled === false ? <span className="tag red">不可用</span> : <span className="tag green">运行正常</span>}</div>
+              <div><div className="meta">等待评测</div>{sandbox.queued ?? '—'}</div>
+              <div><div className="meta">评测并发</div>{sandbox.info?.workers ?? '—'}</div>
             </div>
             <div className="divider" />
             <div className="row wrap">
@@ -286,19 +282,14 @@ export default function Admin() {
       </>}
 
       {tab === 'update' && <div>
-        <Card title="在线更新" extra={<span className="meta">{updateInfo?.head || '—'}</span>}>
-          {updateInfo && <div className="rulebox">
-            仓库：<code>{updateInfo.repo}</code> · 分支：<code>{updateInfo.branch}</code> · 当前提交：<code>{updateInfo.head || '—'}</code><br />
-            本地改动：{updateInfo.dirty || 0} 个 · 重启方式：{updateInfo.restart_mode || 'execv'} · 自动生效：{updateInfo.auto_reload ? '是' : '否'}
-            {updateInfo.error && <div className="err">{updateInfo.error}</div>}
-          </div>}
+        <Card title="在线更新" extra={<span className="meta">当前版本 {updateInfo?.head ? updateInfo.head.slice(0, 7) : '—'}</span>}>
+          <p className="meta">从项目主页拉取最新代码并自动检查、热重载；检查不通过会恢复到更新前的版本。</p>
           <div className="row wrap" style={{ marginTop: 10 }}>
-            <input className="input" style={{ width: 320 }} placeholder="仓库地址（留空用默认）" value={updateForm.repo} onChange={e => setUpdateForm({ ...updateForm, repo: e.target.value })} />
             <input className="input" placeholder="口令：更新服务" value={updateForm.password} onChange={e => setUpdateForm({ ...updateForm, password: e.target.value })} />
             <button className="btn primary" disabled={updateForm.password !== '更新服务'} onClick={async () => {
               try { const r = await post('/admin/update', updateForm); toast('更新任务已启动', 'success'); pollJob('update', r.job); }
               catch (e) { toast(e.message, 'error'); }
-            }}>拉取并同步</button>
+            }}>检查并更新</button>
           </div>
           {job && <div className="rulebox" style={{ marginTop: 10 }}>{job.text}（{job.pct}%）</div>}
         </Card>
@@ -313,30 +304,15 @@ export default function Admin() {
         </Card>
       </div>}
 
-      {tab === 'shift' && <Card title="全站编号前移">
-        <p className="meta">把用户、题目、比赛、提交等编号压紧为连续的 1..N，并同步改写所有引用与磁盘目录。执行前会备份数据库。</p>
-        <div className="row wrap">
-          <input className="input" placeholder="口令：数据前移" value={shiftPw} onChange={e => setShiftPw(e.target.value)} />
-          <button className="btn danger" disabled={shiftPw !== '数据前移'} onClick={async () => {
-            try { const r = await post('/admin/shift-ids', { password: shiftPw }); toast('编号前移完成', 'success'); setShiftPw(''); console.log(r.result); }
-            catch (e) { toast(e.message, 'error'); }
-          }}>执行前移</button>
-        </div>
-      </Card>}
-
       {tab === 'paint' && <>
         <Card title="❄ 冬日绘版 · 运行状态">
           {paintStatus ? <>
             <div className="row wrap" style={{ gap: 12, marginBottom: 12 }}>
               <span className={'tag ' + (paintStatus.enabled ? 'green' : 'grey')}>{paintStatus.enabled ? '已启用' : '已关闭'}</span>
-              <span className={'tag ' + (paintStatus.running ? 'green' : 'red')}>{paintStatus.running ? '后端运行中' : '后端未运行'}</span>
-              {paintStatus.pid && <span className="meta">PID {paintStatus.pid}</span>}
-              <span className="meta">端口 {paintStatus.port}</span>
+              <span className={'tag ' + (paintStatus.running ? 'green' : 'red')}>{paintStatus.running ? '运行中' : '未运行'}</span>
+              <span className="meta">{paintStatus.data_files || 0} 个数据文件 · {((paintStatus.data_bytes || 0) / 1048576).toFixed(2)} MiB</span>
             </div>
-            <div className="meta" style={{ marginBottom: 12 }}>
-              数据目录 {paintStatus.data_dir} · {paintStatus.data_files || 0} 个文件 · {((paintStatus.data_bytes || 0) / 1048576).toFixed(2)} MiB
-              {!paintStatus.binary_exists && ' · ⚠ 后端未编译，请先运行 bash build-paintboard.sh'}
-            </div>
+            {!paintStatus.binary_exists && <div className="errbox" style={{ marginBottom: 12 }}>画板程序尚未就绪，启用前请先联系维护者。</div>}
             <div className="row wrap" style={{ gap: 8, marginBottom: 12 }}>
               {!paintStatus.enabled
                 ? <button className="btn primary" onClick={() => call(async () => {
@@ -354,15 +330,6 @@ export default function Admin() {
                 });
               }}>清零数据库</button>
             </div>
-            {paintStatus.memory && <>
-              <div className="divider" />
-              <div className="meta" style={{ marginBottom: 6 }}>内存估算</div>
-              <div className="meta" style={{ lineHeight: 1.8 }}>
-                画布 {paintStatus.memory.board.width} × {paintStatus.memory.board.height}（{paintStatus.memory.board.pixels.toLocaleString()} 像素）· 单个 WebSocket 消息上限 {(paintStatus.memory.ws_packet_limit_bytes / 1024).toFixed(0)} KB<br />
-                服务端常驻约 {paintStatus.memory.server.estimated_resident_mib} MiB（像素缓冲 {(paintStatus.memory.server.rgba_bytes / 1048576).toFixed(1)} + 影子缓冲 {(paintStatus.memory.server.shadow_rgb_bytes / 1048576).toFixed(1)} MiB，另每次取图约 {(paintStatus.memory.server.transient_snapshot_bytes / 1048576).toFixed(1)} MiB 临时缓冲）<br />
-                浏览器每个标签页约 {paintStatus.memory.browser.estimated_mib} MiB · 磁盘快照保留约 29 MiB
-              </div>
-            </>}
           </> : <div className="meta">加载中…</div>}
         </Card>
         <Card title="❄ 冬日绘版 · Access Key">
@@ -422,13 +389,22 @@ export default function Admin() {
             <option value="1">开放注册</option><option value="0">关闭注册</option>
           </select></label>
         <button className="btn primary" onClick={() => call(() => post('/admin/settings', settings), '设置已保存')}>保存设置</button>
+
         <div className="divider" />
-        <div className="meta">权限系统：2^n 位掩码 · 当前掩码 {hex(me?.perm_mask || 0)} · 数据目录 data/ · 快照目录 run/snapshots/。</div>
+        <h3 style={{ marginTop: 0 }}>全站编号前移</h3>
+        <p className="meta">把用户、题目、比赛、提交等编号压紧为连续的 1..N，并同步改写所有引用；执行前会自动备份数据库。该操作影响面很大，请确认后再执行。</p>
+        <div className="row wrap">
+          <input className="input" placeholder="口令：数据前移" value={shiftPw} onChange={e => setShiftPw(e.target.value)} />
+          <button className="btn danger" disabled={shiftPw !== '数据前移'} onClick={async () => {
+            try { const r = await post('/admin/shift-ids', { password: shiftPw }); toast('编号前移完成', 'success'); setShiftPw(''); console.log(r.result); }
+            catch (e) { toast(e.message, 'error'); }
+          }}>执行前移</button>
+        </div>
       </Card>}
     </div>
 
-    {permUser && permInfo && <Modal title={`权限分配 · ${permUser.username} · ${hex(permInfo.stored_mask ?? permInfo.mask)}`} onClose={() => { setPermUser(null); setPermInfo(null); }} width={640}>
-      <div className="meta" style={{ marginBottom: 10 }}>权限掩码按 2^n 编码：bit0（2^0=1）为超级管理员，只需这一位即隐式拥有全部管理权限；其余位无需标记。带锁的位只有超管能改。</div>
+    {permUser && permInfo && <Modal title={`权限分配 · ${permUser.username}`} onClose={() => { setPermUser(null); setPermInfo(null); }} width={640}>
+      <div className="meta" style={{ marginBottom: 10 }}>勾选即授予对应管理权限；带锁的项目只有超管能改。超级管理员拥有全部权限。</div>
       <div className="grid cols-2">
         {permDefs.sort((a, b) => a.bit - b.bit).map(p => <label key={p.key} className="row" title={p.desc} style={{ opacity: p.super_only && !permInfo.superuser && me?.level !== 'super' ? .55 : 1 }}>
           <input type="checkbox" disabled={(p.super_only && me?.level !== 'super') || (p.key === 'superadmin' && permUser.uid === 1)}
@@ -438,12 +414,12 @@ export default function Admin() {
               const next = e.target.checked ? cur | p.bit : cur & ~p.bit;
               return { ...o, stored_mask: next, mask: next };
             })} />
-          <span>{p.name}</span><span className="meta">2^{Math.log2(p.bit)}</span>
+          <span>{p.name}</span><span className="meta">{p.desc}</span>
         </label>)}
       </div>
       <div className="divider" />
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        <span className="meta">存储掩码：{permInfo.stored_mask ?? permInfo.mask} · {hex(permInfo.stored_mask ?? permInfo.mask)} · 有效权限：{permInfo.superuser ? '全部' : hex(permInfo.mask)}</span>
+        <span className="meta">当前身份：{permInfo.superuser ? '超级管理员（全部权限）' : '按勾选项授权'}</span>
         <button className="btn primary" onClick={() => call(async () => {
           await post(`/admin/users/${permUser.uid}/perms`, { mask: permInfo.stored_mask ?? permInfo.mask });
           setPermUser(null); setPermInfo(null);

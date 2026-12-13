@@ -358,14 +358,14 @@ export function standings(ct, user, { forceFull = false, vpMode = false } = {}) 
 export function listContests(user, { page = 1, size = 20 } = {}) {
   const p = Math.max(1, intOr(page, 1)); const s = Math.min(100, Math.max(1, intOr(size, 20)));
   let rows = db.prepare('SELECT * FROM contests ORDER BY start_time DESC,id DESC').all();
-  if (!user || !(Number(user.uid) === 1 || hasPerm(user, 'contest'))) rows = rows.filter(c => (c.domain || 'public') === 'public');
+  if (!user || !hasPerm(user, 'contest')) rows = rows.filter(c => (c.domain || 'public') === 'public');
   return { total: rows.length, page: p, size: s, contests: rows.slice((p - 1) * s, p * s).map(c => ({ ...c, phase: contestPhase(c) })) };
 }
 
 export function getContest(user, cid) {
   const ct = db.prepare('SELECT * FROM contests WHERE id=?').get(intOr(cid));
   if (!ct) throw new ValueError('比赛不存在');
-  if ((ct.domain || 'public') !== 'public' && !(user && (Number(user.uid) === 1 || hasPerm(user, 'contest') || Number(user.uid) === Number(ct.owner_uid)))) throw new ValueError('比赛不可见');
+  if ((ct.domain || 'public') !== 'public' && !(user && (hasPerm(user, 'contest') || Number(user.uid) === Number(ct.owner_uid)))) throw new ValueError('比赛不可见');
   return ct;
 }
 
@@ -389,7 +389,7 @@ export function createContest(user, data) {
 
 export function updateContest(user, cid, patch) {
   const ct = getContest(user, cid);
-  if (!(Number(user.uid) === 1 || hasPerm(user, 'contest') || Number(user.uid) === Number(ct.owner_uid))) throw new ValueError('只有出题人或比赛管理员可以修改');
+  if (!(hasPerm(user, 'contest') || Number(user.uid) === Number(ct.owner_uid))) throw new ValueError('只有出题人或比赛管理员可以修改');
   const fields = ['title', 'description', 'start_time', 'end_time', 'problem_ids', 'domain', 'rule', 'problem_scores', 'freeze_time', 'penalty_min', 'hack_enabled', 'hack_success_score', 'hack_fail_penalty', 'judge_paused', 'hack_open', 'invite_only', 'require_signup'];
   const sets = [], vals = [];
   for (const k of fields) if (patch[k] !== undefined) {
@@ -407,7 +407,7 @@ export function updateContest(user, cid, patch) {
 
 export function deleteContest(user, cid) {
   const ct = getContest(user, cid);
-  if (!(Number(user.uid) === 1 || hasPerm(user, 'contest') || Number(user.uid) === Number(ct.owner_uid))) throw new ValueError('没有权限');
+  if (!(hasPerm(user, 'contest') || Number(user.uid) === Number(ct.owner_uid))) throw new ValueError('没有权限');
   db.prepare('DELETE FROM contests WHERE id=?').run(cid);
   return true;
 }

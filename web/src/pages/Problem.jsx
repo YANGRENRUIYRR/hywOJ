@@ -6,7 +6,7 @@ import { cpp } from '@codemirror/lang-cpp';
 import { python } from '@codemirror/lang-python';
 import { get, post, del, put } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Empty, useConfirm, TagPicker } from '../components/Common.jsx';
+import { Card, Empty, useConfirm, DifficultyTag, TagPill } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 
 const TEMPLATES = {
@@ -21,17 +21,15 @@ export default function Problem({ ide = false }) {
   const nav = useNavigate();
   const confirm = useConfirm();
   const [p, setP] = useState(null);
+  const [tagColors, setTagColors] = useState({});
   const [lang, setLang] = useState('cpp14');
   const [code, setCode] = useState(TEMPLATES.cpp14);
   const [console, setConsole] = useState('');
   const [busy, setBusy] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
-  const [casesOpen, setCasesOpen] = useState(false);
-  const [cases, setCases] = useState([]);
-  const [editForm, setEditForm] = useState({});
 
-  const load = () => get(`/problems/${pid}`).then(r => { setP(r); setEditForm(r); }).catch(e => toast(e.message, 'error'));
+  const load = () => get(`/problems/${pid}`).then(setP).catch(e => toast(e.message, 'error'));
   useEffect(() => { load(); }, [pid]);
+  useEffect(() => { get('/tags').then(r => setTagColors(Object.fromEntries((r.tags || []).map(t => [t.name, t.color])))).catch(() => {}); }, []);
 
   const extensions = useMemo(() => lang === 'python3' ? [python()] : [cpp()], [lang]);
 
@@ -56,24 +54,6 @@ export default function Problem({ ide = false }) {
       setConsole(`状态：${r.status}   用时：${r.runtime || 0}ms\n${'─'.repeat(40)}\n${r.output}`);
     } catch (e) { setConsole(`错误：${e.message}`); }
     finally { setBusy(false); }
-  }
-
-  async function saveEdit() {
-    try {
-      await put(`/problems/${pid}`, {
-        title: editForm.title, difficulty: editForm.difficulty, tags: editForm.tags,
-        time_limit: editForm.time_limit, memory_limit: editForm.memory_limit, domain: editForm.domain,
-        background: editForm.statement?.background, description: editForm.statement?.description,
-        input_desc: editForm.statement?.input_desc, output_desc: editForm.statement?.output_desc,
-        data_range: editForm.statement?.data_range, hint: editForm.statement?.hint,
-      });
-      toast('已保存', 'success'); setEditOpen(false); load();
-    } catch (e) { toast(e.message, 'error'); }
-  }
-
-  async function openCases() {
-    try { const r = await get(`/problems/${pid}/cases`); setCases(r.cases || []); setCasesOpen(true); }
-    catch (e) { toast(e.message, 'error'); }
   }
 
   if (!p) return <Card><div className="empty">加载中…</div></Card>;
@@ -105,52 +85,24 @@ export default function Problem({ ide = false }) {
   if (!ide) return <div>
     <Card title={`#${p.id} ${p.title}`} extra={<div className="row">
       <span className={`tag ${p.domain === 'public' ? 'green' : 'orange'}`}>{p.domain === 'public' ? '公开' : p.domain === 'link' ? '仅链接' : '隐藏'}</span>
-      <span className="tag grey">{p.difficulty}</span>
-      {me && <Link className="btn sm primary" to={`/submit/${pid}`}>半屏 IDE 提交</Link>}
-      {p.editable && <><button className="btn sm" onClick={() => setEditOpen(true)}>编辑题目</button>
-        <button className="btn sm" onClick={openCases}>测试数据</button>
+      <DifficultyTag value={p.difficulty} />
+      {me && <Link className="btn sm primary" to={`/submit/${pid}`} target="_blank" rel="noreferrer">半屏 IDE 提交</Link>}
+      {p.editable && <><a className="btn sm" href={`/problem/${pid}/edit`} target="_blank" rel="noreferrer">编辑题目</a>
+        <a className="btn sm" href={`/problem/${pid}/cases`} target="_blank" rel="noreferrer">测试数据</a>
         <button className="btn sm" onClick={() => confirm('确定删除这道题？', async () => { await del(`/problems/${pid}`); toast('已删除', 'success'); nav('/problems'); })}>删除</button></>}
     </div>}>
-      <div className="meta" style={{ marginBottom: 14 }}>
-        出题人 <Link to={`/user/${p.owner_uid}`}>UID {p.owner_uid}</Link> · 时间限制 {p.time_limit}ms · 空间限制 {Math.round(p.memory_limit / 1048576)}MB · {p.case_count} 个测试点
+      <div className="row wrap" style={{ marginBottom: 14, gap: 10 }}>
+        <span className="meta">出题人 <Link to={`/user/${p.owner_uid}`}>UID {p.owner_uid}</Link> · 时间限制 {p.time_limit}ms · 空间限制 {Math.round(p.memory_limit / 1048576)}MB · {p.case_count} 个测试点</span>
+        <span>{(p.tags || '').split(/[,，]/).map(t => t.trim()).filter(Boolean).map(t => <TagPill key={t} name={t} color={tagColors[t]} />)}</span>
       </div>
       <div className="md">{statement}</div>
     </Card>
 
-    {editOpen && <Modal title="编辑题目" onClose={() => setEditOpen(false)} width={720}>
-      <div className="form-row">
-        <label className="field"><span>标题</span><input className="input" value={editForm.title || ''} onChange={e => setEditForm(f => ({ ...f, title: e.target.value }))} /></label>
-        <label className="field"><span>难度</span><select className="select" value={editForm.difficulty || ''} onChange={e => setEditForm(f => ({ ...f, difficulty: e.target.value }))}>{['入门', '简单', '中等', '困难', '特别困难'].map(d => <option key={d}>{d}</option>)}</select></label>
-        <label className="field"><span>时间限制 (ms)</span><input className="input" type="number" value={editForm.time_limit || 1000} onChange={e => setEditForm(f => ({ ...f, time_limit: Number(e.target.value) }))} /></label>
-        <label className="field"><span>空间限制 (MB)</span><input className="input" type="number" value={Math.round((editForm.memory_limit || 268435456) / 1048576)} onChange={e => setEditForm(f => ({ ...f, memory_limit: Number(e.target.value) * 1048576 }))} /></label>
-      </div>
-      <label className="field"><span>标签（可搜索选择，或手动输入逗号分隔）</span><TagPicker value={editForm.tags || ''} onChange={v => setEditForm(f => ({ ...f, tags: v }))} /></label>
-      <div className="divider" />
-      {[['background', '题目背景'], ['description', '题目描述'], ['input_desc', '输入格式'], ['output_desc', '输出格式'], ['data_range', '数据范围'], ['hint', '提示']].map(([k, label]) => (
-        <label className="field" key={k}><span>{label}</span>
-          <textarea className="textarea" style={{ minHeight: k === 'description' ? 150 : 70 }} value={editForm.statement?.[k] || ''}
-            onChange={e => setEditForm(f => ({ ...f, statement: { ...f.statement, [k]: e.target.value } }))} /></label>
-      ))}
-      <div className="text-right"><button className="btn primary" onClick={saveEdit}>保存修改</button></div>
-    </Modal>}
-
-    {casesOpen && <Modal title="测试数据管理" onClose={() => setCasesOpen(false)} width={760}>
-      {cases.length ? <div className="table-wrap"><table className="tbl">
-        <thead><tr><th>#</th><th>类型</th><th>时限</th><th>空间</th><th>输入大小</th><th>输出大小</th></tr></thead>
-        <tbody>{cases.map(c => <tr key={c.seq}>
-          <td>{c.seq + 1}</td><td>{c.is_sample ? '样例' : '正式'}</td>
-          <td>{c.time_limit}ms</td><td>{Math.round(c.limit_mem / 1048576)}MB</td>
-          <td>{c.input_size} B</td><td>{c.output_size} B</td>
-        </tr>)}</tbody>
-      </table></div> : <Empty text="还没有测试数据" />}
-      <div className="divider" />
-      <div className="meta">上传测试数据请使用分片上传接口（/api/upload/begin → chunk → finish），或联系管理员导入数据包。</div>
-    </Modal>}
   </div>;
 
   return <div className="split-view">
     <Card title={`#${p.id} ${p.title}`} extra={<Link to={`/problem/${pid}`} className="btn sm">完整题面</Link>}>
-      <div className="meta" style={{ marginBottom: 12 }}>{p.difficulty} · {p.time_limit}ms · {Math.round(p.memory_limit / 1048576)}MB</div>
+      <div className="row" style={{ marginBottom: 12, gap: 8 }}><DifficultyTag value={p.difficulty} /><span className="meta">{p.time_limit}ms · {Math.round(p.memory_limit / 1048576)}MB</span></div>
       <div className="md">{statement}</div>
     </Card>
     <Card title="代码编辑器" className="ide-panel" extra={<div className="row">

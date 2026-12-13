@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, post, put } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, UserLink, Modal } from '../components/Common.jsx';
+import { Card, UserLink, Modal, MdEditor } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
+import { ticketKindLabel, ticketStatusInfo, isTicketClosed } from '../tickets.js';
 
 export default function Ticket() {
   const { id } = useParams();
@@ -45,9 +46,9 @@ export default function Ticket() {
   const t = data.ticket;
   return <div>
     <Card title={`工单 #${t.id} · ${t.title}`} extra={<div className="row">
-      <span className={`tag ${t.status === 'open' ? 'green' : 'grey'}`}>{t.status === 'open' ? '处理中' : '已关闭'}</span>
+      <span className={`tag ${ticketStatusInfo(t.status).cls}`}>{ticketStatusInfo(t.status).label}</span>
       {data.can_author_edit && <button className="btn sm" onClick={() => { setEditForm({ title: t.title, content: t.content }); setEditOpen(true); }}>修改工单</button>}
-      {['admin', 'senior', 'super'].includes(me?.level) && <button className="btn sm" onClick={() => setStatus(t.status === 'open' ? 'closed' : 'open')}>{t.status === 'open' ? '关闭工单' : '重新打开'}</button>}
+      {['admin', 'senior', 'super'].includes(me?.level) && <button className="btn sm" onClick={() => setStatus(isTicketClosed(t.status) ? 'open' : 'closed')}>{isTicketClosed(t.status) ? '重新打开' : '关闭工单'}</button>}
       {['permission', 'perm'].includes(t.kind) && me?.perms?.ticket && <button className="btn sm primary" onClick={async () => {
         try { const r = await post(`/tickets/${id}/approve-perm`, {}); toast(r.message, 'success'); load(); }
         catch (e) { toast(e.message, 'error'); }
@@ -61,14 +62,14 @@ export default function Ticket() {
         catch (e) { toast(e.message, 'error'); }
       }}>通过文章审核</button>}
     </div>}>
-      <div className="meta" style={{ marginBottom: 12 }}><UserLink uid={t.uid} name={t.username} /> · {t.created_at} · 类型 {t.kind}
+      <div className="meta" style={{ marginBottom: 12 }}><UserLink uid={t.uid} name={t.username} /> · {t.created_at} · 类型 {ticketKindLabel(t.kind)}
         {t.author_edited_at && <> · 发布者修改于 {t.author_edited_at}</>}
         {data.can_author_edit === false && Number(me?.uid) === Number(t.uid) && <> · 本工单今天已修改过，明天可再次修改</>}
       </div>
       <Markdown text={t.content} mentions quickLinks />
       {data.parent && <div className="rulebox" style={{ marginTop: 10 }}>
         母工单：<Link to={`/ticket/${data.parent.id}`}>#{data.parent.id} {data.parent.title}</Link>
-        <span className="tag">{data.parent.status === 'open' ? '待处理' : data.parent.status === 'closed' ? '已关闭' : '处理中'}</span>
+        <span className={`tag ${ticketStatusInfo(data.parent.status).cls}`}>{ticketStatusInfo(data.parent.status).label}</span>
       </div>}
       {(data.children?.length > 0 || me) && <>
         <div className="divider" />
@@ -78,7 +79,7 @@ export default function Ticket() {
             <span className="tag grey">{data.children?.length || 0}</span>
           </div>
           {data.children?.map(c => <div key={c.id} className="ticket-child-row">
-            <span className="col"><Link to={`/ticket/${c.id}`}>#{c.id} {c.title}</Link> <span className="tag">{c.status === 'open' ? '待处理' : c.status === 'processing' ? '处理中' : '已关闭'}</span></span>
+            <span className="col"><Link to={`/ticket/${c.id}`}>#{c.id} {c.title}</Link> <span className={`tag ${ticketStatusInfo(c.status).cls}`}>{ticketStatusInfo(c.status).label}</span></span>
             <button className="btn sm ghost" onClick={() => unlinkChild(c.id)}><i className="fa-solid fa-link-slash" aria-hidden="true" /> 解除</button>
           </div>)}
           {me && <div className="row wrap ticket-child-form">
@@ -96,7 +97,7 @@ export default function Ticket() {
         <Markdown text={r.content} mentions quickLinks />
       </div>)}
       {me && <><div className="divider" />
-        <textarea className="textarea" placeholder="写下回复…（支持 Markdown）" value={content} onChange={e => setContent(e.target.value)} />
+        <MdEditor value={content} onChange={setContent} minHeight={130} placeholder="写下回复…" />
         <div className="text-right" style={{ marginTop: 10 }}><button className="btn primary" onClick={reply} disabled={!content.trim()}>回复</button></div>
       </>}
     </Card>
@@ -105,8 +106,8 @@ export default function Ticket() {
       <p className="meta">每张工单每天只能修改一次；这里只修改标题和正文，类型与关联项保持不变。</p>
       <label className="field"><span>标题</span>
         <input className="input" maxLength={200} value={editForm.title} onChange={e => setEditForm(f => ({ ...f, title: e.target.value }))} /></label>
-      <label className="field"><span>正文（支持 Markdown）</span>
-        <textarea className="textarea" rows={12} value={editForm.content} onChange={e => setEditForm(f => ({ ...f, content: e.target.value }))} /></label>
+      <label className="field"><span>正文</span>
+        <MdEditor value={editForm.content} onChange={v => setEditForm(f => ({ ...f, content: v }))} minHeight={220} /></label>
       <div className="text-right"><button className="btn primary" onClick={saveEdit}>保存修改</button></div>
     </Modal>}
   </div>;

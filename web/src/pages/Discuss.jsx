@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { get, post } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Pager, Empty, UserLink } from '../components/Common.jsx';
+import { Card, Modal, MdEditor, Pager, Empty, UserLink } from '../components/Common.jsx';
 
 const BOARDS = [['', '全部'], ['academic', '学术'], ['problem', '题目'], ['notice', '站务']];
 
@@ -41,7 +41,8 @@ export default function Discuss() {
       <label className="field"><span>板块</span><select className="select" value={form.board} onChange={e => setForm(f => ({ ...f, board: e.target.value }))}>{BOARDS.filter(x => x[0]).filter(([k]) => k !== 'notice' || ['admin', 'senior', 'super'].includes(me?.level)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       {form.board === 'problem' && <label className="field"><span>题目编号</span><input className="input" type="number" value={form.problem_id} onChange={e => setForm(f => ({ ...f, problem_id: e.target.value }))} /></label>}
       <label className="field"><span>标题</span><input className="input" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} /></label>
-      <label className="field"><span>内容（支持 Markdown，@用户名 可通知）</span><textarea className="textarea" style={{ minHeight: 180 }} value={form.content} onChange={e => setForm(f => ({ ...f, content: e.target.value }))} /></label>
+      <label className="field"><span>内容（@用户名 可通知）</span>
+        <MdEditor value={form.content} onChange={v => setForm(f => ({ ...f, content: v }))} minHeight={200} /></label>
       <div className="text-right"><button className="btn primary" onClick={create}>发布</button></div>
     </Modal>}
   </Card>;

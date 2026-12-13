@@ -62,7 +62,7 @@ export default function Contest() {
     </Card>
 
     <Card title="题目">
-      {(data.settings.pids || []).map((pid, i) => <div key={pid} style={{ padding: '8px 0', borderBottom: '1px solid #f0f3f8' }}>
+      {(data.settings.pids || []).map((pid, i) => <div key={pid} style={{ padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
         <b style={{ color: 'var(--primary)' }}>{String.fromCharCode(65 + i)}.</b> <Link to={`/problem/${pid}`}>题目 #{pid}</Link>
         <span className="meta" style={{ marginLeft: 12 }}>满分 {data.settings.scores[pid] || 100}</span>
       </div>)}
