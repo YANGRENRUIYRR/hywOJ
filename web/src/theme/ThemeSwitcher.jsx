@@ -11,12 +11,15 @@ export default function ThemeSwitcher() {
   const { preset, mode, scheme, setPreset, setMode, presets } = useTheme();
   const [open, setOpen] = useState(false);
   const previewScheme = scheme;
+  // 顶栏只露图标，当前配色 / 显示模式通过 title 与弹层里的选中态呈现。
+  const presetLabel = presets?.[preset]?.meta?.label || '默认';
+  const modeLabel = (MODES.find(m => m.value === mode) || MODES[0]).label;
 
   return (
     <>
-      <button className="tb-btn theme-trigger" onClick={() => setOpen(true)} title="界面主题" aria-label="界面主题">
+      <button className="tb-btn theme-trigger" onClick={() => setOpen(true)}
+        title={`界面主题（当前：${presetLabel} · ${modeLabel}）`} aria-label={`界面主题，当前 ${presetLabel} · ${modeLabel}`}>
         <i className="fa-solid fa-palette" />
-        <span className="tb-label">主题</span>
       </button>
       {open && (
         <div className="modal-mask" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
