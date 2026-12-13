@@ -288,13 +288,18 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (!pathname.startsWith('/api/')) {
+    // The paintboard page does not exist while the feature is disabled. Serve
+    // the SPA shell so the client can render its NotFound page, but report a
+    // real 404 status for crawlers and direct navigation.
+    const paintboardClosed = pathname === '/paintboard' && !paintEnabled();
+    const status = paintboardClosed ? 404 : 200;
     const index = path.join(WEB_DIST, 'index.html');
     if (fs.existsSync(index)) {
       const stat = fs.statSync(index);
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': stat.size, 'Cache-Control': 'no-cache' });
+      res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': stat.size, 'Cache-Control': 'no-cache' });
       fs.createReadStream(index).pipe(res);
     } else {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end('<!doctype html><h1>hywOJ</h1><p>前端尚未构建，请先运行 install 脚本。</p>');
     }
     return;

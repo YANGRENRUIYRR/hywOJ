@@ -436,7 +436,7 @@ export default function App() {
                     <Route path="/user/:uid" element={<UserPage />} />
                     <Route path="/settings" element={<UserPage settings />} />
                     <Route path="/admin" element={<Admin />} />
-                    <Route path="/paintboard" element={<Paintboard />} />
+                    <Route path="/paintboard" element={site?.paint_enabled ? <Paintboard /> : <NotFound />} />
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                 </Suspense>
