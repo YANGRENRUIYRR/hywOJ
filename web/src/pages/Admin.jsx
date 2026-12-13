@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, get, post, put, del } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Pager, Empty, Loading, StatusTag, UserLink, DifficultyTag } from '../components/Common.jsx';
+import { Card, Modal, Pager, Empty, Loading, LoadError, StatusTag, UserLink, DifficultyTag } from '../components/Common.jsx';
 import { ticketKindLabel, ticketStatusInfo } from '../tickets.js';
 
 const TABS = [
@@ -24,6 +24,9 @@ export default function Admin() {
   const [tab, setTabState] = useState(sp.get('tab') || 'overview');
   const setTab = k => { setTabState(k); setSp(k === 'overview' ? {} : { tab: k }, { replace: true }); };
   const [loaded, setLoaded] = useState({});
+  // Per-tab load failures (e.g. 403) must surface as an error state; leaving
+  // loaded[t] false forever would keep the spinner up for denied tabs.
+  const [loadErrors, setLoadErrors] = useState({});
   const [overview, setOverview] = useState(null);
   const [users, setUsers] = useState({ users: [], total: 0 });
   const [uq, setUq] = useState({ q: '', page: 1 });
@@ -75,6 +78,7 @@ export default function Admin() {
   useEffect(() => { if (isAdmin) get('/me/permissions').then(d => setPermDefs(d.permissions)).catch(() => {}); }, [isAdmin]);
 
   async function loadTab(t) {
+    setLoadErrors(prev => { if (!prev[t]) return prev; const next = { ...prev }; delete next[t]; return next; });
     try {
       if (t === 'overview') setOverview(await get('/admin/overview'));
       if (t === 'users') setUsers(await get(`/admin/users?q=${encodeURIComponent(uq.q)}&page=${uq.page}`));
@@ -102,7 +106,10 @@ export default function Admin() {
       if (t === 'links') setLinks((await get('/admin/links')).links || []);
       if (t === 'settings') setSettings((await get('/admin/settings')).settings || {});
       setLoaded(prev => ({ ...prev, [t]: true }));
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) {
+      setLoadErrors(prev => ({ ...prev, [t]: e }));
+      toast(e.message, 'error');
+    }
   }
 
   // 题目管理列表：分页/筛选都直接把新条件传进来，不依赖 setTimeout 里的旧状态。
@@ -146,6 +153,7 @@ export default function Admin() {
     </Card>
 
     <div>
+      {loadErrors[tab] ? <Card><LoadError error={loadErrors[tab]} onRetry={() => loadTab(tab)} /></Card> : <>
       {tab === 'overview' && <Card title="站点概览">
         {overview ? <div className="grid cols-4">
           {[['用户', overview.users], ['题目', overview.problems], ['提交', overview.submissions], ['比赛', overview.contests],
@@ -745,6 +753,7 @@ export default function Admin() {
           }}>执行前移</button>
         </div>
       </Card>}
+      </>}
     </div>
 
     {permUser && permInfo && <Modal title={`权限分配 · ${permUser.username}`} onClose={() => { setPermUser(null); setPermInfo(null); }} width={640}>
