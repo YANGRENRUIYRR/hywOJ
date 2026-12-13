@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { ensurePaintRunning } from './core/paint-process.js';
 
 export const PAINT_PORT = parseInt(process.env.HYWOJ_PAINT_PORT || '8775', 10);
 
@@ -6,7 +7,16 @@ function upstream(pathname, search) {
   return { host: '127.0.0.1', port: PAINT_PORT, path: pathname + (search || '') };
 }
 
-export function proxyPaintRequest(req, res, url) {
+async function ensureReady() {
+  // ensurePaintRunning never rejects, but guard the proxy path so a future
+  // change can never leave a request hanging or an unhandled rejection.
+  try { await ensurePaintRunning(); } catch { /* continue and let proxy fail normally */ }
+}
+
+export async function proxyPaintRequest(req, res, url) {
+  // Self-heal: if the feature is enabled but the child died, bring it back
+  // before forwarding, otherwise every board request fails until manual action.
+  await ensureReady();
   const target = upstream(url.pathname.replace(/^\/paint-api/, ''), url.search);
   const headers = { ...req.headers };
   delete headers.host;
@@ -23,7 +33,9 @@ export function proxyPaintRequest(req, res, url) {
   req.pipe(proxyReq);
 }
 
-export function proxyPaintUpgrade(req, socket, head, pathname, search) {
+export async function proxyPaintUpgrade(req, socket, head, pathname, search) {
+  // Same self-heal for WebSocket upgrades (the live drawing channel).
+  await ensureReady();
   const target = upstream(pathname.replace(/^\/paint-api/, ''), search);
   const headers = { ...req.headers };
   delete headers.host;
