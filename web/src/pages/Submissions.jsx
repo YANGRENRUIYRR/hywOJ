@@ -4,12 +4,14 @@ import { get } from '../api.js';
 import { Card, Pager, StatusTag, Empty, UserLink } from '../components/Common.jsx';
 
 const STATUSES = ['', 'AC', 'WA', 'TLE', 'MLE', 'OLE', 'CE', 'RE', 'PENDING', 'JUDGING'];
+// Server fixes this page size; the client never sends it as a query param.
+const PAGE_SIZE = 20;
 
 export default function Submissions() {
   const [sp, setSp] = useSearchParams();
   const [q, setQ] = useState({
     uid: sp.get('uid') || '', pid: sp.get('pid') || '', status: sp.get('status') || '',
-    username: '', page: 1, size: 30,
+    username: '', page: 1,
   });
   const [data, setData] = useState({ submissions: [], total: 0 });
 
@@ -42,7 +44,7 @@ export default function Submissions() {
           <td className="meta">{s.created_at}</td>
         </tr>)}</tbody>
       </table></div>
-      <Pager page={q.page} size={q.size} total={data.total} onChange={page => setQ(o => ({ ...o, page }))} />
+      <Pager page={q.page} size={PAGE_SIZE} total={data.total} onChange={page => setQ(o => ({ ...o, page }))} />
     </> : <Empty text="没有符合条件的提交" />}
   </Card>;
 }

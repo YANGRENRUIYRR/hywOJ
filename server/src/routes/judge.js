@@ -24,7 +24,8 @@ export function registerJudgeRoutes(r) {
     else if (ctx.query.vp !== 'all') where.push('COALESCE(vp,0)=0');
     const sql = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const page = Math.max(1, parseInt(ctx.query.page || '1', 10));
-    const size = Math.min(200, Math.max(1, parseInt(ctx.query.size || '20', 10)));
+    // Page size is fixed by the server; client-supplied size is ignored.
+    const size = 20;
     const total = db.prepare(`SELECT COUNT(*) n FROM submissions ${sql}`).get(...args).n;
     const rows = db.prepare(`SELECT id,uid,username,problem_id,contest_id,language,status,score,runtime,created_at,hacked,locked,vp FROM submissions ${sql} ORDER BY id DESC LIMIT ? OFFSET ?`).all(...args, size, (page - 1) * size);
     return ok({ total, page, size, submissions: rows.map(x => submissionView(x)) });

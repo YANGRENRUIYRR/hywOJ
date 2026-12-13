@@ -12,7 +12,8 @@ export function registerMessageRoutes(r) {
     const u = needLogin(ctx);
     const peer = db.prepare('SELECT * FROM users WHERE uid=?').get(parseId(ctx, 'uid'));
     if (!peer) fail('用户不存在', 404);
-    return ok({ peer: publicUser(peer), ...messagesWith(u.uid, peer.uid, { page: ctx.query.page }) });
+    // Page size is fixed by the server; client-supplied size is ignored.
+    return ok({ peer: publicUser(peer), ...messagesWith(u.uid, peer.uid, { page: ctx.query.page, size: 50 }) });
   });
   r.post('/api/messages/send', ctx => {
     const u = needLogin(ctx);

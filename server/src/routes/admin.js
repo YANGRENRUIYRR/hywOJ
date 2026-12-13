@@ -103,7 +103,7 @@ export function registerAdminRoutes(r) {
     return ok({ ok: true });
   });
 
-  r.get('/api/admin/users', ctx => { needPerm(ctx, 'ticket'); return ok(listUsers({ q: ctx.query.q, page: ctx.query.page, size: ctx.query.size })); });
+  r.get('/api/admin/users', ctx => { needPerm(ctx, 'ticket'); return ok(listUsers({ q: ctx.query.q, page: ctx.query.page, size: 20 })); });
 
   r.get('/api/admin/users/:uid/perms', ctx => {
     needPerm(ctx, 'grant');

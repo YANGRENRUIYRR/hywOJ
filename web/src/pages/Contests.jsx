@@ -13,7 +13,7 @@ export default function Contests() {
   const [form, setForm] = useState({ title: '', description: '', start_time: '', end_time: '', problem_ids: '', rule: 'ioi', rated: false, hack_enabled: false, require_signup: false, invite_only: false });
 
   useEffect(() => { get('/contests/rules').then(r => setRules(r.rules || [])); }, []);
-  useEffect(() => { get(`/contests?page=${page}&size=20`).then(setData).catch(() => {}); }, [page]);
+  useEffect(() => { get(`/contests?page=${page}`).then(setData).catch(() => {}); }, [page]);
 
   async function create() {
     try {

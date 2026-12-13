@@ -5,16 +5,18 @@ import { useApp } from '../context.jsx';
 import { Card, Modal, Pager, Empty, UserLink } from '../components/Common.jsx';
 
 const BOARDS = [['', '全部'], ['academic', '学术'], ['problem', '题目'], ['notice', '站务']];
+// Server fixes this page size; the client never sends it as a query param.
+const PAGE_SIZE = 20;
 
 export default function Discuss() {
   const { me, toast } = useApp();
   const [board, setBoard] = useState('');
-  const [q, setQ] = useState({ page: 1, size: 30 });
+  const [q, setQ] = useState({ page: 1 });
   const [data, setData] = useState({ posts: [], total: 0 });
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ board: 'academic', title: '', content: '', problem_id: '' });
 
-  useEffect(() => { get(`/discussions?board=${board}&page=${q.page}&size=${q.size}`).then(setData).catch(() => {}); }, [board, q.page]);
+  useEffect(() => { get(`/discussions?board=${board}&page=${q.page}`).then(setData).catch(() => {}); }, [board, q.page]);
 
   async function create() {
     try { const r = await post('/discussions', { ...form, problem_id: Number(form.problem_id) || 0 }); setOpen(false); toast('发布成功', 'success'); window.location.href = `/discussion/${r.id}`; }
@@ -34,7 +36,7 @@ export default function Discuss() {
           <td className="meta"><UserLink uid={p.uid} name={p.username} /></td><td className="num meta">{p.replies}</td><td className="meta">{p.created_at}</td>
         </tr>)}</tbody>
       </table></div>
-      <Pager page={q.page} size={q.size} total={data.total} onChange={page => setQ(o => ({ ...o, page }))} />
+      <Pager page={q.page} size={PAGE_SIZE} total={data.total} onChange={page => setQ(o => ({ ...o, page }))} />
     </> : <Empty text="还没有帖子" />}
 
     {open && <Modal title="发布帖子" onClose={() => setOpen(false)}>

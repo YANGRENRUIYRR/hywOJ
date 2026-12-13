@@ -17,7 +17,7 @@ export default function Tickets() {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ kind: 'other', title: '', content: '', perm_items: '', problem_id: '', article_id: '' });
 
-  useEffect(() => { get(`/tickets?page=${page}&size=20`).then(setData).catch(() => {}); }, [page]);
+  useEffect(() => { get(`/tickets?page=${page}`).then(setData).catch(() => {}); }, [page]);
 
   async function create() {
     try {

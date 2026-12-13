@@ -14,8 +14,11 @@ import { intOr } from '../util.js';
 
 export function registerContentRoutes(r) {
   // Discussion
-  r.get('/api/discussions', ctx => ok(listDiscussions({ board: ctx.query.board, problemId: ctx.query.problem_id, page: ctx.query.page, size: ctx.query.size })));
-  r.get('/api/discussions/:id', ctx => ok(getDiscussion(parseId(ctx, 'id'), { page: ctx.query.page, size: ctx.query.size })));
+  r.get('/api/discussions', ctx => ok(listDiscussions({
+    board: ctx.query.board, problemId: ctx.query.problem_id, page: ctx.query.page,
+    size: ctx.query.preview === '1' ? 5 : 20,
+  })));
+  r.get('/api/discussions/:id', ctx => ok(getDiscussion(parseId(ctx, 'id'), { page: ctx.query.page, size: 50 })));
   r.post('/api/discussions', ctx => { const u = needLogin(ctx); return ok({ id: createDiscussion(u, ctx.body) }, { status: 201 }); });
   r.post('/api/discussions/:id/reply', ctx => { const u = needLogin(ctx); return ok({ id: replyDiscussion(u, parseId(ctx, 'id'), ctx.body.content) }, { status: 201 }); });
   r.post('/api/discussions/:id/pin', ctx => { needPerm(ctx, 'discuss'); pinDiscussion(ctx.user, parseId(ctx, 'id'), ctx.body.pinned !== false); return ok({ ok: true }); });
@@ -28,7 +31,7 @@ export function registerContentRoutes(r) {
   r.get('/api/articles', ctx => {
     const u = ctx.user;
     const mgr = u && (Number(u.uid) === 1 || hasPerm(u, 'solution'));
-    return ok(listArticles({ category: ctx.query.category, q: ctx.query.q, page: ctx.query.page, size: ctx.query.size, includeHidden: !!ctx.query.all && !!mgr }));
+    return ok(listArticles({ category: ctx.query.category, q: ctx.query.q, page: ctx.query.page, size: 20, includeHidden: !!ctx.query.all && !!mgr }));
   });
   r.get('/api/articles/:id', async ctx => {
     const id = parseId(ctx, 'id');
@@ -50,9 +53,9 @@ export function registerContentRoutes(r) {
   });
 
   // Tickets
-  r.get('/api/tickets', ctx => { const u = needLogin(ctx); return ok(listTickets(u, { status: ctx.query.status, page: ctx.query.page, size: ctx.query.size, mine: ctx.query.mine === '1' })); });
+  r.get('/api/tickets', ctx => { const u = needLogin(ctx); return ok(listTickets(u, { status: ctx.query.status, page: ctx.query.page, size: 20, mine: ctx.query.mine === '1' })); });
   r.get('/api/tickets/:id', ctx => {
-    const u = needLogin(ctx); const d = getTicket(u, parseId(ctx, 'id'), { page: ctx.query.page, size: ctx.query.size });
+    const u = needLogin(ctx); const d = getTicket(u, parseId(ctx, 'id'), { page: ctx.query.page, size: 50 });
     d.can_author_edit = Number(u.uid) === Number(d.ticket.uid) && ticketAuthorEditAvailable(d.ticket);
     return ok(d);
   });
@@ -81,7 +84,7 @@ export function registerContentRoutes(r) {
   r.del('/api/tickets/:id', ctx => { const u = needLogin(ctx); deleteTicket(u, parseId(ctx, 'id')); return ok({ ok: true }); });
 
   // Problem lists
-  r.get('/api/problem-lists', ctx => ok(listProblemLists(ctx.user, { page: ctx.query.page, size: ctx.query.size })));
+  r.get('/api/problem-lists', ctx => ok(listProblemLists(ctx.user, { page: ctx.query.page, size: 50 })));
   r.get('/api/problem-lists/:id', ctx => ok(getProblemList(ctx.user, parseId(ctx, 'id'))));
   r.post('/api/problem-lists', ctx => { const u = needLogin(ctx); return ok({ id: createProblemList(u, ctx.body) }, { status: 201 }); });
 }

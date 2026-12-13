@@ -4,9 +4,11 @@ import { get } from '../api.js';
 import { Card, Pager, Empty } from '../components/Common.jsx';
 
 const DIFFS = ['', '入门', '简单', '中等', '困难', '特别困难', '未知'];
+// Server fixes this page size; the client never sends it as a query param.
+const PAGE_SIZE = 20;
 
 export default function Problems() {
-  const [q, setQ] = useState({ q: '', tag: '', difficulty: '', page: 1, size: 30 });
+  const [q, setQ] = useState({ q: '', tag: '', difficulty: '', page: 1 });
   const [data, setData] = useState({ problems: [], total: 0 });
   const [tags, setTags] = useState([]);
   const nav = useNavigate();
@@ -43,7 +45,7 @@ export default function Problems() {
           <td className="num meta">{Math.round(p.memory_limit / 1048576)}MB</td>
         </tr>)}</tbody>
       </table></div>
-      <Pager page={q.page} size={q.size} total={data.total} onChange={page => setQ(o => ({ ...o, page }))} />
+      <Pager page={q.page} size={PAGE_SIZE} total={data.total} onChange={page => setQ(o => ({ ...o, page }))} />
     </> : <Empty text="没有符合条件的题目" />}
   </Card>;
 }

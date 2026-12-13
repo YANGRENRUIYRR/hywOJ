@@ -10,7 +10,10 @@ function requireContestManager(ctx, ct) {
 }
 
 export function registerContestRoutes(r) {
-  r.get('/api/contests', ctx => ok(listContests(ctx.user, { page: ctx.query.page, size: ctx.query.size })));
+  // Page size is server-controlled; the client cannot change it via query.
+  r.get('/api/contests', ctx => ok(listContests(ctx.user, {
+    page: ctx.query.page, size: ctx.query.preview === '1' ? 5 : 20,
+  })));
   r.get('/api/contests/rules', ctx => ok({ rules: CONTEST_RULES.map(([key, label, desc]) => ({ key, label, desc })) }));
 
   r.post('/api/contests', ctx => {

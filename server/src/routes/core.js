@@ -53,7 +53,7 @@ export function registerCoreRoutes(r) {
   r.post('/api/me/password', ctx => { const u = needLogin(ctx); changePassword(u.uid, ctx.body.old_password, ctx.body.new_password); return ok({ ok: true }); });
   r.post('/api/me/pm', ctx => { const u = needLogin(ctx); const message = setPmOff(u.uid, ctx.body.pm_off === true || ctx.body.pm_off === 1 || ctx.body.pm_off === '1'); return ok({ ok: true, message, me: publicUser({ ...u, pm_off: ctx.body.pm_off ? 1 : 0 }) }); });
 
-  r.get('/api/users', ctx => ok(listUsers({ q: ctx.query.q, page: ctx.query.page, size: ctx.query.size })));
+  r.get('/api/users', ctx => ok(listUsers({ q: ctx.query.q, page: ctx.query.page, size: 20 })));
   // Batch lookup for @mentions: returns display info used to colour/link usernames.
   r.get('/api/users/lookup', ctx => {
     const names = [...new Set(String(ctx.query.names || '').split(',').map(s => s.trim()).filter(Boolean))].slice(0, 50);
@@ -75,7 +75,7 @@ export function registerCoreRoutes(r) {
     return ok({ user: publicUser(u), stats, recent });
   });
 
-  r.get('/api/notifications', ctx => { const u = needLogin(ctx); return ok(notifications(u.uid, { page: ctx.query.page, size: ctx.query.size })); });
+  r.get('/api/notifications', ctx => { const u = needLogin(ctx); return ok(notifications(u.uid, { page: ctx.query.page, size: 30 })); });
   r.post('/api/notifications/read', ctx => { const u = needLogin(ctx); markNotificationsRead(u.uid, ctx.body.id); return ok({ ok: true }); });
 
   r.get('/api/tags', ctx => ok({ tags: listTags() }));

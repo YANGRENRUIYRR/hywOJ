@@ -14,7 +14,7 @@ export default function Teams() {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: '', description: '', join_mode: 'open' });
 
-  const load = () => get(`/teams?page=${page}&size=20`).then(d => { setTeams(d.teams || []); setTotal(d.total || 0); setMyTeam(d.my_team || null); }).catch(e => toast(e.message, 'error'));
+  const load = () => get(`/teams?page=${page}`).then(d => { setTeams(d.teams || []); setTotal(d.total || 0); setMyTeam(d.my_team || null); }).catch(e => toast(e.message, 'error'));
   useEffect(() => { load(); }, [page]);
 
   async function create() {

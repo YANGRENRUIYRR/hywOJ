@@ -15,7 +15,7 @@ export default function Ticket() {
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState({ title: '', content: '' });
 
-  const load = () => get(`/tickets/${id}?page=${page}&size=50`).then(setData).catch(e => toast(e.message, 'error'));
+  const load = () => get(`/tickets/${id}?page=${page}`).then(setData).catch(e => toast(e.message, 'error'));
   useEffect(() => { load(); }, [id, page]);
 
   async function linkChild() {

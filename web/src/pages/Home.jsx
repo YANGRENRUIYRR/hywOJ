@@ -20,8 +20,8 @@ export default function Home() {
   const [posts, setPosts] = useState([]);
 
   useEffect(() => {
-    get('/contests?size=5').then(r => setContests(r.contests || [])).catch(() => {});
-    get('/discussions?size=5').then(r => setPosts(r.posts || [])).catch(() => {});
+    get('/contests?preview=1').then(r => setContests(r.contests || [])).catch(() => {});
+    get('/discussions?preview=1').then(r => setPosts(r.posts || [])).catch(() => {});
   }, []);
 
   const c = site?.counts || {};

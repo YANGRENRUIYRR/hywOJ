@@ -21,7 +21,7 @@ function teamView(team, user) {
 
 export function registerTeamRoutes(r) {
   r.get('/api/teams', ctx => ok({
-    ...listTeams({ page: ctx.query.page, size: ctx.query.size }),
+    ...listTeams({ page: ctx.query.page, size: 20 }),
     join_modes: TEAM_JOIN_MODES.map(([value, label]) => ({ value, label })),
     my_team: ctx.user ? teamOfOwner(ctx.user.uid) : null,
   }));

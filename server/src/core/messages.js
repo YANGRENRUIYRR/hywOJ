@@ -100,7 +100,7 @@ export function messagesWith(uid, peerUid, { page = 1, size = 50 } = {}) {
   const p = Math.max(1, intOr(page, 1)); const s = Math.min(200, Math.max(1, intOr(size, 50)));
   const total = db.prepare('SELECT COUNT(*) n FROM private_messages WHERE conversation_id=?').get(c.id).n;
   const messages = db.prepare('SELECT * FROM private_messages WHERE conversation_id=? ORDER BY id DESC LIMIT ? OFFSET ?').all(c.id, s, (p - 1) * s).reverse();
-  return { total, messages };
+  return { total, page: p, size: s, messages };
 }
 
 export function unreadCount(uid) {

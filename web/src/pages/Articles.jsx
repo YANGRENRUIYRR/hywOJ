@@ -15,7 +15,7 @@ export default function Articles() {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ title: '', content: '', category: 'solution', problem_id: '' });
 
-  useEffect(() => { get(`/articles?category=${cat}&page=${page}&size=20`).then(setData).catch(() => {}); }, [cat, page]);
+  useEffect(() => { get(`/articles?category=${cat}&page=${page}`).then(setData).catch(() => {}); }, [cat, page]);
 
   async function create() {
     try { const r = await post('/articles', { ...form, problem_id: Number(form.problem_id) || 0 }); setOpen(false); toast('文章已提交', 'success'); location.href = `/article/${r.id}`; }

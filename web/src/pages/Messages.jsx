@@ -3,7 +3,10 @@ import { Link, useParams } from 'react-router-dom';
 import { get, post, del } from '../api.js';
 import { onSocketMessage } from '../ws.js';
 import { useApp } from '../context.jsx';
-import { Card, Empty, UserLink } from '../components/Common.jsx';
+import { Card, Empty, UserLink, Pager } from '../components/Common.jsx';
+
+// Page size for a conversation is fixed by the server; never sent as a query.
+const CHAT_PAGE_SIZE = 50;
 
 // Show the same timestamp format as the server for optimistic bubbles.
 function nowLabel() {
@@ -20,10 +23,13 @@ export default function Messages() {
   const [content, setContent] = useState('');
   const [peer, setPeer] = useState(null);
   const [blocked, setBlocked] = useState([]);
+  const [page, setPage] = useState(1);
   const listRef = useRef(null);
   const activeUidRef = useRef(uid ? String(uid) : '');
   const chatSeqRef = useRef(0);
   const scrollStateRef = useRef({ key: '', count: 0 });
+  // 'bottom' after opening/sending, 'top' when browsing older pages.
+  const scrollModeRef = useRef('bottom');
 
   function loadConvs() {
     return get('/messages/conversations').then(r => setConvs(r.conversations || [])).catch(() => {});
@@ -31,14 +37,15 @@ export default function Messages() {
 
   // Read from refs so a request started before a conversation switch can never
   // overwrite the messages of the newly selected peer.
-  function loadChat() {
+  function loadChat(pageOverride) {
     const target = activeUidRef.current;
     if (!target) { setChat(null); setPeer(null); return Promise.resolve(); }
+    const wanted = pageOverride || page;
     const seq = ++chatSeqRef.current;
-    return get(`/messages/${target}`).then(r => {
+    return get(`/messages/${target}?page=${wanted}`).then(r => {
       if (seq !== chatSeqRef.current || activeUidRef.current !== target) return;
       setChat(prev => {
-        if (prev && prev.total === r.total
+        if (prev && prev.total === r.total && prev.page === r.page
           && prev.messages?.length === r.messages?.length
           && prev.messages?.[prev.messages.length - 1]?.id === r.messages?.[r.messages.length - 1]?.id) return prev;
         return r;
@@ -61,11 +68,21 @@ export default function Messages() {
     // Force the next chat render to jump to the bottom even when reopening
     // the same conversation (the previous key would otherwise still match).
     scrollStateRef.current = { key: '', count: 0 };
+    scrollModeRef.current = 'bottom';
     setChat(null);
     setPeer(null);
-    if (uid) loadChat();
+    setPage(1);
+    if (uid) loadChat(1);
     return () => { chatSeqRef.current++; };
   }, [uid]);
+
+  function goPage(next) {
+    setPage(next);
+    // Page 1 is the newest; browsing older pages should start at the top.
+    scrollModeRef.current = next === 1 ? 'bottom' : 'top';
+    scrollStateRef.current = { key: '', count: 0 };
+    loadChat(next);
+  }
 
   // Incoming messages arrive over the shared socket, so no polling is needed.
   useEffect(() => {
@@ -73,11 +90,12 @@ export default function Messages() {
     return onSocketMessage(msg => {
       if (msg.type !== 'message') return;
       if (Number(msg.data?.sender_uid) === Number(uid)) {
-        loadChat();
+        // Only pull the newest page; leave the user's history view untouched.
+        if (page === 1) loadChat(1);
         loadConvs();
       }
     });
-  }, [uid]);
+  }, [uid, page]);
 
   // Jump to the bottom on conversation switch, glide there on new messages.
   // useLayoutEffect runs before paint, and a second frame waits for the freshly
@@ -93,9 +111,11 @@ export default function Messages() {
     scrollStateRef.current = { key, count };
     if (!jump && !appended) return undefined;
     let second = 0;
+    const mode = scrollModeRef.current;
     const first = requestAnimationFrame(() => {
       second = requestAnimationFrame(() => {
-        box.scrollTo({ top: box.scrollHeight, behavior: appended ? 'smooth' : 'auto' });
+        if (mode === 'top') box.scrollTo({ top: 0, behavior: 'auto' });
+        else box.scrollTo({ top: box.scrollHeight, behavior: appended ? 'smooth' : 'auto' });
       });
     });
     return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
@@ -117,7 +137,9 @@ export default function Messages() {
     } : c);
     try {
       await post('/messages/send', { to_uid: target, content: text });
-      await loadChat();
+      // Jump back to the newest page so the sent message is visible.
+      if (page !== 1) { setPage(1); scrollModeRef.current = 'bottom'; await loadChat(1); }
+      else await loadChat(1);
       loadConvs();
     } catch (e) {
       setChat(c => c ? {
@@ -160,6 +182,9 @@ export default function Messages() {
             </div>
           </div>)}
         </div>
+        {(chat.total || 0) > CHAT_PAGE_SIZE && <div className="row" style={{ justifyContent: 'center', marginTop: 10 }}>
+          <Pager page={page} size={CHAT_PAGE_SIZE} total={chat.total} onChange={goPage} />
+        </div>}
         <div className="divider" />
         <textarea className="textarea" style={{ minHeight: 80 }} placeholder="输入消息…" value={content} onChange={e => setContent(e.target.value)} onKeyDown={e => { if (e.ctrlKey && e.key === 'Enter') send(); }} />
         <div className="text-right" style={{ marginTop: 8 }}><button className="btn primary" onClick={send} disabled={!content.trim()}>发送（Ctrl+Enter）</button></div>

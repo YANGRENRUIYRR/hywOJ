@@ -11,16 +11,19 @@ const TABS = [
 ];
 
 const hex = n => '0x' + (Number(n) >>> 0).toString(16).toUpperCase().padStart(4, '0');
+// Page size is fixed by the server for all paged lists.
+const PAGE_SIZE = 20;
 
 export default function Admin() {
   const { me, toast, setSite } = useApp();
   const [tab, setTab] = useState('overview');
   const [overview, setOverview] = useState(null);
   const [users, setUsers] = useState({ users: [], total: 0 });
-  const [uq, setUq] = useState({ q: '', page: 1, size: 20 });
+  const [uq, setUq] = useState({ q: '', page: 1 });
   const [subs, setSubs] = useState({ submissions: [], total: 0 });
   const [discuss, setDiscuss] = useState({ posts: [], total: 0 });
-  const [sq, setSq] = useState({ page: 1, size: 30 });
+  const [sq, setSq] = useState({ page: 1 });
+  const [dq, setDq] = useState({ page: 1 });
   const [selected, setSelected] = useState([]);
   const [audits, setAudits] = useState([]);
   const [sandbox, setSandbox] = useState(null);
@@ -51,9 +54,9 @@ export default function Admin() {
   async function loadTab(t) {
     try {
       if (t === 'overview') setOverview(await get('/admin/overview'));
-      if (t === 'users') setUsers(await get(`/admin/users?q=${encodeURIComponent(uq.q)}&page=${uq.page}&size=${uq.size}`));
-      if (t === 'submissions') { setSubs(await get(`/submissions?page=${sq.page}&size=${sq.size}&vp=all`)); setJob(null); }
-      if (t === 'discuss') setDiscuss(await get(`/discussions?page=1&size=100`));
+      if (t === 'users') setUsers(await get(`/admin/users?q=${encodeURIComponent(uq.q)}&page=${uq.page}`));
+      if (t === 'submissions') { setSubs(await get(`/submissions?page=${sq.page}&vp=all`)); setJob(null); }
+      if (t === 'discuss') setDiscuss(await get(`/discussions?page=${dq.page}`));
       if (t === 'audits') setAudits((await get('/admin/audits')).articles || []);
       if (t === 'sandbox') setSandbox(await get('/admin/sandbox'));
       if (t === 'snapshots') setSnapshots((await get('/admin/snapshots')).snapshots || []);
@@ -130,7 +133,7 @@ export default function Admin() {
               </div></td>
             </tr>)}</tbody>
           </table></div>
-          <Pager page={uq.page} size={uq.size} total={users.total} onChange={page => { setUq(o => ({ ...o, page })); loadTab('users'); }} />
+          <Pager page={uq.page} size={PAGE_SIZE} total={users.total} onChange={page => { setUq(o => ({ ...o, page })); loadTab('users'); }} />
         </Card>
         <Card title="批量 UID 操作">
           <div className="row wrap">
@@ -178,7 +181,7 @@ export default function Admin() {
               <td>#{s.problem_id}</td><td><StatusTag value={s.status} /></td><td>{s.score}</td><td className="meta">{s.created_at}</td>
             </tr>)}</tbody>
           </table></div>
-          <Pager page={sq.page} size={sq.size} total={subs.total} onChange={page => { setSq(o => ({ ...o, page })); setTimeout(() => loadTab('submissions'), 0); }} />
+          <Pager page={sq.page} size={PAGE_SIZE} total={subs.total} onChange={page => { setSq(o => ({ ...o, page })); setTimeout(() => loadTab('submissions'), 0); }} />
         </Card>
       </>}
 
@@ -210,6 +213,7 @@ export default function Admin() {
           </tr>)}</tbody>
         </table></div>
         {!discuss.posts?.length && <Empty text="暂无讨论" />}
+        <Pager page={dq.page} size={PAGE_SIZE} total={discuss.total} onChange={page => { setDq(o => ({ ...o, page })); setTimeout(() => loadTab('discuss'), 0); }} />
       </Card>}
 
       {tab === 'audits' && <Card title="待审题解">
