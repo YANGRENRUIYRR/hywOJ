@@ -10,7 +10,7 @@ import {
   renameSelf, adminRenameUser, deactivate, punishments, usersWithIp, uidBulk,
   calcGuzhi, ensureGuzhi, guzhiRank, ratingHistory, contestSolutionBlock,
   resetVp, approvePermTicket, approvePublishTicket,
-  updateProblemList, deleteProblemList, addListItem, removeListItem,
+  updateProblemList, deleteProblemList, addListItem, removeListItem, reorderListItems,
 } from '../core/extra.js';
 import {
   jobCreate, jobProgress, jobFinish, jobSnapshot, buildSnapshot, importSnapshot,
@@ -111,6 +111,11 @@ export function registerExtraRoutes(r) {
   r.post('/api/problem-lists/:id/items', ctx => {
     const u = needLogin(ctx);
     addListItem(u, parseId(ctx, 'id'), ctx.body.problem_id, ctx.body.note);
+    return ok({ ok: true });
+  });
+  r.post('/api/problem-lists/:id/order', ctx => {
+    const u = needLogin(ctx);
+    reorderListItems(u, parseId(ctx, 'id'), ctx.body.ids || []);
     return ok({ ok: true });
   });
   r.del('/api/problem-lists/:id/items/:pid', ctx => {

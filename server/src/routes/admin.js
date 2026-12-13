@@ -7,6 +7,7 @@ import { ok, fail, needLogin, needPerm, parseId } from './router.js';
 import { hasPerm, userRow, manageGuard, PERMISSIONS, SUPER_ONLY_PERMS, setPermMask, permMask, getPermInfo, isSuperUser } from '../auth.js';
 import { maskFromInput, ALL_PERM_MASK, SUPER_ONLY_MASK } from '../permissions.js';
 import { listUsers, publicUser, banUser, muteUser, punish, revokePunish } from '../core/users.js';
+import { autoSettleRatings } from '../core/contests.js';
 
 function childProc(cmd, args, cwd) {
   return new Promise(resolve => {
@@ -32,6 +33,21 @@ function linkInput(body) {
 }
 
 export function registerAdminRoutes(r) {
+  // Admin list management must see all lists, including other users' private ones.
+  r.get('/api/admin/problem-lists', ctx => {
+    needPerm(ctx, 'problem');
+    const lists = db.prepare(`SELECT l.*,
+        (SELECT COUNT(*) FROM problem_list_items i WHERE i.list_id=l.id) AS count
+      FROM problem_lists l ORDER BY l.id DESC`).all();
+    return ok({ lists });
+  });
+  // Manually settle Ratings (recalculate after a contest ends).
+  r.post('/api/admin/settle-ratings', ctx => {
+    needPerm(ctx, 'contest');
+    const n = autoSettleRatings();
+    return ok({ ok: true, settled: n || 0 });
+  });
+
   r.get('/api/admin/overview', ctx => {
     needPerm(ctx, 'ticket');
     const count = q => db.prepare(q).get().n;

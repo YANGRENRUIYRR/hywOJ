@@ -22,6 +22,8 @@ export default function Problem({ ide = false }) {
   const confirm = useConfirm();
   const [p, setP] = useState(null);
   const [tagColors, setTagColors] = useState({});
+  const [myLists, setMyLists] = useState([]);
+  const [listPick, setListPick] = useState('');
   const [lang, setLang] = useState('cpp14');
   const [code, setCode] = useState(TEMPLATES.cpp14);
   const [console, setConsole] = useState('');
@@ -30,6 +32,12 @@ export default function Problem({ ide = false }) {
   const load = () => get(`/problems/${pid}`).then(setP).catch(e => toast(e.message, 'error'));
   useEffect(() => { load(); }, [pid]);
   useEffect(() => { get('/tags').then(r => setTagColors(Object.fromEntries((r.tags || []).map(t => [t.name, t.color])))).catch(() => {}); }, []);
+  useEffect(() => {
+    if (!me) { setMyLists([]); return; }
+    get('/problem-lists')
+      .then(r => setMyLists((r.lists || []).filter(l => Number(l.owner_uid) === Number(me.uid))))
+      .catch(() => {});
+  }, [me?.uid]);
 
   const extensions = useMemo(() => lang === 'python3' ? [python()] : [cpp()], [lang]);
 
@@ -97,6 +105,15 @@ export default function Problem({ ide = false }) {
 
   const tags = (p.tags || '').split(/[,，]/).map(t => t.trim()).filter(Boolean);
 
+  async function addToList() {
+    if (!listPick) return;
+    try {
+      await post(`/problem-lists/${listPick}/items`, { problem_id: Number(pid) });
+      toast('已加入题单', 'success');
+      setListPick('');
+    } catch (e) { toast(e.message, 'error'); }
+  }
+
   if (!ide) return <div className="problem-page">
     <div className="problem-col">
       <Card title={`P${p.id} ${p.title}`} extra={<div className="row wrap">
@@ -128,6 +145,16 @@ export default function Problem({ ide = false }) {
         <div className="row wrap" style={{ gap: 6 }}>
           {tags.map(t => <TagPill key={t} name={t} color={tagColors[t]} />)}
         </div>
+      </Card>}
+
+      {me && <Card title="加入题单" tight>
+        {myLists.length ? <div className="row wrap" style={{ gap: 6 }}>
+          <select className="select" value={listPick} onChange={e => setListPick(e.target.value)}>
+            <option value="">选择题单…</option>
+            {myLists.map(l => <option key={l.id} value={l.id}>L{l.id} {l.title}</option>)}
+          </select>
+          <button className="btn sm primary" disabled={!listPick} onClick={addToList}>加入</button>
+        </div> : <p className="meta" style={{ margin: 0 }}>还没有自己的题单，<Link to="/lists">去新建一个</Link>。</p>}
       </Card>}
 
       <Card title="相关讨论" tight>

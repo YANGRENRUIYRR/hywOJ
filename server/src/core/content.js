@@ -406,7 +406,10 @@ export function getProblemList(user, id) {
   const l = db.prepare('SELECT * FROM problem_lists WHERE id=?').get(intOr(id));
   if (!l) throw new ValueError('题单不存在');
   if (l.domain !== 'public' && Number(user?.uid || 0) !== Number(l.owner_uid)) throw new ValueError('题单不可见');
-  const items = db.prepare('SELECT i.*,p.title,p.difficulty FROM problem_list_items i LEFT JOIN problems p ON p.id=i.problem_id WHERE i.list_id=? ORDER BY i.sort_order,i.id').all(l.id);
+  const items = db.prepare(`SELECT i.*,p.title,p.difficulty,p.tags,p.domain,p.owner_uid,
+      (SELECT username FROM users WHERE uid=p.owner_uid) AS owner_name
+    FROM problem_list_items i LEFT JOIN problems p ON p.id=i.problem_id
+    WHERE i.list_id=? ORDER BY i.sort_order,i.id`).all(l.id);
   return { list: l, items };
 }
 
