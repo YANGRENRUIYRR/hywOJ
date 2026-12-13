@@ -7,7 +7,7 @@ import { Card, Modal, Pager, Empty, Loading, StatusTag, UserLink, DifficultyTag 
 const TABS = [
   ['overview', '概览'], ['problems', '题目管理'], ['users', '用户管理'], ['submissions', '提交与重测'],
   ['discuss', '讨论管理'], ['audits', '题解审核'], ['sandbox', '评测与沙箱'], ['snapshots', '数据快照'],
-  ['update', '更新服务'], ['paint', '冬日绘版'], ['links', '友情链接'], ['settings', '站点设置'],
+  ['update', '更新服务'], ['paint', '冬日绘版'], ['links', '友情链接'], ['site', '站点文案'], ['settings', '站点设置'],
 ];
 
 // Page size is fixed by the server for all paged lists.
@@ -28,6 +28,8 @@ export default function Admin() {
   const [selected, setSelected] = useState([]);
   const [audits, setAudits] = useState([]);
   const [probs, setProbs] = useState({ problems: [], total: 0 });
+  const [quotes, setQuotes] = useState([]);
+  const [quoteForm, setQuoteForm] = useState({ text: '', author: '' });
   const [pq, setPq] = useState({ q: '', page: 1, size: 20, domain: '', difficulty: '' });
   const [sandbox, setSandbox] = useState(null);
   const [snapshots, setSnapshots] = useState([]);
@@ -69,6 +71,7 @@ export default function Admin() {
         setPaintStatus(await get('/admin/paint/status'));
       }
       if (t === 'problems') await loadProblems();
+      if (t === 'site') setQuotes((await get('/quotes')).quotes || []);
       if (t === 'links') setLinks((await get('/admin/links')).links || []);
       if (t === 'settings') setSettings((await get('/admin/settings')).settings || {});
       setLoaded(prev => ({ ...prev, [t]: true }));
@@ -430,6 +433,46 @@ export default function Admin() {
           {loaded.paint && !paintKeys.length && <Empty text="暂无 Access Key" />}
         </Card>
       </>}
+      {tab === 'site' && <Card title="站点文案 · 名人名言"
+        extra={<span className="meta">首页横幅每次随机取一条</span>}>
+        <div className="table-wrap"><table className="tbl">
+          <thead><tr><th style={{ width: 60 }}>编号</th><th>名言</th><th style={{ width: 130 }}>作者</th>
+            <th style={{ width: 160 }}>添加时间</th><th style={{ width: 90 }}>操作</th></tr></thead>
+          <tbody>{quotes.map(q => <tr key={q.id}>
+            <td className="num meta">#{q.id}</td>
+            <td>{q.text}</td>
+            <td className="meta">{q.author || '—'}</td>
+            <td className="meta">{q.created_at || '—'}</td>
+            <td><button className="btn sm danger" onClick={() => {
+              if (!window.confirm('删除这条名言？')) return;
+              call(() => del(`/quotes/${q.id}`), '已删除');
+            }}>删除</button></td>
+          </tr>)}</tbody>
+        </table></div>
+        {!quotes.length && <div className="empty">还没有名言，先在下面加一条。</div>}
+
+        <div className="divider" />
+        <h3 style={{ marginTop: 0 }}>新增名言</h3>
+        <div className="form-row" style={{ alignItems: 'flex-end' }}>
+          <label className="field" style={{ flex: 3, margin: 0 }}><span>名言内容</span>
+            <input className="input" maxLength={500} placeholder="例如：路漫漫其修远兮，吾将上下而求索。"
+              value={quoteForm.text} onChange={e => setQuoteForm(f => ({ ...f, text: e.target.value }))} /></label>
+          <label className="field" style={{ flex: 1, margin: 0 }}><span>作者</span>
+            <input className="input" maxLength={100} placeholder="屈原"
+              value={quoteForm.author} onChange={e => setQuoteForm(f => ({ ...f, author: e.target.value }))} /></label>
+          <div style={{ flex: '0 0 auto' }}>
+            <button className="btn primary" disabled={!quoteForm.text.trim()} onClick={async () => {
+              try {
+                await post('/quotes', quoteForm);
+                setQuoteForm({ text: '', author: '' });
+                toast('已添加', 'success');
+                loadTab('site');
+              } catch (e) { toast(e.message, 'error'); }
+            }}>添加</button>
+          </div>
+        </div>
+      </Card>}
+
       {tab === 'links' && <>
         <Card title="友情链接" extra={<button className="btn sm primary" onClick={() => setLinkForm({ title: '', url: '', sort_order: links.length })}>新增链接</button>}>
           <div className="meta" style={{ marginBottom: 10 }}>首页「友情链接」卡片直接读取这里的配置，保存后立即生效。</div>

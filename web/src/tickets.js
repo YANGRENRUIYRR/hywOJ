@@ -20,11 +20,12 @@ export function ticketKindLabel(kind) {
   return KIND_MAP.get(k) || k || '其他';
 }
 
+// 状态配色：待处理黄、处理中蓝、已完成绿、已驳回红、已关闭灰（v2 语义）
 export const TICKET_STATUS = {
   open: { label: '待处理', cls: 'orange', closed: false },
-  processing: { label: '处理中', cls: 'green', closed: false },
-  done: { label: '已解决', cls: 'green', closed: true },
-  rejected: { label: '已驳回', cls: 'grey', closed: true },
+  processing: { label: '处理中', cls: 'blue', closed: false },
+  done: { label: '已完成', cls: 'green', closed: true },
+  rejected: { label: '已驳回', cls: 'red', closed: true },
   closed: { label: '已关闭', cls: 'grey', closed: true },
 };
 

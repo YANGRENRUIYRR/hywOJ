@@ -1,0 +1,83 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { get, post } from '../api.js';
+import { useApp } from '../context.jsx';
+import { Card, Empty, Pager } from '../components/Common.jsx';
+
+const KINDS = {
+  system: ['系统', 'fa-bullhorn'],
+  reply: ['回复', 'fa-comment-dots'],
+  discussion: ['讨论区', 'fa-comments'],
+  mention: ['提到你', 'fa-at'],
+  ticket: ['工单', 'fa-headset'],
+  message: ['私信', 'fa-envelope'],
+  article: ['题解/专栏', 'fa-newspaper'],
+  audit: ['审核', 'fa-clipboard-check'],
+  contest: ['比赛', 'fa-trophy'],
+  permission: ['权限', 'fa-user-shield'],
+};
+
+// 通知中心（v2 的 /notifications）：全部 / 只看未读，点条目自动标为已读并跳到目标页。
+export default function Notifications() {
+  const { me, toast } = useApp();
+  const nav = useNavigate();
+  const [sp, setSp] = useSearchParams();
+  const [data, setData] = useState({ items: [], total: 0, unread: 0 });
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const unreadOnly = sp.get('unread') === '1';
+
+  const load = () => {
+    if (!me) return;
+    setLoading(true);
+    get(`/notifications?page=${page}&size=30${unreadOnly ? '&unread=1' : ''}`)
+      .then(setData).catch(e => toast(e.message, 'error'))
+      .finally(() => setLoading(false));
+  };
+  useEffect(load, [me?.uid, page, unreadOnly]);
+
+  async function markAll() {
+    try { await post('/notifications/read', {}); toast('已全部标为已读', 'success'); load(); }
+    catch (e) { toast(e.message, 'error'); }
+  }
+
+  async function open(n) {
+    if (!n.is_read) {
+      try { await post('/notifications/read', { id: n.id }); } catch { /* 已读失败不挡跳转 */ }
+    }
+    if (n.link) nav(n.link); else load();
+  }
+
+  if (!me) return <Card><div className="empty">请先登录后查看通知。</div></Card>;
+
+  return <Card title="通知中心" extra={<div className="row wrap">
+    <button className={`btn sm ${unreadOnly ? 'primary' : ''}`}
+      onClick={() => { setPage(1); setSp(unreadOnly ? {} : { unread: '1' }, { replace: true }); }}>
+      只看未读{data.unread ? `（${data.unread}）` : ''}</button>
+    <button className="btn sm" onClick={markAll} disabled={!data.unread}>全部标为已读</button>
+  </div>}>
+    {loading ? <div className="empty">加载中…</div>
+      : data.items?.length ? <>
+        <div className="notif-list">
+          {data.items.map(n => {
+            const [label, icon] = KINDS[n.kind] || ['通知', 'fa-bell'];
+            return <button key={n.id} type="button" className={`notif ${n.is_read ? '' : 'unread'}`} onClick={() => open(n)}>
+              <span className="notif-dot" aria-hidden="true" />
+              <span className="notif-icon"><i className={`fa-solid ${icon}`} aria-hidden="true" /></span>
+              <span className="notif-main">
+                <span className="notif-title">{n.title}</span>
+                {n.body && <span className="notif-body">{n.body}</span>}
+                <span className="notif-meta">
+                  <span className="tag grey">{label}</span>
+                  {n.actor_name && <Link to={`/user/${n.actor_uid}`} onClick={e => e.stopPropagation()}>{n.actor_name}</Link>}
+                  <span className="meta">{n.created_at}</span>
+                </span>
+              </span>
+              {n.link && <i className="fa-solid fa-chevron-right notif-go" aria-hidden="true" />}
+            </button>;
+          })}
+        </div>
+        <Pager page={page} size={30} total={data.total} onChange={setPage} />
+      </> : <Empty text={unreadOnly ? '没有未读通知' : '还没有通知'} />}
+  </Card>;
+}

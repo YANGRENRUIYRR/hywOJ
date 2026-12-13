@@ -1,7 +1,7 @@
 // 难度阶梯（与 web/src/difficulty.js 逐项一致）：
 // 0 = 暂无评定，1 起为 入门、普及- … IOI+（hywOJ v2 的九档）。
 export const DIFFICULTY_LEVELS = [
-  { level: 0, name: '暂无评定', color: '#212121' },
+  { level: 0, name: '暂无评定', color: '#94a3b8' },
   { level: 1, name: '入门', color: '#e53935' },
   { level: 2, name: '普及-', color: '#fb8c00' },
   { level: 3, name: '普及', color: '#fdd835' },
