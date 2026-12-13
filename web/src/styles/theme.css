@@ -36,9 +36,6 @@
 
 /* ---------- Dark mode: bridge hardcoded light backgrounds to theme vars ---------- */
 html[data-theme='dark'] body { background: var(--ui-body-color, var(--bg)); }
-html[data-theme='dark'] .topbar {
-  background: linear-gradient(115deg, var(--primary-dark) 0%, var(--primary) 45%, var(--primary-color-hover, var(--primary)) 100%);
-}
 html[data-theme='dark'] .hero {
   background: linear-gradient(120deg, var(--primary-dark) 0%, var(--primary) 50%, var(--primary-color-hover, var(--primary)) 100%);
   box-shadow: 0 14px 36px rgba(0,0,0,.35);

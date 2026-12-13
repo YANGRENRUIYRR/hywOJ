@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
+import React, { useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { Routes, Route, Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { get, post } from './api.js';
@@ -40,19 +40,9 @@ const NAV = [
   ['/paintboard', '❄ 冬日绘版'],
 ];
 
-function Topbar() {
+function Sidebar() {
   const { me, site, refresh } = useApp();
   const loc = useLocation();
-  const navRef = useRef(null);
-  const activeRef = useRef(null);
-  const [indicator, setIndicator] = useState({ x: 0, w: 0 });
-
-  useEffect(() => {
-    const el = activeRef.current;
-    const box = navRef.current;
-    if (!el || !box) { setIndicator({ x: 0, w: 0 }); return; }
-    setIndicator({ x: el.offsetLeft, w: el.offsetWidth });
-  }, [loc.pathname, me, site]);
 
   async function logout() {
     await post('/auth/logout', {});
@@ -61,40 +51,37 @@ function Topbar() {
   }
 
   return (
-    <header className="topbar">
-      <div className="topbar-inner">
-        <Link to="/" className="brand"><span className="brand-mark">OJ</span> hywOJ</Link>
-        <nav className="nav" ref={navRef}>
-          {NAV.filter(([to]) => to !== '/paintboard' || site?.paint_enabled).map(([to, label]) => {
-            const active = to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(to);
-            return (
-              <NavLink key={to} to={to} className={() => `nav-link${active ? ' active' : ''}`} ref={active ? activeRef : null}>
-                {label}
-              </NavLink>
-            );
-          })}
-          {me && (me.level === 'admin' || me.level === 'senior' || me.level === 'super') && (
-            <NavLink to="/admin" className={() => `nav-link${loc.pathname.startsWith('/admin') ? ' active' : ''}`} ref={loc.pathname.startsWith('/admin') ? activeRef : null}>管理面板</NavLink>
-          )}
-          <motion.span className="nav-indicator" animate={{ x: indicator.x, width: indicator.w }} transition={{ type: 'spring', stiffness: 380, damping: 32 }} />
-        </nav>
-        <div className="topbar-actions">
-          <ThemeSwitcher />
-          {me ? (
-            <>
-              <Link to="/messages" className="tb-btn">私信{(site?.unread_messages || 0) > 0 && <span className="badge-dot">{site.unread_messages}</span>}</Link>
-              <Link to={`/user/${me.uid}`} className="tb-btn">{me.nickname || me.username}</Link>
-              <button className="tb-btn" onClick={logout}>退出</button>
-            </>
-          ) : (
-            <>
-              <Link to="/login" className="tb-btn">登录</Link>
-              {site?.registration_open !== false && <Link to="/register" className="tb-btn primary">注册</Link>}
-            </>
-          )}
-        </div>
+    <aside className="sidebar">
+      <Link to="/" className="brand"><span className="brand-mark">OJ</span><span className="brand-name">hywOJ</span></Link>
+      <nav className="nav">
+        {NAV.filter(([to]) => to !== '/paintboard' || site?.paint_enabled).map(([to, label]) => {
+          const active = to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(to);
+          return (
+            <NavLink key={to} to={to} className={() => `nav-link${active ? ' active' : ''}`}>
+              {label}
+            </NavLink>
+          );
+        })}
+        {me && (me.level === 'admin' || me.level === 'senior' || me.level === 'super') && (
+          <NavLink to="/admin" className={() => `nav-link${loc.pathname.startsWith('/admin') ? ' active' : ''}`}>管理面板</NavLink>
+        )}
+      </nav>
+      <div className="sidebar-actions">
+        <ThemeSwitcher />
+        {me ? (
+          <>
+            <Link to="/messages" className="tb-btn">私信{(site?.unread_messages || 0) > 0 && <span className="badge-dot">{site.unread_messages}</span>}</Link>
+            <Link to={`/user/${me.uid}`} className="tb-btn">{me.nickname || me.username}</Link>
+            <button className="tb-btn" onClick={logout}>退出</button>
+          </>
+        ) : (
+          <>
+            <Link to="/login" className="tb-btn">登录</Link>
+            {site?.registration_open !== false && <Link to="/register" className="tb-btn primary">注册</Link>}
+          </>
+        )}
       </div>
-    </header>
+    </aside>
   );
 }
 
@@ -156,49 +143,51 @@ export default function App() {
     <ThemeProvider>
     <AppContext.Provider value={ctx}>
       <div className="app-shell">
-        <Topbar />
-        <main className="main-area">
-          <AnimatePresence mode="wait">
-            <motion.div key={loc.pathname}
-              variants={pageVariants} initial="initial" animate="animate" exit="exit"
-              transition={{ duration: .28, ease: [0.22, 1, 0.36, 1] }}>
-              <Suspense fallback={<PageFallback />}>
-                <Routes location={loc}>
-                  <Route path="/" element={<Home />} />
-                  <Route path="/login" element={<Auth mode="login" />} />
-                  <Route path="/register" element={<Auth mode="register" />} />
-                  <Route path="/problems" element={<Problems />} />
-                  <Route path="/problem/:pid" element={<Problem />} />
-                  <Route path="/submit/:pid" element={<Problem ide />} />
-                  <Route path="/submissions" element={<Submissions />} />
-                  <Route path="/submission/:sid" element={<Submission />} />
-                  <Route path="/contests" element={<Contests />} />
-                  <Route path="/contest/:cid" element={<Contest />} />
-                  <Route path="/ranking" element={<Ranking />} />
-                  <Route path="/discuss" element={<Discuss />} />
-                  <Route path="/discussion/:id" element={<Discussion />} />
-                  <Route path="/articles" element={<Articles />} />
-                  <Route path="/article/:id" element={<Article />} />
-                  <Route path="/tickets" element={<Tickets />} />
-                  <Route path="/ticket/:id" element={<Ticket />} />
-                  <Route path="/search" element={<Search />} />
-                  <Route path="/teams" element={<Teams />} />
-                  <Route path="/teams/new" element={<Teams />} />
-                  <Route path="/team/:id" element={<Team />} />
-                  <Route path="/team/:id/:tab" element={<Team />} />
-                  <Route path="/messages" element={<Messages />} />
-                  <Route path="/messages/:uid" element={<Messages />} />
-                  <Route path="/user/:uid" element={<UserPage />} />
-                  <Route path="/settings" element={<UserPage settings />} />
-                  <Route path="/admin" element={<Admin />} />
-                  <Route path="/paintboard" element={<Paintboard />} />
-                  <Route path="*" element={<NotFound />} />
-                </Routes>
-              </Suspense>
-            </motion.div>
-          </AnimatePresence>
-        </main>
-        <footer className="footer">hywOJ v3 · Node.js + React SPA · MIT License</footer>
+        <Sidebar />
+        <div className="content-shell">
+          <main className="main-area">
+            <AnimatePresence mode="wait">
+              <motion.div key={loc.pathname}
+                variants={pageVariants} initial="initial" animate="animate" exit="exit"
+                transition={{ duration: .28, ease: [0.22, 1, 0.36, 1] }}>
+                <Suspense fallback={<PageFallback />}>
+                  <Routes location={loc}>
+                    <Route path="/" element={<Home />} />
+                    <Route path="/login" element={<Auth mode="login" />} />
+                    <Route path="/register" element={<Auth mode="register" />} />
+                    <Route path="/problems" element={<Problems />} />
+                    <Route path="/problem/:pid" element={<Problem />} />
+                    <Route path="/submit/:pid" element={<Problem ide />} />
+                    <Route path="/submissions" element={<Submissions />} />
+                    <Route path="/submission/:sid" element={<Submission />} />
+                    <Route path="/contests" element={<Contests />} />
+                    <Route path="/contest/:cid" element={<Contest />} />
+                    <Route path="/ranking" element={<Ranking />} />
+                    <Route path="/discuss" element={<Discuss />} />
+                    <Route path="/discussion/:id" element={<Discussion />} />
+                    <Route path="/articles" element={<Articles />} />
+                    <Route path="/article/:id" element={<Article />} />
+                    <Route path="/tickets" element={<Tickets />} />
+                    <Route path="/ticket/:id" element={<Ticket />} />
+                    <Route path="/search" element={<Search />} />
+                    <Route path="/teams" element={<Teams />} />
+                    <Route path="/teams/new" element={<Teams />} />
+                    <Route path="/team/:id" element={<Team />} />
+                    <Route path="/team/:id/:tab" element={<Team />} />
+                    <Route path="/messages" element={<Messages />} />
+                    <Route path="/messages/:uid" element={<Messages />} />
+                    <Route path="/user/:uid" element={<UserPage />} />
+                    <Route path="/settings" element={<UserPage settings />} />
+                    <Route path="/admin" element={<Admin />} />
+                    <Route path="/paintboard" element={<Paintboard />} />
+                    <Route path="*" element={<NotFound />} />
+                  </Routes>
+                </Suspense>
+              </motion.div>
+            </AnimatePresence>
+          </main>
+          <footer className="footer">hywOJ v3 · Node.js + React SPA · MIT License</footer>
+        </div>
         <Toasts toasts={toasts} remove={id => setToasts(ts => ts.filter(x => x.id !== id))} />
       </div>
     </AppContext.Provider>
