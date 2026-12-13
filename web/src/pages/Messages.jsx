@@ -1,8 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, post, del } from '../api.js';
 import { useApp } from '../context.jsx';
 import { Card, Empty, UserLink } from '../components/Common.jsx';
+
+// Show the same timestamp format as the server for optimistic bubbles.
+function nowLabel() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
 
 export default function Messages() {
   const { uid } = useParams();
@@ -12,19 +19,98 @@ export default function Messages() {
   const [content, setContent] = useState('');
   const [peer, setPeer] = useState(null);
   const [blocked, setBlocked] = useState([]);
+  const listRef = useRef(null);
+  const activeUidRef = useRef(uid ? String(uid) : '');
+  const chatSeqRef = useRef(0);
+  const scrollStateRef = useRef({ key: '', count: 0 });
 
-  const loadConvs = () => get('/messages/conversations').then(r => setConvs(r.conversations || [])).catch(() => {});
-  useEffect(() => { loadConvs(); get('/blocks').then(r => setBlocked(r.blocks || [])).catch(() => {}); }, []);
+  function loadConvs() {
+    return get('/messages/conversations').then(r => setConvs(r.conversations || [])).catch(() => {});
+  }
+
+  // Read from refs so a request started before a conversation switch can never
+  // overwrite the messages of the newly selected peer.
+  function loadChat() {
+    const target = activeUidRef.current;
+    if (!target) { setChat(null); setPeer(null); return Promise.resolve(); }
+    const seq = ++chatSeqRef.current;
+    return get(`/messages/${target}`).then(r => {
+      if (seq !== chatSeqRef.current || activeUidRef.current !== target) return;
+      setChat(prev => {
+        if (prev && prev.total === r.total
+          && prev.messages?.length === r.messages?.length
+          && prev.messages?.[prev.messages.length - 1]?.id === r.messages?.[r.messages.length - 1]?.id) return prev;
+        return r;
+      });
+      setPeer(r.peer);
+      loadConvs();
+    }).catch(e => {
+      if (seq === chatSeqRef.current) toast(e.message, 'error');
+    });
+  }
+
   useEffect(() => {
-    if (!uid) { setChat(null); return; }
-    get(`/messages/${uid}`).then(r => { setChat(r); setPeer(r.peer); }).catch(e => toast(e.message, 'error'));
+    loadConvs();
+    get('/blocks').then(r => setBlocked(r.blocks || [])).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    activeUidRef.current = uid ? String(uid) : '';
+    chatSeqRef.current++;
+    setChat(null);
+    setPeer(null);
+    if (uid) loadChat();
+    return () => { chatSeqRef.current++; };
   }, [uid]);
 
+  // Poll while visible so incoming messages appear without a manual reload.
+  useEffect(() => {
+    if (!uid) return undefined;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') loadChat();
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [uid]);
+
+  // Jump to the bottom on conversation switch, glide there on new messages.
+  useEffect(() => {
+    const box = listRef.current;
+    if (!box || !chat) return;
+    const key = activeUidRef.current;
+    const count = chat.messages?.length || 0;
+    const prev = scrollStateRef.current;
+    if (prev.key !== key) box.scrollTo({ top: box.scrollHeight, behavior: 'auto' });
+    else if (count > prev.count) box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
+    scrollStateRef.current = { key, count };
+  }, [chat]);
+
   async function send() {
-    if (!content.trim()) return;
-    try { await post('/messages/send', { to_uid: Number(uid), content }); setContent(''); loadConvs();
-      const r = await get(`/messages/${uid}`); setChat(r);
-    } catch (e) { toast(e.message, 'error'); }
+    const text = content.trim();
+    if (!text || !uid) return;
+    const target = Number(uid);
+    const tempId = `pending-${Date.now()}`;
+    setContent('');
+    setChat(c => c ? {
+      ...c,
+      total: (c.total || 0) + 1,
+      messages: [...(c.messages || []), {
+        id: tempId, sender_uid: Number(me.uid), receiver_uid: target,
+        content: text, created_at: nowLabel(),
+      }],
+    } : c);
+    try {
+      await post('/messages/send', { to_uid: target, content: text });
+      await loadChat();
+      loadConvs();
+    } catch (e) {
+      setChat(c => c ? {
+        ...c,
+        total: Math.max(0, (c.total || 1) - 1),
+        messages: (c.messages || []).filter(m => m.id !== tempId),
+      } : c);
+      setContent(text);
+      toast(e.message, 'error');
+    }
   }
 
   async function toggleBlock() {
@@ -50,7 +136,7 @@ export default function Messages() {
 
     <Card title={peer ? (peer.nickname || peer.username) : '选择一个会话'} extra={peer && <button className="btn sm" onClick={toggleBlock}>{blocked.some(b => Number(b.blocked_uid) === Number(uid)) ? '解除拉黑' : '拉黑该用户'}</button>}>
       {chat ? <>
-        <div style={{ maxHeight: 460, overflowY: 'auto', paddingRight: 6 }}>
+        <div ref={listRef} style={{ maxHeight: 460, overflowY: 'auto', paddingRight: 6 }}>
           {chat.messages?.map(m => <div key={m.id} style={{ display: 'flex', justifyContent: Number(m.sender_uid) === Number(me.uid) ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
             <div style={{ maxWidth: '72%', padding: '8px 13px', borderRadius: 12, background: Number(m.sender_uid) === Number(me.uid) ? 'var(--primary)' : 'var(--ui-panel-color, var(--bg))', color: Number(m.sender_uid) === Number(me.uid) ? '#fff' : 'var(--text)' }}>
               <div>{m.content}</div><div style={{ fontSize: 11, opacity: .7, marginTop: 3 }}>{m.created_at}</div>
