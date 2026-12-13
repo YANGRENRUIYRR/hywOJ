@@ -232,10 +232,12 @@ function Toasts({ toasts, remove }) {
   );
 }
 
+// 页面切换只做位移+透明度，不叠加 filter: blur()：
+// 模糊会强制新建合成层，在关闭硬件加速 / 无 GPU 的环境里可能整页不绘制。
 const pageVariants = {
-  initial: { opacity: 0, y: 18, filter: 'blur(4px)' },
-  animate: { opacity: 1, y: 0, filter: 'blur(0px)' },
-  exit: { opacity: 0, y: -12, filter: 'blur(3px)' },
+  initial: { opacity: 0, y: 14 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: -8 },
 };
 
 function PageFallback() {
