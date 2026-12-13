@@ -1,0 +1,59 @@
+// One shared socket for the whole SPA. Reconnect with exponential backoff so a
+// dropped connection does not leave private messages silent.
+let socket = null;
+let timer = null;
+let retries = 0;
+let stopped = true;
+const listeners = new Set();
+
+function connect() {
+  if (stopped || socket) return;
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  let ws;
+  try { ws = new WebSocket(`${proto}//${location.host}/api/ws`); }
+  catch { scheduleReconnect(); return; }
+  socket = ws;
+  ws.onopen = () => { retries = 0; };
+  ws.onmessage = e => {
+    let msg;
+    try { msg = JSON.parse(e.data); } catch { return; }
+    for (const fn of [...listeners]) {
+      try { fn(msg); } catch (err) { console.error('[ws] listener failed', err); }
+    }
+  };
+  ws.onclose = () => {
+    if (socket !== ws) return;
+    socket = null;
+    if (!stopped) scheduleReconnect();
+  };
+  ws.onerror = () => { /* onclose handles reconnection. */ };
+}
+
+function scheduleReconnect() {
+  clearTimeout(timer);
+  const delay = Math.min(30000, 1000 * 2 ** retries++);
+  timer = setTimeout(connect, delay);
+}
+
+export function startWebSocket() {
+  if (!stopped && socket) return;
+  stopped = false;
+  clearTimeout(timer);
+  connect();
+}
+
+export function stopWebSocket() {
+  stopped = true;
+  clearTimeout(timer);
+  if (socket) {
+    const ws = socket;
+    socket = null;
+    ws.close();
+  }
+}
+
+export function onSocketMessage(fn) {
+  listeners.add(fn);
+  if (!stopped) connect();
+  return () => listeners.delete(fn);
+}

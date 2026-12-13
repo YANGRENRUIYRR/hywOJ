@@ -19,6 +19,7 @@ import { registerExtraRoutes } from './routes/extra.js';
 import { registerPaintRoutes } from './routes/paint.js';
 import { registerTeamRoutes } from './routes/teams.js';
 import { proxyPaintRequest, proxyPaintUpgrade } from './proxy.js';
+import { wsHub } from './ws.js';
 import { isStaticPath, resolveStaticPath } from './static.js';
 import { paintEnabled, startPaint, stopPaint } from './core/paint-process.js';
 import { failStalePending, pump, judgeQueueStatus } from './core/judge.js';
@@ -359,12 +360,14 @@ server.on('upgrade', (req, socket, head) => {
   try { url = new URL(req.url, `http://${req.headers.host || 'localhost'}`); }
   catch { socket.destroy(); return; }
   if (url.pathname.startsWith('/paint-api/')) proxyPaintUpgrade(req, socket, head, url.pathname, url.search);
+  else if (url.pathname === '/api/ws') wsHub.handleUpgrade(req, socket, head);
   else socket.destroy();
 });
 
 server.requestTimeout = 300000;
 server.headersTimeout = 20000;
 server.listen(PORT, '0.0.0.0', async () => {
+  wsHub.start();
   console.log(`hywOJ v3 (Node.js) running on http://0.0.0.0:${PORT}`);
   console.log('首次访问 / 注册的第一个账号即超级管理员。');
   if (paintEnabled()) {
@@ -379,6 +382,7 @@ let shuttingDown = false;
 async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
+  wsHub.close();
   await stopPaint({ updateSetting: false });
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();

@@ -1,6 +1,7 @@
 import { db } from '../db.js';
 import { nowStr, intOr, ValueError } from '../util.js';
 import { notify, hasAnyPerm, isSuperUser } from '../auth.js';
+import { wsHub } from '../ws.js';
 
 export const ERR_PM_OFF = '对方已关闭私信接收（设置为「不接收私信」），消息未写入、未送达';
 
@@ -66,12 +67,18 @@ export function sendMessage(fromUid, toUid, content, fromName = '') {
   if (isBlocked(b, a)) throw new ValueError('对方已把你拉黑，消息未发送');
   if (pmOffOf(b) && !canBypassPmOff(a)) throw new ValueError(ERR_PM_OFF);
   const c = ensureConversation(a, b);
+  const ts = nowStr();
   const info = db.prepare('INSERT INTO private_messages(conversation_id,sender_uid,receiver_uid,content,is_read,created_at) VALUES(?,?,?,?,0,?)')
-    .run(c.id, a, b, text, nowStr());
+    .run(c.id, a, b, text, ts);
   db.prepare('UPDATE private_conversations SET last_message=?,last_sender_uid=?,updated_at=? WHERE id=?')
-    .run(text.slice(0, 200), a, nowStr(), c.id);
+    .run(text.slice(0, 200), a, ts, c.id);
+  const id = Number(info.lastInsertRowid);
+  wsHub.pushToUser(b, 'message', {
+    id, conversation_id: c.id, sender_uid: a, receiver_uid: b,
+    content: text, created_at: ts,
+  });
   notify(b, 'message', `私信来自 ${fromName || `UID ${a}`}`, text.slice(0, 200), `/messages/${a}`, a, fromName);
-  return Number(info.lastInsertRowid);
+  return id;
 }
 
 export function conversations(uid) {

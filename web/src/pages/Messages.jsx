@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, post, del } from '../api.js';
+import { onSocketMessage } from '../ws.js';
 import { useApp } from '../context.jsx';
 import { Card, Empty, UserLink } from '../components/Common.jsx';
 
@@ -63,13 +64,16 @@ export default function Messages() {
     return () => { chatSeqRef.current++; };
   }, [uid]);
 
-  // Poll while visible so incoming messages appear without a manual reload.
+  // Incoming messages arrive over the shared socket, so no polling is needed.
   useEffect(() => {
     if (!uid) return undefined;
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') loadChat();
-    }, 4000);
-    return () => clearInterval(timer);
+    return onSocketMessage(msg => {
+      if (msg.type !== 'message') return;
+      if (Number(msg.data?.sender_uid) === Number(uid)) {
+        loadChat();
+        loadConvs();
+      }
+    });
   }, [uid]);
 
   // Jump to the bottom on conversation switch, glide there on new messages.

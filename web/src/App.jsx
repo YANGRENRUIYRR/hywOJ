@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { Routes, Route, Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { get, post } from './api.js';
+import { startWebSocket, stopWebSocket, onSocketMessage } from './ws.js';
 import { AppContext, useApp } from './context.jsx';
 import { ThemeProvider } from './theme/ThemeContext.jsx';
 import ThemeSwitcher from './theme/ThemeSwitcher.jsx';
@@ -288,6 +289,13 @@ export default function App() {
   };
 
   useEffect(() => { refresh(); }, []);
+  // A single socket keeps the unread badge in sync; the Messages page listens
+  // to the same connection for incoming chat messages.
+  useEffect(() => {
+    if (!me?.uid) { stopWebSocket(); return undefined; }
+    startWebSocket();
+    return onSocketMessage(msg => { if (msg.type === 'message') refresh(); });
+  }, [me?.uid]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [displayLoc.pathname]);
 
   // Keep the outgoing page mounted, animate a top progress bar, then reveal
