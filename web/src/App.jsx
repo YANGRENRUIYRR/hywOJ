@@ -60,12 +60,25 @@ const Search = lazy(ROUTE_LOADERS['/search']);
 
 // Warm the next page's chunk while the pointer rests on a sidebar link, or
 // during idle time after the first paint. Navigation then feels instant.
-const prefetched = new Set();
+// Store the promise so a route change can wait for the code to be ready.
+const prefetched = new Map();
 function prefetchRoute(path) {
   const loader = ROUTE_LOADERS[path];
-  if (!loader || prefetched.has(path)) return;
-  prefetched.add(path);
-  loader().catch(() => prefetched.delete(path));
+  if (!loader) return Promise.resolve();
+  if (prefetched.has(path)) return prefetched.get(path);
+  const promise = loader().catch(() => { prefetched.delete(path); });
+  prefetched.set(path, promise);
+  return promise;
+}
+
+// Detail and alias paths share a lazy loader with their list page.
+function loaderKeyForPath(pathname) {
+  if (pathname.startsWith('/register')) return '/login';
+  if (pathname === '/submit' || pathname.startsWith('/submit/')) return '/problem';
+  if (pathname.startsWith('/settings')) return '/user';
+  return Object.keys(ROUTE_LOADERS)
+    .filter(k => pathname === k || pathname.startsWith(k + '/'))
+    .sort((a, b) => b.length - a.length)[0] || null;
 }
 
 const NAV = [
@@ -238,6 +251,16 @@ function PageFallback() {
   return <div className="empty"><div className="icon">◌</div>正在加载…</div>;
 }
 
+// Top loading bar shown while the next route's chunk is being prepared.
+function NavProgress({ value }) {
+  return (
+    <div className={`nav-progress${value > 0 ? ' show' : ''}`}
+      role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)}>
+      <div className="nav-progress-bar" style={{ width: `${value}%` }} />
+    </div>
+  );
+}
+
 export default function App() {
   const [me, setMe] = useState(null);
   const [site, setSite] = useState(null);
@@ -245,6 +268,10 @@ export default function App() {
   const [toasts, setToasts] = useState([]);
   const loc = useLocation();
   const navigate = useNavigate();
+  // The rendered page lags behind the URL until its chunk is ready, so the
+  // previous page stays visible under the progress bar during navigation.
+  const [displayLoc, setDisplayLoc] = useState(loc);
+  const [progress, setProgress] = useState(0);
 
   const toast = (text, type = '') => {
     const id = Math.random().toString(36).slice(2);
@@ -261,7 +288,43 @@ export default function App() {
   };
 
   useEffect(() => { refresh(); }, []);
-  useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [loc.pathname]);
+  useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [displayLoc.pathname]);
+
+  // Keep the outgoing page mounted, animate a top progress bar, then reveal
+  // the new page once its lazy chunk has loaded (with a minimum visible time).
+  useEffect(() => {
+    if (loc.key === displayLoc.key) return undefined;
+    let cancelled = false;
+    let filled = false;
+    const started = Date.now();
+    const MIN_VISIBLE_MS = 420;
+
+    setProgress(10);
+    const creep = setInterval(() => {
+      setProgress(p => (p < 82 ? p + 6 : p));
+    }, 45);
+
+    const reveal = () => {
+      if (cancelled || filled) return;
+      filled = true;
+      const remaining = Math.max(0, MIN_VISIBLE_MS - (Date.now() - started));
+      setTimeout(() => {
+        if (cancelled) return;
+        clearInterval(creep);
+        setProgress(100);
+        setTimeout(() => {
+          if (cancelled) return;
+          setDisplayLoc(loc);
+          setProgress(0);
+        }, 110);
+      }, remaining);
+    };
+
+    const key = loaderKeyForPath(loc.pathname);
+    const ready = key ? prefetchRoute(key) : Promise.resolve();
+    ready.then(reveal, reveal);
+    return () => { cancelled = true; clearInterval(creep); };
+  }, [loc, displayLoc.key]);
 
   useEffect(() => {
     if (!ready || navigator.connection?.saveData) return;
@@ -284,16 +347,16 @@ export default function App() {
     <ThemeProvider>
     <AppContext.Provider value={ctx}>
       <div className="app-shell">
+        <NavProgress value={progress} />
         <Sidebar />
         <div className="content-shell">
           <Topbar />
           <main className="main-area">
-            <AnimatePresence mode="wait">
-              <motion.div key={loc.pathname}
-                variants={pageVariants} initial="initial" animate="animate" exit="exit"
-                transition={{ duration: .28, ease: [0.22, 1, 0.36, 1] }}>
+            <motion.div key={displayLoc.pathname}
+              variants={pageVariants} initial="initial" animate="animate"
+              transition={{ duration: .22, ease: [0.22, 1, 0.36, 1] }}>
                 <Suspense fallback={<PageFallback />}>
-                  <Routes location={loc}>
+                  <Routes location={displayLoc}>
                     <Route path="/" element={<Home />} />
                     <Route path="/login" element={<Auth mode="login" />} />
                     <Route path="/register" element={<Auth mode="register" />} />
@@ -325,8 +388,7 @@ export default function App() {
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                 </Suspense>
-              </motion.div>
-            </AnimatePresence>
+            </motion.div>
           </main>
           <footer className="footer">hywOJ v3 · Node.js + React SPA · MIT License</footer>
         </div>

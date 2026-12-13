@@ -74,7 +74,7 @@ export default function Home() {
             </table></div> : <div className="meta">暂无比赛</div>}
           </Card>
           <Card title="最新讨论" extra={<Link to="/discuss" className="meta">更多 →</Link>}>
-            {posts.length ? posts.map(p => <div key={p.id} style={{ padding: '6px 0', borderBottom: '1px solid #f0f3f8' }}>
+            {posts.length ? posts.map(p => <div key={p.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--ui-border-color, var(--border))' }}>
               <Link to={`/discussion/${p.id}`}>{p.title}</Link>
               <span className="meta" style={{ float: 'right' }}><UserLink uid={p.uid} name={p.username} /></span>
             </div>) : <div className="meta">还没有讨论</div>}

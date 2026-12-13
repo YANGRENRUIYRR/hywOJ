@@ -62,7 +62,7 @@ export default function Contest() {
     </Card>
 
     <Card title="题目">
-      {(data.settings.pids || []).map((pid, i) => <div key={pid} style={{ padding: '8px 0', borderBottom: '1px solid #f0f3f8' }}>
+      {(data.settings.pids || []).map((pid, i) => <div key={pid} style={{ padding: '8px 0', borderBottom: '1px solid var(--ui-border-color, var(--border))' }}>
         <b style={{ color: 'var(--primary)' }}>{String.fromCharCode(65 + i)}.</b> <Link to={`/problem/${pid}`}>题目 #{pid}</Link>
         <span className="meta" style={{ marginLeft: 12 }}>满分 {data.settings.scores[pid] || 100}</span>
       </div>)}
@@ -79,7 +79,7 @@ export default function Contest() {
           <td className={`num rank-${r.rank}`}>{r.rank}</td>
           <td><UserLink uid={r.uid} name={r.username} />{r.cheat && <span className="tag red" style={{ marginLeft: 6 }}>作弊</span>}</td>
           {(board.pids || []).map(p => { const c = r.cells[p]; return <td key={p}><span className={c.cls} style={{ display: 'inline-block', minWidth: 34, padding: '2px 5px' }}>{c.score || (c.solved ? '✓' : c.text)}</span></td>; })}
-          <td className="num"><b style={r.cheat ? { color: '#c0392b' } : undefined}>{r.total}</b></td>
+          <td className="num"><b style={r.cheat ? { color: 'var(--ui-error-color, #c0392b)' } : undefined}>{r.total}</b></td>
         </tr>)}</tbody>
       </table></div> : <Empty text={board?.hidden ? '本赛制在比赛期间不公开榜单' : '暂无排行数据'} />}
     </Card>

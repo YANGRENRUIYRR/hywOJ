@@ -218,7 +218,7 @@ export default function Paintboard() {
     width: BOARD_W * zoom, height: BOARD_H * zoom,
     transform: `translate(${offset.x}px, ${offset.y}px)`,
     imageRendering: 'pixelated', cursor: pan ? 'grabbing' : 'crosshair',
-    border: '1px solid #cfd8e6', boxShadow: '0 8px 32px rgba(30,60,120,.16)', background: '#fff',
+    border: '1px solid var(--ui-border-color, var(--border))', boxShadow: '0 8px 32px rgba(30,60,120,.16)', background: 'var(--ui-control-color, var(--card))',
   };
 
   return (
@@ -252,7 +252,7 @@ export default function Paintboard() {
             <span className="meta">Shift+拖拽平移</span>
           </div>
         </div>
-        {site && site.paint_enabled === false && <div className="paint-hint meta" style={{ color: '#c0392b' }}>
+        {site && site.paint_enabled === false && <div className="paint-hint meta" style={{ color: 'var(--ui-error-color, #c0392b)' }}>
           冬日绘版当前已关闭，请联系超级管理员在管理面板启用。
         </div>}
         <div className="paint-hint meta">

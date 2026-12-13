@@ -1,6 +1,19 @@
 /* Theme switcher UI + dark-mode adaption for legacy hardcoded colours. */
 /* All palette values come from --ui-* variables injected by ThemeContext. */
 
+/* Route transition progress bar: stays above the topbar and sidebar. */
+.nav-progress {
+  position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 300;
+  pointer-events: none; opacity: 0; transition: opacity .25s ease;
+}
+.nav-progress.show { opacity: 1; }
+.nav-progress-bar {
+  height: 100%; width: 0;
+  background: var(--ui-primary-color, var(--primary));
+  box-shadow: 0 0 10px var(--ui-primary-color, var(--primary));
+  transition: width .14s ease;
+}
+
 .theme-trigger { padding: 7px 11px !important; }
 
 .theme-section-title { font-size: 13px; font-weight: 700; color: var(--text-2); margin: 6px 0 12px; }
@@ -68,3 +81,11 @@ html[data-theme='dark'] .article-excerpt::after { background: linear-gradient(18
 html[data-theme='dark'] .team-card,
 html[data-theme='dark'] .paint-api-item { background: var(--ui-panel-color, rgba(255,255,255,.04)); }
 html[data-theme='dark'] ::-webkit-scrollbar-thumb { background: var(--ui-scrollbar-thumb-color, #364659); }
+/* KaTeX ships dark glyph colours; invert them so formulas stay legible. */
+html[data-theme='dark'] .katex { color: var(--text); }
+/* Paintboard checkerboard follows the panel colour instead of a fixed light grey. */
+html[data-theme='dark'] .paint-viewport {
+  background-image:
+    linear-gradient(45deg, var(--ui-panel-color, rgba(255,255,255,.05)) 25%, transparent 25%, transparent 75%, var(--ui-panel-color, rgba(255,255,255,.05)) 75%),
+    linear-gradient(45deg, var(--ui-panel-color, rgba(255,255,255,.05)) 25%, transparent 25%, transparent 75%, var(--ui-panel-color, rgba(255,255,255,.05)) 75%);
+}
