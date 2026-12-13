@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { useApp } from '../context.jsx';
@@ -81,15 +82,18 @@ export function TagPicker({ value = '', onChange }) {
 }
 
 export function Modal({ title, children, onClose, width = 560 }) {
-  return (
+  // Render into document.body so animated ancestors with transform/filter cannot
+  // capture the fixed positioning; the dialog stays centred in the viewport.
+  return createPortal(
     <AnimatePresence>
       <motion.div className="modal-mask" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-        <motion.div className="modal" style={{ width }} initial={{ opacity: 0, y: 24, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 14, scale: .97 }} transition={{ type: 'spring', stiffness: 350, damping: 30 }}>
+        <motion.div className="modal" style={{ '--modal-width': `${width}px` }} initial={{ opacity: 0, y: 24, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 14, scale: .97 }} transition={{ type: 'spring', stiffness: 350, damping: 30 }}>
           <div className="card-head"><h3 style={{ margin: 0 }}>{title}</h3><button className="btn sm" onClick={onClose}>关闭</button></div>
           {children}
         </motion.div>
       </motion.div>
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }
 
