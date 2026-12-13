@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { get, post, put } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, MdEditor, TagPicker, DifficultyTag } from '../components/Common.jsx';
+import { Card, MdEditor, TagPicker, DifficultyTag, LoadError } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 import { DIFFICULTY_LEVELS, normalizeDifficulty } from '../difficulty.js';
 
@@ -24,6 +24,8 @@ export default function ProblemEdit() {
   const nav = useNavigate();
   const { toast } = useApp();
   const [form, setForm] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const [loadTick, setLoadTick] = useState(0);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -34,13 +36,17 @@ export default function ProblemEdit() {
       });
       return;
     }
-    get(`/problems/${pid}`).then(r => setForm({
-      title: r.title || '', difficulty: normalizeDifficulty(r.difficulty), tags: r.tags || '',
-      time_limit: r.time_limit || 1000, memory_limit: r.memory_limit || 268435456,
-      domain: r.domain || 'private', allow_solution: r.allow_solution !== false,
-      statement: { ...(r.statement || {}) },
-    })).catch(e => toast(e.message, 'error'));
-  }, [pid]);
+    setLoadError(null);
+    get(`/problems/${pid}`).then(r => {
+      setForm({
+        title: r.title || '', difficulty: normalizeDifficulty(r.difficulty), tags: r.tags || '',
+        time_limit: r.time_limit || 1000, memory_limit: r.memory_limit || 268435456,
+        domain: r.domain || 'private', allow_solution: r.allow_solution !== false,
+        statement: { ...(r.statement || {}) },
+      });
+      setLoadError(null);
+    }).catch(e => { setForm(null); setLoadError(e); });
+  }, [pid, loadTick]);
 
   const preview = useMemo(() => {
     if (!form) return '';
@@ -48,6 +54,7 @@ export default function ProblemEdit() {
       .map(([k, label]) => `## ${label}\n\n${form.statement[k]}`).join('\n\n');
   }, [form]);
 
+  if (loadError) return <Card><LoadError error={loadError} onRetry={() => setLoadTick(t => t + 1)} /></Card>;
   if (!form) return <Card>加载中…</Card>;
 
   const setS = (k, v) => setForm(f => ({ ...f, statement: { ...f.statement, [k]: v } }));

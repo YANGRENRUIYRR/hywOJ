@@ -73,9 +73,12 @@ export function sendMessage(fromUid, toUid, content, fromName = '') {
   db.prepare('UPDATE private_conversations SET last_message=?,last_sender_uid=?,updated_at=? WHERE id=?')
     .run(text.slice(0, 200), a, ts, c.id);
   const id = Number(info.lastInsertRowid);
+  // Carry the recipient's unread count so the topbar badge can update straight
+  // from this event without an extra /site round-trip.
+  const unread = unreadCount(b);
   wsHub.pushToUser(b, 'message', {
     id, conversation_id: c.id, sender_uid: a, receiver_uid: b,
-    content: text, created_at: ts,
+    content: text, created_at: ts, unread,
   });
   notify(b, 'message', `私信来自 ${fromName || `UID ${a}`}`, text.slice(0, 200), `/messages/${a}`, a, fromName);
   return id;

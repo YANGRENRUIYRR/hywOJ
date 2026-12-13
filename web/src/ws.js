@@ -5,6 +5,7 @@ let timer = null;
 let retries = 0;
 let stopped = true;
 const listeners = new Set();
+const readyListeners = new Set();
 
 function connect() {
   if (stopped || socket) return;
@@ -13,7 +14,14 @@ function connect() {
   try { ws = new WebSocket(`${proto}//${location.host}/api/ws`); }
   catch { scheduleReconnect(); return; }
   socket = ws;
-  ws.onopen = () => { retries = 0; };
+  ws.onopen = () => {
+    retries = 0;
+    // Fires on every successful connect, including auto-reconnects, so the app
+    // can resync data that may have changed while the socket was down.
+    for (const fn of [...readyListeners]) {
+      try { fn(); } catch (err) { console.error('[ws] ready listener failed', err); }
+    }
+  };
   ws.onmessage = e => {
     let msg;
     try { msg = JSON.parse(e.data); } catch { return; }
@@ -56,4 +64,11 @@ export function onSocketMessage(fn) {
   listeners.add(fn);
   if (!stopped) connect();
   return () => listeners.delete(fn);
+}
+
+// Subscribe to socket establishment (first connect and every reconnect).
+export function onSocketReady(fn) {
+  readyListeners.add(fn);
+  if (!stopped && socket?.readyState === WebSocket.OPEN) fn();
+  return () => readyListeners.delete(fn);
 }

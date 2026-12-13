@@ -1,19 +1,25 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, put, post } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, StatusTag } from '../components/Common.jsx';
+import { Card, StatusTag, LoadError } from '../components/Common.jsx';
 
 export default function UserPage({ settings = false }) {
   const { uid } = useParams();
   const { me, toast, refresh } = useApp();
   const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [form, setForm] = useState({ nickname: '', home_text: '', old_password: '', new_password: '', new_username: '', username_password: '', confirm_name: '', pm_off: false });
 
+  const loadUser = useCallback(() => {
+    if (!uid) return;
+    setLoadError(null);
+    get(`/users/${uid}`).then(r => { setData(r); setLoadError(null); }).catch(e => { setData(null); setLoadError(e); });
+  }, [uid]);
   useEffect(() => {
     if (settings && me) { setForm(f => ({ ...f, nickname: me.nickname || '', home_text: me.home_text || '', pm_off: !!me.pm_off })); return; }
-    if (uid) get(`/users/${uid}`).then(setData).catch(e => toast(e.message, 'error'));
-  }, [uid, settings, me]);
+    loadUser();
+  }, [uid, settings, me, loadUser]);
 
   async function saveProfile() {
     try { await put('/me', { nickname: form.nickname, home_text: form.home_text }); toast('已保存', 'success'); refresh(); }
@@ -77,6 +83,7 @@ export default function UserPage({ settings = false }) {
     </div>
   </div>;
 
+  if (loadError) return <Card><LoadError error={loadError} onRetry={loadUser} /></Card>;
   if (!data) return <Card>加载中…</Card>;
   const u = data.user;
   return <div className="grid cols-2">

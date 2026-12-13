@@ -439,6 +439,12 @@ table.tbl .num { font-variant-numeric: tabular-nums; }
 .tab:hover { background: var(--surface-2); color: var(--primary); }
 .tab.sel { background: var(--primary); color: #fff; box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 28%, transparent); }
 .tab.sel:hover { color: #fff; }
+/* In dark themes the primary palette is light, so white text on it loses
+   contrast (often below 2:1). Flip the selected tab to dark text there. */
+html[data-theme='dark'] .tab.sel { color: var(--st-dark); }
+html[data-theme='dark'] .tab.sel:hover { color: var(--st-dark); }
+/* Muted count text dips below 4.5:1 on several dark presets. */
+html[data-theme='dark'] .prob-count { color: var(--text-2); }
 .tbl .row { flex-wrap: wrap; gap: 6px; }
 
 /* ---------- Tickets ---------- */
@@ -643,7 +649,7 @@ pre { tab-size: 4; -moz-tab-size: 4; }
 
 
 
-/* ---------- 路由切换进度条（保留旧页面时显示） ---------- */
+/* ---------- Route transition progress bar (shown while the old page stays mounted) ---------- */
 .nav-progress {
   position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 950;
   pointer-events: none; opacity: 0; transition: opacity .18s ease;

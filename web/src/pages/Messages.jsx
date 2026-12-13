@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, post, del } from '../api.js';
-import { onSocketMessage } from '../ws.js';
+import { onSocketMessage, onSocketReady } from '../ws.js';
 import { useApp } from '../context.jsx';
 import { Card, Empty, Loading, UserLink, Pager } from '../components/Common.jsx';
 
@@ -107,6 +107,13 @@ export default function Messages() {
       }
     });
   }, [uid, page]);
+
+  // A reconnect means messages may have arrived while offline; resync the
+  // conversation list and the open chat without flashing the loading state.
+  useEffect(() => onSocketReady(() => {
+    loadConvs();
+    if (uid) loadChat(1, true);
+  }), [uid]);
 
   // Jump to the bottom on conversation switch, glide there on new messages.
   // useLayoutEffect runs before paint, and a second frame waits for the freshly

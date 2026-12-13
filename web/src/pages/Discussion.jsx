@@ -2,19 +2,23 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, post, put, del } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, UserLink, Modal, MdEditor, Pager } from '../components/Common.jsx';
+import { Card, UserLink, Modal, MdEditor, Pager, LoadError } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 
 export default function Discussion() {
   const { id } = useParams();
   const { me, toast } = useApp();
   const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [content, setContent] = useState('');
   const [page, setPage] = useState(1);
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState({ title: '', content: '' });
 
-  const load = () => get(`/discussions/${id}?page=${page}`).then(setData).catch(e => toast(e.message, 'error'));
+  const load = () => {
+    setLoadError(null);
+    return get(`/discussions/${id}?page=${page}`).then(r => { setData(r); setLoadError(null); }).catch(e => { setData(null); setLoadError(e); });
+  };
   useEffect(() => { load(); }, [id, page]);
 
   async function saveEdit() {
@@ -31,6 +35,7 @@ export default function Discussion() {
     } catch (e) { toast(e.message, 'error'); }
   }
 
+  if (loadError) return <Card><LoadError error={loadError} onRetry={load} /></Card>;
   if (!data) return <Card>加载中…</Card>;
   const p = data.post;
   const boardLabels = { academic: '学术版', problem: '题目版', notice: '站务版' };

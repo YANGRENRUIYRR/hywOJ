@@ -2,14 +2,20 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, del, put } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, UserLink } from '../components/Common.jsx';
+import { Card, UserLink, LoadError } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 
 export default function Article() {
   const { id } = useParams();
-  const { me, toast } = useApp();
+  const { me } = useApp();
   const [a, setA] = useState(null);
-  useEffect(() => { get(`/articles/${id}`).then(r => setA(r.article)).catch(e => toast(e.message, 'error')); }, [id]);
+  const [loadError, setLoadError] = useState(null);
+  const load = () => {
+    setLoadError(null);
+    return get(`/articles/${id}`).then(r => { setA(r.article); setLoadError(null); }).catch(e => { setA(null); setLoadError(e); });
+  };
+  useEffect(() => { load(); }, [id]);
+  if (loadError) return <Card><LoadError error={loadError} onRetry={load} /></Card>;
   if (!a) return <Card>加载中…</Card>;
 
   const owner = me && Number(me.uid) === a.uid;

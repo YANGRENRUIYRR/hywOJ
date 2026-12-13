@@ -22,7 +22,13 @@ export async function api(path, options = {}) {
     return res;
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `请求失败 (${res.status})`);
+  if (!res.ok) {
+    // Carry the HTTP status so pages can show a precise state (e.g. 403 -> permission denied)
+    // instead of an endless loading indicator.
+    const err = new Error(data.error || `请求失败 (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
   return data;
 }
 

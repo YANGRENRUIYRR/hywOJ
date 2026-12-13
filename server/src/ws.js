@@ -1,12 +1,24 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { currentUser, setNotifySink } from './auth.js';
+import { db } from './db.js';
 
 const HEARTBEAT_MS = 30000;
 
 // The hub keeps one WebSocket server per process and indexes sockets by uid so
 // a push never has to scan unrelated connections. Authentication is injectable
 // to keep the unit tests independent of the real session database.
-export function createWebSocketHub(authenticate = currentUser) {
+// A fresh socket (first connect or auto-reconnect) immediately receives a
+// snapshot so the client never has to wait for the next event to learn its
+// unread counts; anything missed while offline is reflected at once.
+export function defaultSnapshot(uid) {
+  const n = Number(uid) || 0;
+  if (!n) return { unread_messages: 0, unread_notifications: 0 };
+  const unreadMessages = db.prepare('SELECT COUNT(*) n FROM private_messages WHERE receiver_uid=? AND is_read=0').get(n).n;
+  const unreadNotifications = db.prepare('SELECT COUNT(*) n FROM notifications WHERE uid=? AND is_read=0').get(n).n;
+  return { unread_messages: unreadMessages, unread_notifications: unreadNotifications };
+}
+
+export function createWebSocketHub(authenticate = currentUser, snapshot = defaultSnapshot) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
   const connections = new Map();
   let heartbeat = null;
@@ -33,6 +45,13 @@ export function createWebSocketHub(authenticate = currentUser) {
     ws.on('close', () => forget(ws, uid));
     ws.on('error', () => {});
     ws.send(JSON.stringify({ type: 'ready', uid }));
+    // Push the current state right away so a reconnected client resyncs
+    // without waiting for a new message/notification to arrive.
+    try {
+      ws.send(JSON.stringify({ type: 'sync', data: snapshot(uid) || {} }));
+    } catch {
+      // A snapshot failure must never break the socket; events still flow.
+    }
   });
 
   function reject(socket, status) {

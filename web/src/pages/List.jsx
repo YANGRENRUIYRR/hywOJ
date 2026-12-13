@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { get, post, put, del } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Empty, DifficultyTag, TagPill, UserLink } from '../components/Common.jsx';
+import { Card, Modal, Empty, LoadError, DifficultyTag, TagPill, UserLink } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 
 // List detail (/list/<id>): the owner can add/remove problems, reorder them,
@@ -12,16 +12,20 @@ export default function List() {
   const nav = useNavigate();
   const { me, toast } = useApp();
   const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [tagColors, setTagColors] = useState({});
   const [newPid, setNewPid] = useState('');
   const [busy, setBusy] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [form, setForm] = useState({ title: '', description: '', domain: 'public' });
 
-  const load = () => get(`/problem-lists/${id}`).then(r => {
-    setData(r);
-    setForm({ title: r.list.title || '', description: r.list.description || '', domain: r.list.domain || 'public' });
-  }).catch(e => toast(e.message, 'error'));
+  const load = () => {
+    setLoadError(null);
+    return get(`/problem-lists/${id}`).then(r => {
+      setData(r); setLoadError(null);
+      setForm({ title: r.list.title || '', description: r.list.description || '', domain: r.list.domain || 'public' });
+    }).catch(e => { setData(null); setLoadError(e); });
+  };
 
   useEffect(() => { load(); }, [id]);
   useEffect(() => {
@@ -33,6 +37,7 @@ export default function List() {
     return Number(data.list.owner_uid) === Number(me.uid) || me.level !== 'user';
   }, [data, me]);
 
+  if (loadError) return <Card><LoadError error={loadError} onRetry={load} /></Card>;
   if (!data) return <Card><div className="empty">加载中…</div></Card>;
   const { list, items } = data;
 

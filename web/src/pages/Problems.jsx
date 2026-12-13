@@ -63,7 +63,7 @@ export default function Problems() {
     ...(isAdmin ? [['all', '全部（含隐藏 / 仅链接）']] : []),
   ];
 
-  return <Card title="题库" extra={<span className="meta">共 {data.total || 0} 道题</span>}>
+  return <Card title="题库" extra={<span className="meta prob-count">共 {data.total || 0} 道题</span>}>
     <div className="tabs" style={{ marginBottom: 14 }}>
       {tabs.map(([k, label]) => <button key={k || 'all'} type="button"
         className={`tab ${scope === k ? 'sel' : ''}`} onClick={() => go({ scope: k })}>{label}</button>)}

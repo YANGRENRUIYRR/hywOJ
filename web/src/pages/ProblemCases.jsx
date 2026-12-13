@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, post, put, del } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Empty, MdEditor } from '../components/Common.jsx';
+import { Card, Empty, MdEditor, LoadError } from '../components/Common.jsx';
 
 const fmt = n => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} B`;
 
@@ -11,11 +11,15 @@ export default function ProblemCases() {
   const { pid } = useParams();
   const { toast } = useApp();
   const [cases, setCases] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ input: '', output: '', time_limit: '', memory_limit: '', is_sample: false });
   const [adding, setAdding] = useState(false);
 
-  const load = () => get(`/problems/${pid}/cases`).then(r => setCases(r.cases || [])).catch(e => toast(e.message, 'error'));
+  const load = () => {
+    setLoadError(null);
+    return get(`/problems/${pid}/cases`).then(r => { setCases(r.cases || []); setLoadError(null); }).catch(e => { setCases(null); setLoadError(e); });
+  };
   useEffect(() => { load(); }, [pid]);
 
   function beginEdit(c) {
@@ -56,6 +60,8 @@ export default function ProblemCases() {
   }
 
   const total = (cases || []).reduce((s, c) => s + (Number(c.time_limit) || 0), 0);
+
+  if (loadError) return <Card title={`测试数据 #${pid}`}><LoadError error={loadError} onRetry={load} /></Card>;
 
   return <div className="wide-page">
     <div className="page-head">
