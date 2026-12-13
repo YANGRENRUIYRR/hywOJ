@@ -36,17 +36,18 @@ bash start.sh
 4. 构建前端到 `web/dist/`，并以 `--release` 编译冬日绘版后端到 `paintboard/target/release/`；
 5. 在启用 systemd 的 Linux 上覆盖写入 `/etc/systemd/system/hywOJ.service`，执行 `daemon-reload`、`enable` 并 `restart`，使 OJ 开机自启、异常退出自动拉起（无 root/sudo 时改为把单元写到项目根目录的 `hywOJ.service` 并提示手动安装）。
 
-**下载镜像**：安装脚本默认使用国内镜像加速（Node/npm 走 npmmirror，Rust 工具链与 crates.io 走 rsproxy），无需额外配置。如需改用官方源，运行时加 `--official` 参数或设置环境变量 `HYWOJ_MIRROR=0`：
+**下载镜像**：Windows 脚本（`install.cmd`、`start.cmd`）默认使用国内镜像加速（Node/npm 走 npmmirror，Rust 工具链与 crates.io 走 rsproxy）。Linux / macOS 脚本（`install.sh`、`start.sh`）默认走官方源。Windows 脚本如需改用官方源，运行时加 `--official` 参数或设置环境变量 `HYWOJ_MIRROR=0`：
 
 ```bat
 install.cmd --official
+start.cmd --official
 ```
+
+Linux / macOS 脚本如需镜像，可用环境变量单独或组合覆盖某个源：`HYWOJ_NODE_DIST`、`HYWOJ_NPM_REGISTRY`、`HYWOJ_RUSTUP_BASE`、`HYWOJ_CARGO_INDEX`，例如：
 
 ```bash
-HYWOJ_MIRROR=0 bash install.sh    # 或 bash install.sh --official
+HYWOJ_NPM_REGISTRY=https://registry.npmmirror.com HYWOJ_CARGO_INDEX=sparse+https://rsproxy.cn/index/ bash install.sh
 ```
-
-也可单独覆盖某个源：`HYWOJ_NODE_DIST`、`HYWOJ_NPM_REGISTRY`、`HYWOJ_RUSTUP_BASE`、`HYWOJ_CARGO_INDEX`。
 
 `start.*` 启动 Node 服务；冬日绘版后端（默认 8775 端口）改为由 Node 按后台开关按需拉起与管理，不再由启动脚本直接启动。`npm run dev` 可用于开发模式。
 

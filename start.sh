@@ -19,17 +19,10 @@ if [ -d "$HOME/scoop/apps/gcc/current/bin" ]; then
 fi
 
 # Keep deps and build outputs in sync with the current checkout, so install.sh is only needed once.
-MIRROR="${HYWOJ_MIRROR:-1}"
-for arg in "$@"; do
-  case "$arg" in
-    --mirror|-m) MIRROR=1 ;;
-    --official|-o) MIRROR=0 ;;
-  esac
-done
+# Official npm registry is used by default; override with HYWOJ_NPM_REGISTRY if needed.
 NPM_REGISTRY_FLAG=""
-if [ "$MIRROR" = "1" ]; then
-  NPM_REGISTRY="${HYWOJ_NPM_REGISTRY:-https://registry.npmmirror.com}"
-  NPM_REGISTRY_FLAG="--registry=$NPM_REGISTRY"
+if [ -n "${HYWOJ_NPM_REGISTRY:-}" ]; then
+  NPM_REGISTRY_FLAG="--registry=$HYWOJ_NPM_REGISTRY"
 fi
 echo "[hywOJ] 检查依赖与构建产物（更新后自动重建）…"
 (cd server && npm install --no-audit --no-fund --include=dev $NPM_REGISTRY_FLAG)

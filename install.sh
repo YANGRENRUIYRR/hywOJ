@@ -8,32 +8,14 @@ cd "$(dirname "$0")"
 say() { printf '\033[1;36m[hywOJ]\033[0m %s\n' "$*"; }
 fail() { printf '\033[1;31m[hywOJ]\033[0m %s\n' "$*" >&2; exit 1; }
 
-# ---------- 0. Mirror configuration ----------
-# China mirrors are enabled by default for faster downloads.
-# Pass --official or set HYWOJ_MIRROR=0 to use the official sources instead.
-# Individual endpoints can be overridden with HYWOJ_NODE_DIST / HYWOJ_NPM_REGISTRY /
-# HYWOJ_RUSTUP_BASE / HYWOJ_CARGO_INDEX.
-MIRROR="${HYWOJ_MIRROR:-1}"
-for arg in "$@"; do
-  case "$arg" in
-    --mirror|-m) MIRROR=1 ;;
-    --official|-o) MIRROR=0 ;;
-  esac
-done
-if [ "$MIRROR" = "1" ]; then
-  NODE_DIST_BASE="${HYWOJ_NODE_DIST:-https://registry.npmmirror.com/-/binary/node}"
-  NPM_REGISTRY="${HYWOJ_NPM_REGISTRY:-https://registry.npmmirror.com}"
-  RUSTUP_BASE="${HYWOJ_RUSTUP_BASE:-https://rsproxy.cn/rustup/dist}"
-  CARGO_MIRROR_INDEX="${HYWOJ_CARGO_INDEX:-sparse+https://rsproxy.cn/index/}"
-  export RUSTUP_DIST_SERVER="${RUSTUP_DIST_SERVER:-https://rsproxy.cn}"
-  export RUSTUP_UPDATE_ROOT="${RUSTUP_UPDATE_ROOT:-https://rsproxy.cn/rustup}"
-  say "已启用国内镜像（Node/npm: npmmirror，Rust: rsproxy）"
-else
-  NODE_DIST_BASE="${HYWOJ_NODE_DIST:-https://nodejs.org/dist}"
-  NPM_REGISTRY=""
-  RUSTUP_BASE="${HYWOJ_RUSTUP_BASE:-https://static.rust-lang.org/rustup/dist}"
-  CARGO_MIRROR_INDEX=""
-fi
+# ---------- 0. Upstream sources ----------
+# Official sources are used by default. Individual endpoints can still be
+# overridden with HYWOJ_NODE_DIST / HYWOJ_NPM_REGISTRY / HYWOJ_RUSTUP_BASE /
+# HYWOJ_CARGO_INDEX when a local mirror is explicitly required.
+NODE_DIST_BASE="${HYWOJ_NODE_DIST:-https://nodejs.org/dist}"
+NPM_REGISTRY="${HYWOJ_NPM_REGISTRY:-}"
+RUSTUP_BASE="${HYWOJ_RUSTUP_BASE:-https://static.rust-lang.org/rustup/dist}"
+CARGO_MIRROR_INDEX="${HYWOJ_CARGO_INDEX:-}"
 
 # ---------- 1. Ensure Node.js 22 LTS ----------
 need_node=0
@@ -89,15 +71,15 @@ if ! "$CARGO_HOME/bin/cargo" --version >/dev/null 2>&1; then
     RUSTUP_DIST_SERVER="${RUSTUP_DIST_SERVER:-https://static.rust-lang.org}" \
     "$PWD/.rust/$rustup_bin" -y --profile minimal --default-toolchain stable --no-modify-path
 fi
-# Configure crates.io mirror for Cargo (sparse index) when mirror mode is on.
+# Configure a Cargo sparse-index mirror only when HYWOJ_CARGO_INDEX is explicitly set.
 export PATH="$CARGO_HOME/bin:$PATH"
 if [ -n "${CARGO_MIRROR_INDEX:-}" ]; then
   mkdir -p "$CARGO_HOME"
   cat > "$CARGO_HOME/config.toml" <<EOF
 [source.crates-io]
-replace-with = "rsproxy-sparse"
+replace-with = "hywoj-mirror"
 
-[source.rsproxy-sparse]
+[source.hywoj-mirror]
 registry = "$CARGO_MIRROR_INDEX"
 EOF
   say "已配置 Cargo 镜像：$CARGO_MIRROR_INDEX"
