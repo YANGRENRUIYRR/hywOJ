@@ -62,15 +62,20 @@ export default function Admin() {
         setPaintKeys((await get('/admin/paint/keys')).keys || []);
         setPaintStatus(await get('/admin/paint/status'));
       }
-      if (t === 'problems') {
-        const p = new URLSearchParams({ scope: 'all', page: pq.page, size: pq.size, q: pq.q });
-        if (pq.domain) p.set('domain', pq.domain);
-        if (pq.difficulty) p.set('difficulty', pq.difficulty);
-        setProbs(await get(`/problems?${p}`));
-      }
+      if (t === 'problems') await loadProblems();
       if (t === 'links') setLinks((await get('/admin/links')).links || []);
       if (t === 'settings') setSettings((await get('/admin/settings')).settings || {});
     } catch (e) { toast(e.message, 'error'); }
+  }
+
+  // 题目管理列表：分页/筛选都直接把新条件传进来，不依赖 setTimeout 里的旧状态。
+  async function loadProblems(patch = {}) {
+    const next = { ...pq, ...patch };
+    setPq(next);
+    const p = new URLSearchParams({ scope: 'all', page: next.page, size: next.size, q: next.q });
+    if (next.domain) p.set('domain', next.domain);
+    if (next.difficulty) p.set('difficulty', next.difficulty);
+    try { setProbs(await get(`/problems?${p}`)); } catch (e) { toast(e.message, 'error'); }
   }
 
   function pollJob(kind, id) {
@@ -121,7 +126,7 @@ export default function Admin() {
             onChange={e => setPq(o => ({ ...o, q: e.target.value, page: 1 }))}
             onKeyDown={e => e.key === 'Enter' && loadTab('problems')} />
           <select className="select" style={{ width: 120 }} value={pq.domain}
-            onChange={e => { setPq(o => ({ ...o, domain: e.target.value, page: 1 })); setTimeout(() => loadTab('problems'), 0); }}>
+            onChange={e => loadProblems({ domain: e.target.value, page: 1 })}>
             <option value="">全部可见性</option><option value="public">公开</option>
             <option value="link">仅链接</option><option value="private">隐藏</option>
           </select>
@@ -158,7 +163,7 @@ export default function Admin() {
         </table></div>
         {!probs.problems?.length && <div className="empty">没有题目</div>}
         <Pager page={pq.page} size={pq.size} total={probs.total}
-          onChange={page => { setPq(o => ({ ...o, page })); setTimeout(() => loadTab('problems'), 0); }} />
+          onChange={page => loadProblems({ page })} />
       </Card>}
 
       {tab === 'users' && <>
