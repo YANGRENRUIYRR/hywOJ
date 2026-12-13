@@ -24,9 +24,9 @@ export default function Teams() {
   }
 
   return <Card title="团队" extra={
-    <div className="row" style={{ gap: 8 }}>
-      {me && myTeam && <Link className="btn sm" to={`/team/${myTeam.id}`}>我的团队</Link>}
-      {me && !myTeam && <button className="btn primary sm" onClick={() => setOpen(true)}>+ 创建团队</button>}
+    <div className="row wrap" style={{ gap: 8 }}>
+      {me && myTeam && <Link className="btn sm" to={`/team/${myTeam.id}`}><i className="fa-solid fa-users" aria-hidden="true" /> 我的团队</Link>}
+      {me && !myTeam && <button className="btn primary sm" onClick={() => setOpen(true)}><i className="fa-solid fa-plus" aria-hidden="true" /> 创建团队</button>}
     </div>
   }>
     <p className="meta">团队是自发组织：公开可浏览，登录用户可以加入开放团队；每个用户最多创建一个团队。</p>
@@ -48,7 +48,7 @@ export default function Teams() {
           <option value="open">开放加入（登录用户可直接加入）</option>
           <option value="closed">仅限邀请 / 管理员添加</option>
         </select></label>
-      <div className="text-right"><button className="btn primary" onClick={create}>创建团队</button></div>
+      <div className="text-right"><button className="btn primary" onClick={create}><i className="fa-solid fa-plus" aria-hidden="true" /> 创建团队</button></div>
     </Modal>}
   </Card>;
 }

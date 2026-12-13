@@ -24,7 +24,17 @@ export default function UserPage({ settings = false }) {
     catch (e) { toast(e.message, 'error'); }
   }
 
-  if (settings) return <div className="grid cols-2">
+  if (settings) return <div>
+    <div className="page-head">
+      <div>
+        <h1>个人设置</h1>
+        <p className="meta">管理个人资料、私信偏好与账号安全</p>
+      </div>
+      <Link className="btn sm" to={me ? `/user/${me.uid}` : '/'}>
+        <i className="fa-solid fa-arrow-left" aria-hidden="true" /> 返回个人中心
+      </Link>
+    </div>
+    <div className="grid cols-2">
     <Card title="个人资料">
       <label className="field"><span>昵称</span><input className="input" value={form.nickname} onChange={e => setForm(f => ({ ...f, nickname: e.target.value }))} /></label>
       <label className="field"><span>个人简介</span><textarea className="textarea" value={form.home_text} onChange={e => setForm(f => ({ ...f, home_text: e.target.value }))} /></label>
@@ -64,12 +74,16 @@ export default function UserPage({ settings = false }) {
         catch (e) { toast(e.message, 'error'); }
       }}>提交申请</button>
     </Card>
+    </div>
   </div>;
 
   if (!data) return <Card>加载中…</Card>;
   const u = data.user;
   return <div className="grid cols-2">
-    <Card title={u.nickname || u.username} extra={<span className="meta">UID {u.uid}</span>}>
+    <Card title={u.nickname || u.username} extra={<div className="row" style={{ gap: 8 }}>
+      <span className="meta">UID {u.uid}</span>
+      {Number(me?.uid) === Number(u.uid) && <Link className="btn sm" to="/settings"><i className="fa-solid fa-gear" aria-hidden="true" /> 个人设置</Link>}
+    </div>}>
       <div className="grid cols-2">
         <div><div className="meta">用户名</div>@{u.username}</div>
         <div><div className="meta">身份</div>{{ super: '超级管理员', senior: '高级管理', admin: '管理员', user: '普通用户' }[u.level]}</div>

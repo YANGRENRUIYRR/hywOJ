@@ -95,7 +95,6 @@ export default function Admin() {
   return <div className="grid" style={{ gridTemplateColumns: '190px minmax(0,1fr)' }}>
     <Card tight>
       {TABS.map(([k, label]) => <button key={k} className={`btn ${tab === k ? 'primary' : 'ghost'}`} style={{ width: '100%', marginBottom: 5, textAlign: 'left' }} onClick={() => setTab(k)}>{label}</button>)}
-      {me && <Link to="/settings" className="btn ghost" style={{ width: '100%', textAlign: 'left' }}>个人设置</Link>}
     </Card>
 
     <div>

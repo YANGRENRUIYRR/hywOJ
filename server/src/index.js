@@ -132,6 +132,18 @@ function compressedStatic(filePath, stat, encoding) {
   return out;
 }
 
+// `npm run build` writes .br/.gz siblings next to hashed assets. Prefer those:
+// they use a higher compression level and cost the server no CPU on first hit.
+function precompressedStatic(filePath, stat, encoding) {
+  const suffix = encoding === 'br' ? '.br' : '.gz';
+  try {
+    const packed = `${filePath}${suffix}`;
+    const packedStat = fs.statSync(packed);
+    if (packedStat.mtimeMs + 1000 < stat.mtimeMs) return null;
+    return fs.readFileSync(packed);
+  } catch { return null; }
+}
+
 function send(res, status, body, headers = {}, ctype = 'application/json; charset=utf-8', req = null) {
   const h = { ...headers };
   if (body && !h['Content-Type'] && ctype) h['Content-Type'] = ctype;
@@ -212,10 +224,11 @@ function serveFile(req, res, filePath, ctype, cacheSeconds = 0, downloadName = '
   if (canCompress) {
     const ae = req.headers['accept-encoding'] || '';
     let encoding = acceptsEncoding(ae, 'br') ? 'br' : acceptsEncoding(ae, 'gzip') ? 'gzip' : '';
-    let out = encoding ? compressedStatic(filePath, stat, encoding) : null;
+    let out = encoding ? precompressedStatic(filePath, stat, encoding) : null;
+    if (!out && encoding) out = compressedStatic(filePath, stat, encoding);
     if (!out && encoding === 'br' && acceptsEncoding(ae, 'gzip')) {
       encoding = 'gzip';
-      out = compressedStatic(filePath, stat, encoding);
+      out = precompressedStatic(filePath, stat, encoding) || compressedStatic(filePath, stat, encoding);
     }
     if (out) {
       h['Content-Encoding'] = encoding;

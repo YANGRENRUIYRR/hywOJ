@@ -16,6 +16,7 @@ export default function ThemeSwitcher() {
     <>
       <button className="tb-btn theme-trigger" onClick={() => setOpen(true)} title="界面主题" aria-label="界面主题">
         <i className="fa-solid fa-palette" />
+        <span className="tb-label">主题</span>
       </button>
       {open && (
         <div className="modal-mask" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>

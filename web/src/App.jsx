@@ -12,37 +12,161 @@ import NotFound from './pages/NotFound.jsx';
 // Route-level code splitting: the first paint only needs the shell and Home.
 // Heavy pages (Problem -> CodeMirror, Paintboard, Admin, Markdown/KaTeX pages)
 // are downloaded on demand when the user actually opens them.
-const Auth = lazy(() => import('./pages/Auth.jsx'));
-const Problems = lazy(() => import('./pages/Problems.jsx'));
-const Problem = lazy(() => import('./pages/Problem.jsx'));
-const Submissions = lazy(() => import('./pages/Submissions.jsx'));
-const Submission = lazy(() => import('./pages/Submission.jsx'));
-const Contests = lazy(() => import('./pages/Contests.jsx'));
-const Contest = lazy(() => import('./pages/Contest.jsx'));
-const Ranking = lazy(() => import('./pages/Ranking.jsx'));
-const Discuss = lazy(() => import('./pages/Discuss.jsx'));
-const Discussion = lazy(() => import('./pages/Discussion.jsx'));
-const Articles = lazy(() => import('./pages/Articles.jsx'));
-const Article = lazy(() => import('./pages/Article.jsx'));
-const Tickets = lazy(() => import('./pages/Tickets.jsx'));
-const Ticket = lazy(() => import('./pages/Ticket.jsx'));
-const Messages = lazy(() => import('./pages/Messages.jsx'));
-const UserPage = lazy(() => import('./pages/User.jsx'));
-const Admin = lazy(() => import('./pages/Admin.jsx'));
-const Paintboard = lazy(() => import('./pages/Paintboard.jsx'));
-const Teams = lazy(() => import('./pages/Teams.jsx'));
-const Team = lazy(() => import('./pages/Team.jsx'));
-const Search = lazy(() => import('./pages/Search.jsx'));
+const ROUTE_LOADERS = {
+  '/login': () => import('./pages/Auth.jsx'),
+  '/problems': () => import('./pages/Problems.jsx'),
+  '/problem': () => import('./pages/Problem.jsx'),
+  '/submissions': () => import('./pages/Submissions.jsx'),
+  '/submission': () => import('./pages/Submission.jsx'),
+  '/contests': () => import('./pages/Contests.jsx'),
+  '/contest': () => import('./pages/Contest.jsx'),
+  '/ranking': () => import('./pages/Ranking.jsx'),
+  '/discuss': () => import('./pages/Discuss.jsx'),
+  '/discussion': () => import('./pages/Discussion.jsx'),
+  '/articles': () => import('./pages/Articles.jsx'),
+  '/article': () => import('./pages/Article.jsx'),
+  '/tickets': () => import('./pages/Tickets.jsx'),
+  '/ticket': () => import('./pages/Ticket.jsx'),
+  '/messages': () => import('./pages/Messages.jsx'),
+  '/user': () => import('./pages/User.jsx'),
+  '/admin': () => import('./pages/Admin.jsx'),
+  '/paintboard': () => import('./pages/Paintboard.jsx'),
+  '/teams': () => import('./pages/Teams.jsx'),
+  '/team': () => import('./pages/Team.jsx'),
+  '/search': () => import('./pages/Search.jsx'),
+};
+
+const Auth = lazy(ROUTE_LOADERS['/login']);
+const Problems = lazy(ROUTE_LOADERS['/problems']);
+const Problem = lazy(ROUTE_LOADERS['/problem']);
+const Submissions = lazy(ROUTE_LOADERS['/submissions']);
+const Submission = lazy(ROUTE_LOADERS['/submission']);
+const Contests = lazy(ROUTE_LOADERS['/contests']);
+const Contest = lazy(ROUTE_LOADERS['/contest']);
+const Ranking = lazy(ROUTE_LOADERS['/ranking']);
+const Discuss = lazy(ROUTE_LOADERS['/discuss']);
+const Discussion = lazy(ROUTE_LOADERS['/discussion']);
+const Articles = lazy(ROUTE_LOADERS['/articles']);
+const Article = lazy(ROUTE_LOADERS['/article']);
+const Tickets = lazy(ROUTE_LOADERS['/tickets']);
+const Ticket = lazy(ROUTE_LOADERS['/ticket']);
+const Messages = lazy(ROUTE_LOADERS['/messages']);
+const UserPage = lazy(ROUTE_LOADERS['/user']);
+const Admin = lazy(ROUTE_LOADERS['/admin']);
+const Paintboard = lazy(ROUTE_LOADERS['/paintboard']);
+const Teams = lazy(ROUTE_LOADERS['/teams']);
+const Team = lazy(ROUTE_LOADERS['/team']);
+const Search = lazy(ROUTE_LOADERS['/search']);
+
+// Warm the next page's chunk while the pointer rests on a sidebar link, or
+// during idle time after the first paint. Navigation then feels instant.
+const prefetched = new Set();
+function prefetchRoute(path) {
+  const loader = ROUTE_LOADERS[path];
+  if (!loader || prefetched.has(path)) return;
+  prefetched.add(path);
+  loader().catch(() => prefetched.delete(path));
+}
 
 const NAV = [
-  ['/', '首页'], ['/problems', '题库'], ['/contests', '比赛'], ['/teams', '团队'], ['/search', '搜索'], ['/submissions', '提交记录'],
-  ['/ranking', '排名'], ['/discuss', '讨论区'], ['/articles', '专栏'], ['/tickets', '工单'],
-  ['/paintboard', '❄ 冬日绘版'],
+  ['/', '首页', 'fa-solid fa-house'],
+  ['/problems', '题库', 'fa-solid fa-book-open'],
+  ['/contests', '比赛', 'fa-solid fa-trophy'],
+  ['/teams', '团队', 'fa-solid fa-users'],
+  ['/search', '搜索', 'fa-solid fa-magnifying-glass'],
+  ['/submissions', '提交记录', 'fa-solid fa-paper-plane'],
+  ['/ranking', '排名', 'fa-solid fa-ranking-star'],
+  ['/discuss', '讨论区', 'fa-solid fa-comments'],
+  ['/articles', '专栏', 'fa-solid fa-newspaper'],
+  ['/tickets', '工单', 'fa-solid fa-headset'],
+  ['/paintboard', '冬日绘版', 'fa-solid fa-snowflake'],
 ];
 
+const ADMIN_NAV = ['/admin', '管理面板', 'fa-solid fa-shield-halved'];
+
+// Detail pages use singular paths (/problem/1), while the sidebar links are
+// plural (/problems). Keep the matching sidebar entry highlighted.
+const NAV_ALIASES = {
+  '/problems': ['/problem'],
+  '/submissions': ['/submission'],
+  '/contests': ['/contest'],
+  '/articles': ['/article'],
+  '/tickets': ['/ticket'],
+  '/teams': ['/team'],
+};
+
+function navIsActive(to, pathname) {
+  if (to === '/') return pathname === '/';
+  return pathname.startsWith(to) || (NAV_ALIASES[to] || []).some(prefix => pathname.startsWith(prefix));
+}
+
+const DETAIL_SECTIONS = [
+  ['/problem', NAV[1]],
+  ['/submission', NAV[5]],
+  ['/contest', NAV[2]],
+  ['/article', NAV[8]],
+  ['/ticket', NAV[9]],
+  ['/team', NAV[3]],
+];
+
+function sectionOf(pathname) {
+  if (pathname === '/') return NAV[0];
+  const nav = NAV.find(([to]) => to !== '/' && pathname.startsWith(to));
+  if (nav) return nav;
+  const detail = DETAIL_SECTIONS.find(([prefix]) => pathname.startsWith(prefix));
+  if (detail) return detail[1];
+  if (pathname.startsWith('/admin')) return ADMIN_NAV;
+  if (pathname.startsWith('/settings')) return ['/settings', '个人设置', 'fa-solid fa-gear'];
+  if (pathname.startsWith('/messages')) return ['/messages', '私信', 'fa-solid fa-envelope'];
+  if (pathname.startsWith('/login')) return ['/login', '登录', 'fa-solid fa-right-to-bracket'];
+  if (pathname.startsWith('/register')) return ['/register', '注册', 'fa-solid fa-user-plus'];
+  if (pathname.startsWith('/user')) return ['/user', '个人中心', 'fa-solid fa-user'];
+  return ['/', 'hywOJ', 'fa-solid fa-house'];
+}
+
 function Sidebar() {
+  const { me, site } = useApp();
+  const loc = useLocation();
+  const canSeeAdmin = me && ['admin', 'senior', 'super'].includes(me.level);
+
+  return (
+    <aside className="sidebar">
+      <Link to="/" className="brand">
+        <span className="brand-mark">OJ</span>
+        <span className="brand-name">hywOJ</span>
+      </Link>
+      <nav className="nav" aria-label="主导航">
+        {NAV.filter(([to]) => to !== '/paintboard' || site?.paint_enabled).map(([to, label, icon]) => {
+          const active = navIsActive(to, loc.pathname);
+          return (
+            <NavLink key={to} to={to} title={label} aria-label={label}
+              className={() => `nav-link${active ? ' active' : ''}`}
+              onMouseEnter={() => prefetchRoute(to)}
+              onFocus={() => prefetchRoute(to)}>
+              <i className={icon} aria-hidden="true" />
+              <span className="nav-text">{label}</span>
+            </NavLink>
+          );
+        })}
+        {canSeeAdmin && (
+          <NavLink to="/admin" title="管理面板" aria-label="管理面板"
+            className={() => `nav-link${loc.pathname.startsWith('/admin') ? ' active' : ''}`}
+            onMouseEnter={() => prefetchRoute('/admin')}
+            onFocus={() => prefetchRoute('/admin')}>
+            <i className={ADMIN_NAV[2]} aria-hidden="true" />
+            <span className="nav-text">管理面板</span>
+          </NavLink>
+        )}
+      </nav>
+      <div className="sidebar-foot">hywOJ v3</div>
+    </aside>
+  );
+}
+
+function Topbar() {
   const { me, site, refresh } = useApp();
   const loc = useLocation();
+  const [, label, icon] = sectionOf(loc.pathname);
 
   async function logout() {
     await post('/auth/logout', {});
@@ -51,37 +175,41 @@ function Sidebar() {
   }
 
   return (
-    <aside className="sidebar">
-      <Link to="/" className="brand"><span className="brand-mark">OJ</span><span className="brand-name">hywOJ</span></Link>
-      <nav className="nav">
-        {NAV.filter(([to]) => to !== '/paintboard' || site?.paint_enabled).map(([to, label]) => {
-          const active = to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(to);
-          return (
-            <NavLink key={to} to={to} className={() => `nav-link${active ? ' active' : ''}`}>
-              {label}
-            </NavLink>
-          );
-        })}
-        {me && (me.level === 'admin' || me.level === 'senior' || me.level === 'super') && (
-          <NavLink to="/admin" className={() => `nav-link${loc.pathname.startsWith('/admin') ? ' active' : ''}`}>管理面板</NavLink>
-        )}
-      </nav>
-      <div className="sidebar-actions">
-        <ThemeSwitcher />
-        {me ? (
-          <>
-            <Link to="/messages" className="tb-btn">私信{(site?.unread_messages || 0) > 0 && <span className="badge-dot">{site.unread_messages}</span>}</Link>
-            <Link to={`/user/${me.uid}`} className="tb-btn">{me.nickname || me.username}</Link>
-            <button className="tb-btn" onClick={logout}>退出</button>
-          </>
-        ) : (
-          <>
-            <Link to="/login" className="tb-btn">登录</Link>
-            {site?.registration_open !== false && <Link to="/register" className="tb-btn primary">注册</Link>}
-          </>
-        )}
+    <header className="topbar">
+      <div className="topbar-inner">
+        <div className="topbar-title">
+          <i className={icon} aria-hidden="true" />
+          <span>{label}</span>
+        </div>
+        <div className="topbar-actions">
+          <ThemeSwitcher />
+          {me ? (
+            <>
+              <Link to="/messages" className="tb-btn" title="私信">
+                <i className="fa-solid fa-envelope" aria-hidden="true" />
+                <span className="tb-label">私信</span>
+                {(site?.unread_messages || 0) > 0 && <span className="badge-dot">{site.unread_messages}</span>}
+              </Link>
+              <Link to={`/user/${me.uid}`} className="tb-btn user-chip" title="个人中心">
+                <span className="avatar" aria-hidden="true">{(me.nickname || me.username || 'U').slice(0, 1).toUpperCase()}</span>
+                <span className="tb-label">个人中心</span>
+              </Link>
+              <button className="tb-btn" onClick={logout} title="退出登录">
+                <i className="fa-solid fa-right-from-bracket" aria-hidden="true" />
+                <span className="tb-label">退出</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <Link to="/login" className="tb-btn"><i className="fa-solid fa-right-to-bracket" aria-hidden="true" /><span className="tb-label">登录</span></Link>
+              {site?.registration_open !== false && (
+                <Link to="/register" className="tb-btn primary"><i className="fa-solid fa-user-plus" aria-hidden="true" /><span className="tb-label">注册</span></Link>
+              )}
+            </>
+          )}
+        </div>
       </div>
-    </aside>
+    </header>
   );
 }
 
@@ -135,6 +263,19 @@ export default function App() {
   useEffect(() => { refresh(); }, []);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [loc.pathname]);
 
+  useEffect(() => {
+    if (!ready || navigator.connection?.saveData) return;
+    const pages = NAV
+      .map(([to]) => to)
+      .filter(to => to !== '/' && (to !== '/paintboard' || site?.paint_enabled));
+    const idle = window.requestIdleCallback || (cb => setTimeout(cb, 1200));
+    const id = idle(() => pages.forEach(prefetchRoute));
+    return () => {
+      if (window.cancelIdleCallback) window.cancelIdleCallback(id);
+      else clearTimeout(id);
+    };
+  }, [ready, site?.paint_enabled]);
+
   const ctx = useMemo(() => ({ me, setMe, site, setSite, refresh, toast, navigate }), [me, site, refresh, toast, navigate]);
 
   if (!ready) return <ThemeProvider><div className="app-shell"><div className="empty"><div className="icon">◌</div>正在加载…</div></div></ThemeProvider>;
@@ -145,6 +286,7 @@ export default function App() {
       <div className="app-shell">
         <Sidebar />
         <div className="content-shell">
+          <Topbar />
           <main className="main-area">
             <AnimatePresence mode="wait">
               <motion.div key={loc.pathname}

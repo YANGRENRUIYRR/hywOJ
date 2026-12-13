@@ -44,6 +44,7 @@ export default function Team() {
     } catch (e) { toast(e.message, 'error'); }
   }, [id, tab, toast]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { setAddValue(''); }, [tab]);
 
   async function act(path, body, msg) {
     try {
@@ -73,10 +74,10 @@ export default function Team() {
 
     {tab === '' && <>
       <Card title={team.name} extra={
-        <div className="row" style={{ gap: 8 }}>
-          {me && !team.my_role && team.join_mode === 'open' && <button className="btn sm" onClick={() => act('/join', {}, '已加入团队')}>加入团队</button>}
-          {me && team.my_role && !team.is_owner && <button className="btn grey sm" onClick={() => act('/leave', {}, '已退出团队')}>退出团队</button>}
-          {canManage && <button className="btn sm" onClick={() => setEditOpen(true)}>团队设置</button>}
+        <div className="row wrap" style={{ gap: 8 }}>
+          {me && !team.my_role && team.join_mode === 'open' && <button className="btn sm primary" onClick={() => act('/join', {}, '已加入团队')}><i className="fa-solid fa-user-plus" aria-hidden="true" /> 加入团队</button>}
+          {me && team.my_role && !team.is_owner && <button className="btn grey sm" onClick={() => act('/leave', {}, '已退出团队')}><i className="fa-solid fa-right-from-bracket" aria-hidden="true" /> 退出团队</button>}
+          {canManage && <button className="btn sm" onClick={() => setEditOpen(true)}><i className="fa-solid fa-gear" aria-hidden="true" /> 团队设置</button>}
         </div>
       }>
         <p className="meta">团长 <UserLink uid={team.owner_uid} name={team.owner_name} nickname={team.owner_nickname} /> · 创建于 {team.created_at} · 加入方式：{team.join_mode === 'open' ? '开放加入' : '仅限邀请'}</p>
@@ -111,10 +112,10 @@ export default function Team() {
         </table></div>
       </Card>
       {canManage && <Card title="添加成员">
-        <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
+        <div className="row inline-form">
           <label className="field" style={{ flex: 3 }}><span>用户名或 UID</span>
             <input className="input" value={addValue} onChange={e => setAddValue(e.target.value)} placeholder="如 alice 或 12" /></label>
-          <button className="btn primary" onClick={() => { act('/members/add', { identifier: addValue }, '已添加成员'); setAddValue(''); }}>添加成员</button>
+          <button className="btn primary" onClick={() => { act('/members/add', { identifier: addValue }, '已添加成员'); setAddValue(''); }}><i className="fa-solid fa-user-plus" aria-hidden="true" /> 添加成员</button>
         </div>
         <p className="meta">适用于关闭自由加入的团队；已封禁用户不能加入。</p>
       </Card>}
@@ -134,10 +135,10 @@ export default function Team() {
         </table></div> : <Empty text="暂无题目" />}
       </Card>
       {canManage && <Card title="添加题目">
-        <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
+        <div className="row inline-form">
           <label className="field" style={{ flex: 3 }}><span>题号</span>
             <input className="input" type="number" min="1" value={addValue} onChange={e => setAddValue(e.target.value)} placeholder="如 1001" /></label>
-          <button className="btn primary" onClick={() => { act('/problems/add', { problem_id: addValue }, '已加入团队题库'); setAddValue(''); }}>加入团队题库</button>
+          <button className="btn primary" onClick={() => { act('/problems/add', { problem_id: addValue }, '已加入团队题库'); setAddValue(''); }}><i className="fa-solid fa-plus" aria-hidden="true" /> 加入团队题库</button>
         </div>
       </Card>}
     </>}
@@ -155,10 +156,10 @@ export default function Team() {
         </table></div> : <Empty text="暂无题单" />}
       </Card>
       {canManage && <Card title="添加题单">
-        <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
+        <div className="row inline-form">
           <label className="field" style={{ flex: 3 }}><span>题单编号</span>
             <input className="input" type="number" min="1" value={addValue} onChange={e => setAddValue(e.target.value)} placeholder="如 3" /></label>
-          <button className="btn primary" onClick={() => { act('/lists/add', { list_id: addValue }, '已加入团队题单'); setAddValue(''); }}>加入团队题单</button>
+          <button className="btn primary" onClick={() => { act('/lists/add', { list_id: addValue }, '已加入团队题单'); setAddValue(''); }}><i className="fa-solid fa-plus" aria-hidden="true" /> 加入团队题单</button>
         </div>
       </Card>}
     </>}
@@ -182,10 +183,10 @@ export default function Team() {
         </table></div> : <Empty text="暂无比赛" />}
       </Card>
       {canManage && <Card title="添加比赛">
-        <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
+        <div className="row inline-form">
           <label className="field" style={{ flex: 3 }}><span>比赛编号</span>
             <input className="input" type="number" min="1" value={addValue} onChange={e => setAddValue(e.target.value)} placeholder="如 12" /></label>
-          <button className="btn primary" onClick={() => { act('/contests/add', { contest_id: addValue }, '已加入团队比赛'); setAddValue(''); }}>加入团队比赛</button>
+          <button className="btn primary" onClick={() => { act('/contests/add', { contest_id: addValue }, '已加入团队比赛'); setAddValue(''); }}><i className="fa-solid fa-plus" aria-hidden="true" /> 加入团队比赛</button>
         </div>
       </Card>}
     </>}
@@ -199,7 +200,7 @@ export default function Team() {
         <select className="select" value={form.join_mode} onChange={e => setForm(f => ({ ...f, join_mode: e.target.value }))}>
           <option value="open">开放加入</option><option value="closed">仅限邀请 / 管理员添加</option>
         </select></label>
-      <div className="text-right"><button className="btn primary" onClick={saveTeam}>保存团队设置</button></div>
+      <div className="text-right"><button className="btn primary" onClick={saveTeam}><i className="fa-solid fa-floppy-disk" aria-hidden="true" /> 保存团队设置</button></div>
     </Modal>}
   </div>;
 }
