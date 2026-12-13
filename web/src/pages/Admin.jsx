@@ -7,7 +7,7 @@ import { ticketKindLabel, ticketStatusInfo } from '../tickets.js';
 
 const TABS = [
   ['overview', '概览'], ['problems', '题目管理'], ['lists', '题单管理'], ['contests', '比赛管理'],
-  ['tickets', '工单管理'], ['users', '用户管理'], ['perms', '权限分配'], ['submissions', '提交与重测'],
+  ['tickets', '工单管理'], ['users', '用户管理'], ['ip', '登录 IP'], ['perms', '权限分配'], ['submissions', '提交与重测'],
   ['discuss', '讨论管理'], ['audits', '题解审核'], ['sandbox', '评测与沙箱'], ['security', '安全'],
   ['snapshots', '数据快照'], ['update', '更新服务'], ['paint', '冬日绘版'], ['links', '友情链接'],
   ['site', '站点文案'], ['settings', '站点设置'],
@@ -43,6 +43,7 @@ export default function Admin() {
   const [permQ, setPermQ] = useState('');
   const [permUsers, setPermUsers] = useState({ users: [], total: 0 });
   const [ipBans, setIpBans] = useState([]);
+  const [ipStats, setIpStats] = useState({ rows: [], bans: [] });
   const [uidBans, setUidBans] = useState([]);
   const [ipForm, setIpForm] = useState({ ip: '', reason: '' });
   const [uidBanForm, setUidBanForm] = useState({ start_uid: '', end_uid: '', reason: '' });
@@ -96,6 +97,7 @@ export default function Admin() {
         setIpBans((await get('/admin/ip-bans')).bans || []);
         setUidBans((await get('/admin/uid-bans')).bans || []);
       }
+      if (t === 'ip') setIpStats(await get('/admin/ip-stats'));
       if (t === 'site') setQuotes((await get('/quotes')).quotes || []);
       if (t === 'links') setLinks((await get('/admin/links')).links || []);
       if (t === 'settings') setSettings((await get('/admin/settings')).settings || {});
@@ -359,11 +361,12 @@ export default function Admin() {
       {tab === 'users' && <>
         <Card title="用户管理" extra={<input className="input" style={{ width: 220 }} placeholder="搜索用户" value={uq.q} onChange={e => setUq(o => ({ ...o, q: e.target.value, page: 1 }))} onKeyDown={e => e.key === 'Enter' && loadTab('users')} />}>
           {!loaded.users ? <Loading /> : <div className="table-wrap"><table className="tbl">
-            <thead><tr><th>UID</th><th>用户名</th><th>身份</th><th>Rating</th><th>状态</th><th>操作</th></tr></thead>
+            <thead><tr><th>UID</th><th>用户名</th><th>身份</th><th>Rating</th><th>最后登录 IP</th><th>状态</th><th>操作</th></tr></thead>
             <tbody>{users.users?.map(u => <tr key={u.uid}>
               <td className="num">{u.uid}</td><td><UserLink uid={u.uid} name={u.username} /></td>
               <td className="meta">{{ super: '超管', senior: '高级管理', admin: '管理员', user: '普通用户' }[u.level]}</td>
               <td className="num">{u.rating}</td>
+              <td className="num">{u.last_ip || '—'}{u.last_ip_lan ? <span className="tag grey" style={{ marginLeft: 5 }}>内网</span> : null}</td>
               <td>{u.is_banned ? <span className="tag red">封禁</span> : u.is_muted ? <span className="tag orange">禁言</span> : <span className="tag green">正常</span>}</td>
               <td><div className="row wrap">
                 {u.uid !== 1 && <button className="btn sm" onClick={async () => {
@@ -388,6 +391,46 @@ export default function Admin() {
             {bulk.action === 'delete' && <input className="input" placeholder="口令：删除" value={bulk.confirm} onChange={e => setBulk({ ...bulk, confirm: e.target.value })} />}
             <button className="btn primary" onClick={() => call(() => post('/admin/users/uid-bulk', bulk), '批量操作完成')}>执行</button>
           </div>
+        </Card>
+      </>}
+
+      {tab === 'ip' && <>
+        <Card title="登录 IP 统计" extra={<button className="btn sm" onClick={() => loadTab('ip')}>刷新</button>}>
+          <p className="meta" style={{ marginTop: 0 }}>
+            按每个账号<b>最后一次登录</b>的 IP 聚合；同一 IP 下出现多个账号时值得核对是否为小号。
+            标注「内网」的是内网/保留地址（192.168.x.x、10.x.x.x 等），一个出口往往对应很多人，
+            <b>不要因为和某人相同就整段封禁</b>。
+          </p>
+          {!loaded.ip ? <Loading /> : <div className="table-wrap"><table className="tbl">
+            <thead><tr><th style={{ width: 190 }}>IP</th><th style={{ width: 70 }}>账号数</th>
+              <th>账号</th><th style={{ width: 150 }}>最后登录</th><th style={{ width: 80 }}>操作</th></tr></thead>
+            <tbody>{ipStats.rows.map(r => {
+              const names = String(r.names || '').split(' / ');
+              return <tr key={r.ip}>
+                <td className="num">{r.ip}{r.lan && <span className="tag grey" style={{ marginLeft: 6 }}>内网</span>}</td>
+                <td className="num">{r.n}</td>
+                <td className="meta">{r.uids.map((uid, i) => <React.Fragment key={uid}>
+                  {i > 0 && ' / '}<UserLink uid={uid} name={names[i]} />
+                </React.Fragment>)}</td>
+                <td className="meta">{r.last_at || '—'}</td>
+                <td><button className="btn sm" onClick={() => call(
+                  () => post('/admin/ip-bans', { ip: r.ip, reason: window.prompt('封禁原因（可选）', '') || '' }),
+                  '已封禁该 IP')}>封禁</button></td>
+              </tr>;
+            })}</tbody>
+          </table></div>}
+          {loaded.ip && !ipStats.rows.length && <div className="empty">还没有任何登录 IP 记录</div>}
+        </Card>
+
+        <Card title="已封禁 IP">
+          <div className="table-wrap"><table className="tbl">
+            <thead><tr><th>IP</th><th>原因</th><th style={{ width: 160 }}>时间</th><th style={{ width: 90 }}>操作</th></tr></thead>
+            <tbody>{ipStats.bans.map(b => <tr key={b.ip}>
+              <td className="num">{b.ip}</td><td className="meta">{b.reason || '—'}</td><td className="meta">{b.created_at}</td>
+              <td><button className="btn sm" onClick={() => call(() => del(`/admin/ip-bans/${encodeURIComponent(b.ip)}`), '已解封')}>解封</button></td>
+            </tr>)}</tbody>
+          </table></div>
+          {!ipStats.bans.length && <div className="empty">没有 IP 封禁记录</div>}
         </Card>
       </>}
 

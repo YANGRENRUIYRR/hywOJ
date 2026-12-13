@@ -8,6 +8,7 @@ import { hasPerm, userRow, manageGuard, PERMISSIONS, SUPER_ONLY_PERMS, setPermMa
 import { maskFromInput, ALL_PERM_MASK, SUPER_ONLY_MASK } from '../permissions.js';
 import { listUsers, publicUser, banUser, muteUser, punish, revokePunish } from '../core/users.js';
 import { autoSettleRatings } from '../core/contests.js';
+import { ipStats } from '../core/extra.js';
 
 function childProc(cmd, args, cwd) {
   return new Promise(resolve => {
@@ -119,7 +120,14 @@ export function registerAdminRoutes(r) {
     return ok({ ok: true });
   });
 
-  r.get('/api/admin/users', ctx => { needPerm(ctx, 'ticket'); return ok(listUsers({ q: ctx.query.q, page: ctx.query.page, size: 20 })); });
+  // 管理员列表额外带上「最后一次登录 IP」，方便在用户表格里直接核对。
+  r.get('/api/admin/users', ctx => {
+    needPerm(ctx, 'ticket');
+    const out = listUsers({ q: ctx.query.q, page: ctx.query.page, size: 20 });
+    const ipStmt = db.prepare('SELECT last_ip,last_ip_lan,last_login_at FROM users WHERE uid=?');
+    out.users = out.users.map(u => ({ ...u, ...(ipStmt.get(u.uid) || {}) }));
+    return ok(out);
+  });
 
   r.get('/api/admin/users/:uid/perms', ctx => {
     needPerm(ctx, 'grant');
@@ -187,6 +195,14 @@ export function registerAdminRoutes(r) {
   });
 
   r.get('/api/admin/ip-bans', ctx => { needPerm(ctx, 'ticket'); return ok({ bans: db.prepare('SELECT * FROM ip_bans ORDER BY created_at DESC').all() }); });
+  // 登录 IP 统计：按最后登录 IP 聚合账号（同 IP 多账号 = 疑似小号）。
+  r.get('/api/admin/ip-stats', ctx => {
+    needPerm(ctx, 'ticket');
+    return ok({
+      rows: ipStats(),
+      bans: db.prepare('SELECT * FROM ip_bans ORDER BY created_at DESC').all(),
+    });
+  });
   r.post('/api/admin/ip-bans', ctx => {
     needPerm(ctx, 'ticket');
     const ip = String(ctx.body.ip || '').trim();

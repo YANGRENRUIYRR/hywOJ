@@ -4,7 +4,7 @@ import path from 'node:path';
 import { db } from '../db.js';
 import { USERS_DIR } from '../config.js';
 import { nowStr, intOr, ValueError, verifyPassword } from '../util.js';
-import { userRow, hasPerm, manageGuard, notify, permMask, isSuperUser, canManage, setPermMask } from '../auth.js';
+import { userRow, hasPerm, manageGuard, notify, permMask, isSuperUser, canManage, setPermMask, isPrivateIp } from '../auth.js';
 import { PERM_BITS, ALL_PERM_MASK } from '../permissions.js';
 import { validateUsername, validatePassword, banUser, muteUser } from './users.js';
 import { createTicket } from './content.js';
@@ -110,6 +110,21 @@ export function punishments(uid, limit = 20) {
 
 export function usersWithIp() {
   return db.prepare("SELECT uid,username,last_ip,last_ip_lan,last_login_at FROM users WHERE COALESCE(last_ip,'')<>'' ORDER BY uid").all();
+}
+
+// 按最后一次登录 IP 聚合账号（v2 的「登录 IP」页）：同 IP 多账号便于发现小号。
+// 内网地址单独标记，避免因为一个出口 IP 和某人相同就一封一片。
+export function ipStats(limit = 300) {
+  const rows = db.prepare(`SELECT last_ip AS ip, COUNT(*) AS n,
+      GROUP_CONCAT(username, ' / ') AS names, GROUP_CONCAT(uid) AS uids,
+      MAX(last_login_at) AS last_at, MAX(COALESCE(last_ip_lan,0)) AS lan
+    FROM users WHERE COALESCE(last_ip,'')<>'' GROUP BY last_ip
+    ORDER BY n DESC, last_at DESC LIMIT ?`).all(Math.min(1000, Math.max(1, intOr(limit, 300))));
+  return rows.map(r => ({
+    ...r,
+    uids: String(r.uids || '').split(',').map(x => Number(x)).filter(n => n > 0),
+    lan: !!r.lan || isPrivateIp(r.ip),
+  }));
 }
 
 export function parseUidSpec(spec) {
