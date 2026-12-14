@@ -82,6 +82,7 @@ HYWOJ_NPM_REGISTRY=https://registry.npmmirror.com bash install.sh
 | `server/src/permissions.js` | **2^n 位掩码权限定义** |
 | `web/src/` | Vite + React 19 SPA、Framer Motion 转场 |
 | `web/src/pages/Paintboard.jsx` | ❄ 冬日绘版前端（Canvas + WebSocket + Access Key） |
+| `web/src/pages/PaintAdmin.jsx` | ❄ 冬日绘版管理台（超管：开关/清零、无冷却绘制、批量获取 Key） |
 | `server/src/core/paintboard.js` | Node 画板实现（画布、PNG 编解码、Token、二进制 WS、快照） |
 | `server/src/core/png.js` | 无依赖的 PNG 编解码（画布快照转 PNG、初始图案解码） |
 | `server/assets/default-logo.png` | 画板初始图案（500 × 100，等比缩放铺满画布并居中） |
@@ -206,9 +207,10 @@ HYWOJ_NPM_REGISTRY=https://registry.npmmirror.com bash install.sh
   - **关闭**：仅关闭接口，**不删除任何数据**；再次启用时内存画布仍在（服务重启则从快照恢复）。
   - **清零**：二次确认后清空 `data/paintboard/`、重置画布并重绘初始图案；若清零前处于启用状态会继续开放。
   - 侧边栏入口与画板页提示会根据启用状态显示；未启用时访问会提示联系管理员。
-- Access Key 为**本地签发**，不再依赖洛谷接口：
+- Access Key 为**本地签发**，不再依赖洛谷接口，格式为 **UUID**（早期库中的 base64url Key 仍有效）：
   - 普通用户：在画板页点击「我的 Access Key」申请，**每人仅一个**，同一 UID 重复申请返回原值；前端自动复制到剪贴板。
   - 超级管理员：管理面板 → 「冬日绘版」分页可为任意 UID 签发**多个** Access Key，签发后自动复制到剪贴板，并支持撤销 / 复制。
+  - 独立的「绘版管理台」（`/paint-admin`，仅超管）提供：画板开关与清零、**无冷却/免 Token 绘制**（超管专用 HTTP 接口 `/api/admin/paint/pixels`）、以及按 UID **批量获取/签发 Access Key**（最多 200 个，已有 Key 复用）。入口在用户菜单「绘版管理」及管理面板绘版分页。
   - Node 后端直接用 Access Key 查询主库 `data/oj.db` 的 `paint_access_keys` 表校验 UID，无需内部回环调用或共享令牌。协议帧与状态码见画板页「协议文档」弹窗。
 
 #### 内存占用估算

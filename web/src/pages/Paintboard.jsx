@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Card } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 import { get } from '../api.js';
@@ -340,6 +341,7 @@ export default function Paintboard() {
             try { const k = await get('/paint/my-key'); setAccessKey(k.access_key); setShowKey(true); }
             catch (e) { toast(e.message, 'error'); }
           }}>我的 Access Key</button>}
+          {me?.level === 'super' && <Link className="btn sm" to="/paint-admin">管理台</Link>}
         </div>
       }>
         <div className="paint-toolbar">

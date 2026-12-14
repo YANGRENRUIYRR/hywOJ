@@ -294,6 +294,40 @@ export function processPaintBytes(buf, conn = newConnState()) {
   return { acks, events };
 }
 
+// Broadcast paint events to every open paint socket. Shared by the normal WS
+// paint path and the admin console so remote viewers see identical frames.
+export function broadcastPaintEvents(events) {
+  for (const frame of events) for (const peer of sockets) {
+    if (peer.readyState === WebSocket.OPEN) { try { peer.send(frame); } catch { /* ignore */ } }
+  }
+}
+
+// Admin console paints with no token and no cooldown. Each pixel is a 5-tuple
+// [x, y, r, g, b]; invalid tuples are skipped. Returns the number written.
+export function adminPaintPixels(pixels) {
+  if (!Array.isArray(pixels)) return 0;
+  const events = [];
+  for (const p of pixels) {
+    if (!Array.isArray(p) || p.length < 5) continue;
+    const x = Number(p[0]), y = Number(p[1]);
+    const r = Number(p[2]), g = Number(p[3]), b = Number(p[4]);
+    if (![x, y, r, g, b].every(Number.isInteger)) continue;
+    if (x < 0 || y < 0 || x >= BOARD_W || y >= BOARD_H) continue;
+    if (r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255) continue;
+    const d = (y * BOARD_W + x) * 3;
+    board[d] = r; board[d + 1] = g; board[d + 2] = b;
+    tick += 1;
+    const packed = ((y << 12) | x) >>> 0;
+    const event = Buffer.alloc(7);
+    event[0] = OP_EVENT;
+    event[1] = packed & 0xff; event[2] = (packed >>> 8) & 0xff; event[3] = (packed >>> 16) & 0xff;
+    event[4] = r; event[5] = g; event[6] = b;
+    events.push(event);
+  }
+  broadcastPaintEvents(events);
+  return events.length;
+}
+
 // Test/introspection helper: read a pixel from the in-memory board.
 export function boardPixel(x, y) {
   const d = (y * BOARD_W + x) * 3;
@@ -318,9 +352,7 @@ wss.on('connection', ws => {
   ws.on('message', data => {
     try {
       const { acks, events } = processPaintBytes(data, conn);
-      for (const frame of events) for (const peer of sockets) {
-        if (peer.readyState === WebSocket.OPEN) { try { peer.send(frame); } catch { /* ignore */ } }
-      }
+      broadcastPaintEvents(events);
       for (const frame of acks) {
         if (ws.readyState === WebSocket.OPEN) { try { ws.send(frame); } catch { /* ignore */ } }
       }

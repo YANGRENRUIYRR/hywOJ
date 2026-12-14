@@ -9,8 +9,9 @@ import {
   BOARD_W, BOARD_H, OP_PAINT, OP_AUTH, OP_EVENT, OP_RESULT,
   ACK_OK, ACK_COOLING, ACK_INVALID, ACK_BADREQ,
   initPaintboard, shutdownPaintboard, getBoardPng, processPaintBytes, newConnState,
-  issueToken, hasToken, boardPixel, resetPaintboard,
+  issueToken, hasToken, boardPixel, resetPaintboard, adminPaintPixels,
 } from '../src/core/paintboard.js';
+import { newAccessKey } from '../src/core/paint.js';
 
 function tmpDir() {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hywoj-paint-test-'));
@@ -227,4 +228,25 @@ test('snapshot survives a restart and preserves painted pixels', () => {
   } finally {
     removeDir(dir);
   }
+});
+
+test('adminPaintPixels writes consecutive pixels with no token or cooldown', () => {
+  const dir = tmpDir();
+  try {
+    initPaintboard({ dataDir: dir, tokenDbPath: path.join(dir, 'tokens.db'), skipTokenDb: true, logoPath: path.join(dir, 'missing.png') });
+    const written = adminPaintPixels([[10, 10, 1, 2, 3], [11, 10, 4, 5, 6], [BOARD_W, 1, 9, 9, 9], [-1, 0, 9, 9, 9], [5, 5, 300, 0, 0]]);
+    assert.equal(written, 2, 'only valid in-range pixels are written');
+    assert.deepEqual(boardPixel(10, 10), [1, 2, 3]);
+    assert.deepEqual(boardPixel(11, 10), [4, 5, 6], 'second pixel not blocked by cooldown');
+    assert.equal(adminPaintPixels([[10, 10, 7, 8, 9]]), 1, 'immediate repaint allowed for admin');
+    assert.deepEqual(boardPixel(10, 10), [7, 8, 9]);
+  } finally {
+    shutdownPaintboard();
+    removeDir(dir);
+  }
+});
+
+test('new access keys are UUID strings', () => {
+  const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  for (let i = 0; i < 5; i++) assert.match(newAccessKey(), uuidRe);
 });

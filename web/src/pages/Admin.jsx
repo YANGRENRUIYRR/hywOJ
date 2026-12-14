@@ -606,14 +606,13 @@ export default function Admin() {
       </div>}
 
       {tab === 'paint' && <>
-        <Card title="❄ 冬日绘版 · 运行状态">
+        <Card title="❄ 冬日绘版 · 运行状态" extra={<Link className="btn sm" to="/paint-admin">打开绘版管理台</Link>}>
           {paintStatus ? <>
             <div className="row wrap" style={{ gap: 12, marginBottom: 12 }}>
               <span className={'tag ' + (paintStatus.enabled ? 'green' : 'grey')}>{paintStatus.enabled ? '已启用' : '已关闭'}</span>
               <span className={'tag ' + (paintStatus.running ? 'green' : 'red')}>{paintStatus.running ? '运行中' : '未运行'}</span>
               <span className="meta">{paintStatus.data_files || 0} 个数据文件 · {((paintStatus.data_bytes || 0) / 1048576).toFixed(2)} MiB</span>
             </div>
-            {!paintStatus.binary_exists && <div className="errbox" style={{ marginBottom: 12 }}>画板程序尚未就绪，启用前请先联系维护者。</div>}
             <div className="row wrap" style={{ gap: 8, marginBottom: 12 }}>
               {!paintStatus.enabled
                 ? <button className="btn primary" onClick={() => call(async () => {
