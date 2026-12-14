@@ -101,6 +101,9 @@ function require_hash(buf) {
 // path + mtime + size. This is the big first-load win: the SPA bundle is ~1.5 MB
 // raw and ~470 KB gzip / ~400 KB Brotli.
 const COMPRESSIBLE_EXT = new Set(['.js', '.mjs', '.css', '.html', '.json', '.svg', '.txt', '.map', '.xml']);
+// All static resources (SPA bundle, /static, /katex, /codemirror) are cached
+// for 30 days, independent of their URL prefix.
+const STATIC_CACHE_SECONDS = 30 * 24 * 60 * 60;
 const staticCompressCache = new Map();
 
 function acceptsEncoding(header, encoding) {
@@ -285,7 +288,7 @@ const server = http.createServer(async (req, res) => {
     if (/%2f|%5c/i.test(url.pathname)) return send(res, 400, 'Bad Request', {}, 'text/plain', req);
     const file = resolveStaticPath(pathname);
     if (!file) return send(res, 404, 'Not found', {}, 'text/plain', req);
-    serveFile(req, res, file, undefined, pathname.startsWith('/assets/') ? 31536000 : 604800);
+    serveFile(req, res, file, undefined, STATIC_CACHE_SECONDS);
     return;
   }
 

@@ -54,6 +54,7 @@ export default function Paintboard() {
   const [showProtocol, setShowProtocol] = useState(false);
   const [hover, setHover] = useState(null);
   const [pan, setPan] = useState(null);
+  const [panMode, setPanMode] = useState(false);
 
   const colorRgb = useMemo(() => {
     const h = color.replace('#', '');
@@ -233,7 +234,11 @@ export default function Paintboard() {
   }
 
   async function handlePaint(ev) {
-    if (ev.button !== 0) return;
+    if (panMode) return;
+    // Pointer events unify mouse and touch: touch/pen report button 0, and
+    // only a real mouse secondary button should be ignored.
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    ev.preventDefault();
     const tk = await ensureToken();
     if (!tk) return;
     const { x, y } = toBoardCoords(ev);
@@ -278,7 +283,12 @@ export default function Paintboard() {
   }
 
   function onPointerDown(ev) {
-    if (ev.button === 1 || ev.shiftKey) { setPan({ x: ev.clientX - offset.x, y: ev.clientY - offset.y }); ev.preventDefault(); }
+    // Pan gesture: explicit pan mode (touch), middle mouse, or Shift+drag.
+    // Taps on the canvas still paint via onPointerDown on the canvas itself.
+    if (panMode || ev.button === 1 || ev.shiftKey) {
+      setPan({ x: ev.clientX - offset.x, y: ev.clientY - offset.y });
+      ev.preventDefault();
+    }
   }
   function onPointerMove(ev) {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -293,7 +303,7 @@ export default function Paintboard() {
   const canvasStyle = {
     width: BOARD_W * zoom, height: BOARD_H * zoom,
     transform: `translate(${offset.x}px, ${offset.y}px)`,
-    imageRendering: 'pixelated', cursor: pan ? 'grabbing' : 'crosshair',
+    imageRendering: 'pixelated', cursor: pan ? 'grabbing' : (panMode ? 'grab' : 'crosshair'),
     border: '1px solid var(--border)', boxShadow: 'var(--shadow-hover)', background: 'var(--surface)', color: 'var(--text)',
   };
 
@@ -320,16 +330,19 @@ export default function Paintboard() {
               <input type="color" value={color} onChange={e => setColor(e.target.value)} style={{ width: 34, height: 28, padding: 0, border: 0, background: 'none' }} />
             </label>
           </div>
-          <div className="row" style={{ gap: 8 }}>
+          <div className="row wrap" style={{ gap: 8 }}>
             <span className="meta">缩放</span>
             <button className="btn sm" onClick={() => setZoom(z => Math.max(0.08, +(z / 1.25).toFixed(3)))}>−</button>
             <span className="meta" style={{ minWidth: 42, textAlign: 'center' }}>{Math.round(zoom * 100)}%</span>
             <button className="btn sm" onClick={() => setZoom(z => Math.min(12, +(z * 1.25).toFixed(3)))}>+</button>
-            <span className="meta">Shift+拖拽平移</span>
+            <button type="button" className={`btn sm${panMode ? ' primary' : ''}`} onClick={() => setPanMode(v => !v)}
+              title="触屏设备：切换后拖拽画布平移，关闭后点击绘画">
+              <i className={`fa-solid ${panMode ? 'fa-hand-pointer' : 'fa-hand'}`} aria-hidden="true" /> {panMode ? '平移中' : '平移模式'}
+            </button>
           </div>
         </div>
         <div className="paint-hint meta">
-          画布 2500 × 500 · 默认图案在正中且可被覆盖 · 点击像素即可绘画（需登录，每人一个 Access Key）
+          画布 2500 × 500 · 默认图案在正中且可被覆盖 · 点击像素即可绘画（需登录，每人一个 Access Key）· 触屏请先点「平移模式」拖动画布，关闭后再点击绘画
           {hover && <span> · 坐标 ({hover.x}, {hover.y})</span>}
         </div>
       </Card>
@@ -337,7 +350,7 @@ export default function Paintboard() {
         onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
         onPointerUp={onPointerUp} onPointerLeave={onPointerUp}>
         <canvas ref={canvasRef} width={BOARD_W} height={BOARD_H} style={canvasStyle}
-          onMouseDown={handlePaint} />
+          onPointerDown={handlePaint} />
       </div>
       <Card title="使用的 API 接口" tight>
         <div className="paint-api-list">

@@ -147,12 +147,12 @@ export default function Admin() {
 
   const call = async (fn, msg) => { try { await fn(); toast(msg || '操作成功', 'success'); loadTab(tab); } catch (e) { toast(e.message, 'error'); } };
 
-  return <div className="grid" style={{ gridTemplateColumns: '190px minmax(0,1fr)' }}>
-    <Card tight>
+  return <div className="admin-layout">
+    <Card className="admin-tabs" tight>
       {TABS.map(([k, label]) => <button key={k} className={`btn ${tab === k ? 'primary' : 'ghost'}`} style={{ width: '100%', marginBottom: 5, textAlign: 'left' }} onClick={() => setTab(k)}>{label}</button>)}
     </Card>
 
-    <div>
+    <div className="admin-content">
       {loadErrors[tab] ? <Card><LoadError error={loadErrors[tab]} onRetry={() => loadTab(tab)} /></Card> : <>
       {tab === 'overview' && <Card title="站点概览">
         {overview ? <div className="grid cols-4">
