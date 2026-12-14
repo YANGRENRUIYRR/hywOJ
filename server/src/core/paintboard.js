@@ -1,0 +1,333 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import Database from 'better-sqlite3';
+import { WebSocketServer, WebSocket } from 'ws';
+import { BASE, DATA } from '../config.js';
+import { db, setting, setSetting } from '../db.js';
+import { encodePng, decodePngToRgb24 } from './png.js';
+
+// Node implementation of the winter paintboard. It runs inside the main OJ
+// process (no child process, no separate port) and keeps the binary wire
+// protocol identical to the previous Rust backend so the SPA needs no changes
+// to its paint frames. The board snapshot is served as PNG instead of raw RGB24.
+
+export const BOARD_W = 2500;
+export const BOARD_H = 500;
+const BOARD_BYTES = BOARD_W * BOARD_H * 3;
+const DEFAULT_DATA_DIR = path.join(DATA, 'paintboard');
+const DEFAULT_LOGO = path.join(BASE, 'server', 'assets', 'default-logo.png');
+const ENABLED_KEY = 'paint_enabled';
+const INIT_KEY = 'paint_initialized';
+const SIZE_KEY = 'paint_board_size';
+const SNAPSHOT_INTERVAL_MS = 10_000;
+const SNAPSHOT_RETAIN = 8;
+const HEARTBEAT_MS = 10_000;
+const MAX_PAYLOAD = 128 * 1024;
+
+// Wire opcodes / status codes (must match the protocol doc and the SPA).
+export const OP_PAINT = 0xfe, OP_PONG = 0xfb, OP_EVENT = 0xfa, OP_RESULT = 0xff, OP_PING = 0xfc;
+export const ACK_OK = 0xef, ACK_COOLING = 0xee, ACK_INVALID = 0xed, ACK_BADREQ = 0xec, ACK_FORBIDDEN = 0xeb, ACK_ERR = 0xea;
+
+// ---- Mutable state -------------------------------------------------------
+let board = Buffer.alloc(BOARD_BYTES, 0xff); // RGB24, default white
+let tick = 0;
+let pngCache = { tick: -1, buffer: null };
+let snapshotTimer = null;
+let heartbeatTimer = null;
+let dataDir = DEFAULT_DATA_DIR;
+let logoPath = DEFAULT_LOGO;
+let tokenDb = null;
+const sockets = new Set();
+// token hex -> { uid, lastPaintAt }
+const tokens = new Map();
+
+export function paintEnabled() { return setting(ENABLED_KEY, '0') === '1'; }
+
+export function setPaintEnabled(value) { setSetting(ENABLED_KEY, value ? '1' : '0'); }
+
+function fillBackground() { board.fill(0xff); }
+
+function paintStarterLogo() {
+  try {
+    if (!fs.existsSync(logoPath)) return;
+    const { width, height, rgb } = decodePngToRgb24(fs.readFileSync(logoPath));
+    if (!width || !height) return;
+    const scale = Math.min(BOARD_W / width, BOARD_H / height);
+    const tw = Math.max(1, Math.min(BOARD_W, Math.floor(width * scale)));
+    const th = Math.max(1, Math.min(BOARD_H, Math.floor(height * scale)));
+    const ox = Math.floor((BOARD_W - tw) / 2);
+    const oy = Math.floor((BOARD_H - th) / 2);
+    for (let y = 0; y < th; y++) {
+      for (let x = 0; x < tw; x++) {
+        const s = (y * width + x) * 3;
+        const d = ((y + oy) * BOARD_W + (x + ox)) * 3;
+        board[d] = rgb[s]; board[d + 1] = rgb[s + 1]; board[d + 2] = rgb[s + 2];
+      }
+    }
+  } catch { /* A missing/invalid logo must never block board startup. */ }
+}
+
+function snapshotFiles() {
+  try {
+    return fs.readdirSync(dataDir)
+      .filter(n => /^snapshot-\d+\.bin$/.test(n))
+      .map(n => ({ n, tick: parseInt(n.slice(9, -4), 10) || 0 }))
+      .sort((a, b) => a.tick - b.tick);
+  } catch { return []; }
+}
+
+function writeSnapshot() {
+  try {
+    fs.mkdirSync(dataDir, { recursive: true });
+    const tmp = path.join(dataDir, `snapshot-${tick}.tmp`);
+    const dest = path.join(dataDir, `snapshot-${tick}.bin`);
+    fs.writeFileSync(tmp, board);
+    fs.renameSync(tmp, dest);
+    pruneOld();
+  } catch { /* Snapshot failure is best-effort, never crashes the OJ. */ }
+}
+
+function pruneOld() {
+  try {
+    const snaps = snapshotFiles();
+    for (let i = 0; i < snaps.length - SNAPSHOT_RETAIN; i++) {
+      try { fs.unlinkSync(path.join(dataDir, snaps[i].n)); } catch { /* ignore */ }
+    }
+    const wals = fs.readdirSync(dataDir)
+      .filter(n => /^wal-\d+\.bin$/.test(n))
+      .map(n => ({ n, ts: parseInt(n.slice(4, -4), 10) || 0 }))
+      .sort((a, b) => a.ts - b.ts);
+    for (let i = 0; i < wals.length - SNAPSHOT_RETAIN; i++) {
+      try { fs.unlinkSync(path.join(dataDir, wals[i].n)); } catch { /* ignore */ }
+    }
+  } catch { /* ignore */ }
+}
+
+function loadSnapshot() {
+  const snaps = snapshotFiles();
+  if (!snaps.length) return false;
+  try {
+    const data = fs.readFileSync(path.join(dataDir, snaps[snaps.length - 1].n));
+    if (data.length === BOARD_BYTES) {
+      board = Buffer.from(data);
+      tick = snaps[snaps.length - 1].tick;
+      return true;
+    }
+  } catch { /* ignore */ }
+  return false;
+}
+
+// ---- Token store (reuse the existing tokens.db schema) -------------------
+function openTokenDb(dbPath) {
+  if (tokenDb) return tokenDb;
+  try {
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    const d = new Database(dbPath);
+    d.pragma('journal_mode = WAL');
+    d.exec(`CREATE TABLE IF NOT EXISTS tokens(
+      uid INTEGER PRIMARY KEY, token TEXT NOT NULL, issued_at_ms INTEGER NOT NULL,
+      cooldown_ms INTEGER NOT NULL, ip TEXT, last_paint_at_ms INTEGER);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_tokens_token_unique ON tokens(token);`);
+    for (const row of d.prepare('SELECT token, uid, last_paint_at_ms FROM tokens').all()) {
+      if (typeof row.token === 'string' && row.token.length === 32) {
+        tokens.set(row.token.toLowerCase(), { uid: Number(row.uid), lastPaintAt: Number(row.last_paint_at_ms) || 0 });
+      }
+    }
+    tokenDb = d;
+  } catch { /* Token persistence is best-effort. */ }
+  return tokenDb;
+}
+
+function persistToken(tokenHex, uid, ip) {
+  if (!tokenDb) return;
+  try {
+    tokenDb.prepare(`INSERT INTO tokens(uid, token, issued_at_ms, cooldown_ms, ip, last_paint_at_ms)
+      VALUES(?,?,?,?,?,0) ON CONFLICT(uid) DO UPDATE SET token=excluded.token,
+      issued_at_ms=excluded.issued_at_ms, last_paint_at_ms=0`).run(uid, tokenHex, Date.now(), 0, ip || null);
+  } catch { /* ignore */ }
+}
+
+// ---- Lifecycle -----------------------------------------------------------
+export async function initPaintboard(opts = {}) {
+  dataDir = opts.dataDir || DEFAULT_DATA_DIR;
+  logoPath = opts.logoPath ?? DEFAULT_LOGO;
+  const dbPath = opts.tokenDbPath || path.join(dataDir, 'tokens.db');
+  const restored = loadSnapshot();
+  if (!restored) {
+    fillBackground();
+    paintStarterLogo();
+  }
+  setSetting(INIT_KEY, '1');
+  setSetting(SIZE_KEY, `${BOARD_W}x${BOARD_H}`);
+  if (!opts.skipTokenDb) openTokenDb(dbPath);
+  startTimers();
+}
+
+function startTimers() {
+  if (!snapshotTimer) snapshotTimer = setInterval(writeSnapshot, SNAPSHOT_INTERVAL_MS);
+  if (!heartbeatTimer) heartbeatTimer = setInterval(() => {
+    const frame = Buffer.from([OP_PING]);
+    for (const ws of sockets) if (ws.readyState === WebSocket.OPEN) {
+      try { ws.send(frame); } catch { /* ignore */ }
+    }
+  }, HEARTBEAT_MS);
+  snapshotTimer.unref?.();
+  heartbeatTimer.unref?.();
+}
+
+export function shutdownPaintboard() {
+  if (snapshotTimer) { clearInterval(snapshotTimer); snapshotTimer = null; }
+  if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+  writeSnapshot();
+  for (const ws of sockets) { try { ws.close(); } catch { /* ignore */ } }
+  sockets.clear();
+  try { tokenDb?.close(); } catch { /* ignore */ }
+  tokenDb = null;
+}
+
+// ---- HTTP endpoints ------------------------------------------------------
+export function getBoardPng(ifNoneMatch) {
+  const etag = `"rev-${tick}"`;
+  if (ifNoneMatch && String(ifNoneMatch).split(',').map(s => s.trim()).some(s => s === '*' || s === etag)) {
+    return { status: 304, etag };
+  }
+  if (pngCache.tick !== tick || !pngCache.buffer) {
+    pngCache = { tick, buffer: encodePng(board, BOARD_W, BOARD_H) };
+  }
+  return { status: 200, etag, png: pngCache.buffer };
+}
+
+// Verify an access key against the main OJ database (replaces the Rust
+// callback to /api/paint/verify). Returns an error code or null on success.
+export function verifyAccessKey(uid, accessKey) {
+  const key = String(accessKey || '').trim();
+  if (!key) return 'MISSING_ACCESS_KEY';
+  const row = db.prepare('SELECT uid, revoked FROM paint_access_keys WHERE access_key=?').get(key);
+  if (!row || row.revoked || Number(row.uid) !== Number(uid)) return 'INVALID_ACCESS_KEY';
+  return null;
+}
+
+export function issueToken(uid, ip) {
+  const tokenHex = crypto.randomBytes(16).toString('hex');
+  for (const [t, info] of tokens) if (info.uid === Number(uid)) tokens.delete(t);
+  tokens.set(tokenHex, { uid: Number(uid), lastPaintAt: 0 });
+  persistToken(tokenHex, Number(uid), ip);
+  return tokenHex;
+}
+
+export function hasToken(tokenHex, uid) {
+  const info = tokens.get(String(tokenHex || '').toLowerCase());
+  return !!info && info.uid === Number(uid);
+}
+
+// ---- Paint frame processing (pure-ish: mutates board/tick, returns frames) -
+// A single binary WS message may contain several packets back to back.
+export function processPaintBytes(buf) {
+  const acks = [];
+  const events = [];
+  const bytes = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
+  let off = 0;
+  while (off < bytes.length) {
+    const op = bytes[off];
+    if (op === OP_PONG) { off += 1; continue; }
+    if (op !== OP_PAINT || off + 31 > bytes.length) break;
+    const x = bytes.readUInt16LE(off + 1);
+    const y = bytes.readUInt16LE(off + 3);
+    const r = bytes[off + 5], g = bytes[off + 6], b = bytes[off + 7];
+    const uid = bytes[off + 8] | (bytes[off + 9] << 8) | (bytes[off + 10] << 16);
+    const tokenHex = bytes.toString('hex', off + 11, off + 27);
+    const id = bytes.readUInt32LE(off + 27);
+    off += 31;
+
+    let status = ACK_OK;
+    const info = tokens.get(tokenHex);
+    if (!info || info.uid !== (uid >>> 0)) status = ACK_INVALID;
+    else if (x >= BOARD_W || y >= BOARD_H) status = ACK_BADREQ;
+    else {
+      const now = Date.now();
+      if (info.lastPaintAt && now - info.lastPaintAt < 0) status = ACK_COOLING;
+      else {
+        info.lastPaintAt = now;
+        const d = (y * BOARD_W + x) * 3;
+        board[d] = r; board[d + 1] = g; board[d + 2] = b;
+        tick += 1;
+        const event = Buffer.alloc(8);
+        event[0] = OP_EVENT;
+        event.writeUInt16LE(x, 1); event.writeUInt16LE(y, 3);
+        event[5] = r; event[6] = g; event[7] = b;
+        events.push(event);
+      }
+    }
+    const ack = Buffer.alloc(6);
+    ack[0] = OP_RESULT; ack.writeUInt32LE(id >>> 0, 1); ack[5] = status;
+    acks.push(ack);
+  }
+  return { acks, events };
+}
+
+// Test/introspection helper: read a pixel from the in-memory board.
+export function boardPixel(x, y) {
+  const d = (y * BOARD_W + x) * 3;
+  return [board[d], board[d + 1], board[d + 2]];
+}
+
+// ---- WebSocket -----------------------------------------------------------
+const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
+
+export function handlePaintboardUpgrade(req, socket, head, url) {
+  if (!paintEnabled()) {
+    socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+  wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
+}
+
+wss.on('connection', ws => {
+  sockets.add(ws);
+  ws.on('message', data => {
+    try {
+      const { acks, events } = processPaintBytes(data);
+      for (const frame of events) for (const peer of sockets) {
+        if (peer.readyState === WebSocket.OPEN) { try { peer.send(frame); } catch { /* ignore */ } }
+      }
+      for (const frame of acks) {
+        if (ws.readyState === WebSocket.OPEN) { try { ws.send(frame); } catch { /* ignore */ } }
+      }
+    } catch { /* A malformed frame must never crash the process. */ }
+  });
+  ws.on('close', () => sockets.delete(ws));
+  ws.on('error', () => {});
+});
+
+// ---- Admin ---------------------------------------------------------------
+export function getPaintStatus() {
+  let bytes = 0, files = 0;
+  try {
+    for (const e of fs.readdirSync(dataDir, { withFileTypes: true })) {
+      if (!e.isFile()) continue;
+      bytes += fs.statSync(path.join(dataDir, e.name)).size;
+      files += 1;
+    }
+  } catch { /* ignore */ }
+  return { data_files: files, data_bytes: bytes };
+}
+
+export function resetPaintboard() {
+  for (const ws of sockets) { try { ws.close(); } catch { /* ignore */ } }
+  sockets.clear();
+  try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  tokens.clear();
+  board = Buffer.alloc(BOARD_BYTES, 0xff);
+  tick = 0;
+  pngCache = { tick: -1, buffer: null };
+  setSetting(INIT_KEY, '0');
+  tokenDb = null;
+  fillBackground();
+  paintStarterLogo();
+  setSetting(INIT_KEY, '1');
+  setSetting(SIZE_KEY, `${BOARD_W}x${BOARD_H}`);
+  openTokenDb(path.join(dataDir, 'tokens.db'));
+  writeSnapshot();
+}

@@ -1,6 +1,6 @@
 # hywOJ 冬日绘版 · 协议文档
 
-本文档描述 hywOJ 冬日绘版的客户端协议，章节结构参考 LGS Paintboard 2026 API 文档。绘版后端为 ikapb（Rust），前端通过同源反向代理 `/paint-api/` 访问，因此浏览器侧无需关心后端真实端口。
+本文档描述 hywOJ 冬日绘版的客户端协议，章节结构参考 LGS Paintboard 2026 API 文档。绘版后端由 Node.js 实现，直接运行在 hywOJ 主服务进程内，前端通过同源路径 `/paint-api/` 访问，因此浏览器侧无需关心部署细节。
 
 ## 1. 基本信息
 
@@ -23,26 +23,25 @@
 
 ## 3. HTTP 接口
 
-以下接口经同源代理 `/paint-api/` 转发到绘版后端（页面直接访问时省略该前缀亦可，取决于部署）。
+以下接口由 hywOJ 主服务在同源路径 `/paint-api/` 下直接提供。
 
 ### 3.1 获取画板 `GET /paint-api/api/paintboard/getboard`
 
-返回整块画布的像素数据。
+返回整块画布的**PNG 图片**（无损压缩，体积远小于原始 RGB24）。
 
 - 响应头：
 
 | 头 | 说明 |
 | --- | --- |
-| `Content-Type` | `application/octet-stream` |
+| `Content-Type` | `image/png` |
 | `X-Width` | 画布宽度，固定 `2500` |
 | `X-Height` | 画布高度，固定 `500` |
-| `X-Pixel-Format` | 固定 `RGB24` |
 | `ETag` | `"rev-<tick>"`，画板版本号 |
-| `X-Encoded` | 仅 `?enc=zstd` 时出现，值 `zstd` |
+| `Vary` | `If-None-Match` |
 
-- 响应体：`2500 × 500 × 3 = 3,750,000` 字节，按行优先排列，每像素 3 字节 `R G B`。索引 `idx = (y * 2500 + x) * 3`。
+- 响应体：标准 PNG（8 位真彩色 RGB、非隔行），尺寸 `2500 × 500`。浏览器可用 `createImageBitmap` 解码后绘制到同尺寸 canvas，再经 `getImageData` 还原逐像素数据。
 - 条件请求：携带 `If-None-Match: "rev-<tick>"`，若版本未变返回 `304 Not Modified`（无响应体）。
-- 压缩：加查询参数 `?enc=zstd` 时响应体为 zstd 帧，并附加 `X-Encoded: zstd`。
+- 说明：早期版本返回 `2500 × 500 × 3 = 3,750,000` 字节的裸 RGB24（或 `?enc=zstd` 的 zstd 帧）；现已统一改为 PNG，无需客户端再做压缩协商。
 
 ### 3.2 获取 Token `POST /paint-api/api/auth/gettoken`
 

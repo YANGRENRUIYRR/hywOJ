@@ -117,15 +117,25 @@ export default function Paintboard() {
 
   const loadBoard = useCallback(async () => {
     try {
-      const res = await fetch('/paint-api/api/paintboard/getboard');
+      // The backend now returns a compressed PNG instead of 3.75 MB of raw
+      // RGB24. Decode it through an offscreen canvas back into our RGB24
+      // working buffer, which the live paint events still mutate directly.
+      const res = await fetch('/paint-api/api/paintboard/getboard', { cache: 'no-store' });
       if (!res.ok) throw new Error(await res.text());
-      const buf = new Uint8Array(await res.arrayBuffer());
-      const w = parseInt(res.headers.get('X-Width') || String(BOARD_W), 10);
-      const h = parseInt(res.headers.get('X-Height') || String(BOARD_H), 10);
-      if (w === BOARD_W && h === BOARD_H && buf.length === BOARD_W * BOARD_H * 3) {
-        boardRef.current.set(buf);
-        draw();
+      const blob = await res.blob();
+      const bmp = await createImageBitmap(blob);
+      const scratch = document.createElement('canvas');
+      scratch.width = BOARD_W;
+      scratch.height = BOARD_H;
+      const sctx = scratch.getContext('2d', { willReadFrequently: true });
+      sctx.drawImage(bmp, 0, 0, BOARD_W, BOARD_H);
+      bmp.close?.();
+      const rgba = sctx.getImageData(0, 0, BOARD_W, BOARD_H).data;
+      const dst = boardRef.current;
+      for (let i = 0, j = 0; i < dst.length; i += 3, j += 4) {
+        dst[i] = rgba[j]; dst[i + 1] = rgba[j + 1]; dst[i + 2] = rgba[j + 2];
       }
+      draw();
     } catch (e) {
       toast('画板服务未启动：' + e.message, 'error');
     }

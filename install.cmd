@@ -4,28 +4,23 @@ cd /d "%~dp0"
 
 REM ---------- Options ----------
 REM Default to China mirrors; --official or HYWOJ_MIRROR=0 use upstream.
-REM --paint additionally installs Rust and builds the winter paintboard (optional).
 set "MIRROR=%HYWOJ_MIRROR%"
 if "%MIRROR%"=="" set "MIRROR=1"
-set "WITH_PAINT=0"
 for %%a in (%*) do (
   if /i "%%a"=="--mirror" set "MIRROR=1"
   if /i "%%a"=="-m" set "MIRROR=1"
   if /i "%%a"=="--official" set "MIRROR=0"
   if /i "%%a"=="-o" set "MIRROR=0"
-  if /i "%%a"=="--paint" set "WITH_PAINT=1"
 )
 if "%MIRROR%"=="1" (
   set "NODE_DIST_BASE=https://registry.npmmirror.com/-/binary/node"
   set "NPM_REGISTRY_FLAG=--registry=https://registry.npmmirror.com"
   set "SQLITE_BINARY_HOST=https://registry.npmmirror.com/-/binary/better-sqlite3"
-  set "RUSTUP_BASE=https://rsproxy.cn/rustup/dist"
   echo [hywOJ] ??¨´??????Node/npm??SQLite ????????npmmirror??
 ) else (
   set "NODE_DIST_BASE=https://nodejs.org/dist"
   set "NPM_REGISTRY_FLAG="
   set "SQLITE_BINARY_HOST=https://github.com/WiseLibs/better-sqlite3/releases/download"
-  set "RUSTUP_BASE=https://static.rust-lang.org/rustup/dist"
   echo [hywOJ] ??¨´???
 )
 
@@ -109,53 +104,6 @@ if exist "!SQLITE_BIN!" (
     pause & exit /b 1
   )
   echo [hywOJ] better-sqlite3 ???????????
-)
-
-REM ---------- 5. Optional: Rust toolchain + winter paintboard ----------
-if "%WITH_PAINT%"=="1" (
-  echo [hywOJ] ??? Rust ???????? .rust????????????
-  set "RUSTUP_HOME=%~dp0.rust\rustup"
-  set "CARGO_HOME=%~dp0.rust\cargo"
-  if not exist "!CARGO_HOME!\bin\cargo.exe" (
-    if not exist "%~dp0.rust" mkdir "%~dp0.rust"
-    curl -fSL --retry 5 --max-time 600 !RUSTUP_BASE!/x86_64-pc-windows-gnu/rustup-init.exe -o "%~dp0.rust\rustup-init.exe"
-    if errorlevel 1 (
-      echo [hywOJ] Rust ?????????????????????
-      pause & exit /b 1
-    )
-    "%~dp0.rust\rustup-init.exe" -y --profile minimal --default-toolchain stable --default-host x86_64-pc-windows-gnu --no-modify-path
-    if errorlevel 1 (
-      echo [hywOJ] Rust ??????
-      pause & exit /b 1
-    )
-  )
-  if "%MIRROR%"=="1" (
-    if not exist "!CARGO_HOME!" mkdir "!CARGO_HOME!"
-    > "!CARGO_HOME!\config.toml" echo [source.crates-io]
-    >> "!CARGO_HOME!\config.toml" echo replace-with = "rsproxy-sparse"
-    >> "!CARGO_HOME!\config.toml" echo.
-    >> "!CARGO_HOME!\config.toml" echo [source.rsproxy-sparse]
-    >> "!CARGO_HOME!\config.toml" echo registry = "sparse+https://rsproxy.cn/index/"
-  )
-  set "PATH=!CARGO_HOME!\bin;%PATH%"
-  REM Prefer a modern MinGW GCC; old Dev-Cpp GCC does not support --high-entropy-va.
-  set "GCC_BIN=%USERPROFILE%\scoop\apps\gcc\current\bin\gcc.exe"
-  if exist "!GCC_BIN!" (
-    set "PATH=%USERPROFILE%\scoop\apps\gcc\current\bin;!PATH!"
-    set "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=!GCC_BIN!"
-    set "SELF_CONTAINED=!RUSTUP_HOME!\toolchains\stable-x86_64-pc-windows-gnu\lib\rustlib\x86_64-pc-windows-gnu\lib\self-contained"
-    if exist "!SELF_CONTAINED!" set "RUSTFLAGS=!RUSTFLAGS! -L native=!SELF_CONTAINED!"
-  )
-  echo [hywOJ] ???????????
-  pushd "%~dp0paintboard"
-  call cargo build --release
-  if errorlevel 1 (
-    popd
-    echo [hywOJ] ?????????????????????????????????? install.cmd --paint ????
-  ) else (
-    popd
-    echo [hywOJ] ???????????
-  )
 )
 
 echo.

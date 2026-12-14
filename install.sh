@@ -10,12 +10,10 @@ fail() { printf '\033[1;31m[hywOJ]\033[0m %s\n' "$*" >&2; exit 1; }
 
 # ---------- 0. Upstream sources ----------
 # Official sources are used by default. Individual endpoints can still be
-# overridden with HYWOJ_NODE_DIST / HYWOJ_NPM_REGISTRY / HYWOJ_RUSTUP_BASE /
-# HYWOJ_CARGO_INDEX when a local mirror is explicitly required.
+# overridden with HYWOJ_NODE_DIST / HYWOJ_NPM_REGISTRY when a local mirror is
+# explicitly required.
 NODE_DIST_BASE="${HYWOJ_NODE_DIST:-https://nodejs.org/dist}"
 NPM_REGISTRY="${HYWOJ_NPM_REGISTRY:-}"
-RUSTUP_BASE="${HYWOJ_RUSTUP_BASE:-https://static.rust-lang.org/rustup/dist}"
-CARGO_MIRROR_INDEX="${HYWOJ_CARGO_INDEX:-}"
 
 # ---------- 1. Ensure Node.js 22 LTS ----------
 need_node=0
@@ -51,58 +49,7 @@ fi
 node -v | grep -q '^v22\.' || fail "Node.js 22 未就绪，请检查网络后重试"
 say "Node.js $(node -v) / npm $(npm -v) 就绪"
 
-# ---------- 2. Ensure Rust toolchain ----------
-# The winter paintboard backend is written in Rust. Install it locally without sudo.
-export RUSTUP_HOME="${RUSTUP_HOME:-$PWD/.rust/rustup}"
-export CARGO_HOME="${CARGO_HOME:-$PWD/.rust/cargo}"
-if ! "$CARGO_HOME/bin/cargo" --version >/dev/null 2>&1; then
-  say "安装 Rust 工具链到 $PWD/.rust（无需 sudo）"
-  mkdir -p "$PWD/.rust"
-  host="$(uname -s)"
-  case "$host" in
-    MINGW*|MSYS*|CYGWIN*) rustup_bin="rustup-init.exe"; rustup_target="x86_64-pc-windows-gnu";;
-    Darwin) rustup_bin="rustup-init"; rustup_target="x86_64-apple-darwin"; [ "$(uname -m)" = "arm64" ] && rustup_target="aarch64-apple-darwin";;
-    *) rustup_bin="rustup-init"; rustup_target="x86_64-unknown-linux-gnu"; [ "$(uname -m)" = "aarch64" ] && rustup_target="aarch64-unknown-linux-gnu";;
-  esac
-  rustup_url="$RUSTUP_BASE/$rustup_target/$rustup_bin"
-  curl -fSL --retry 5 --max-time 600 "$rustup_url" -o "$PWD/.rust/$rustup_bin"
-  chmod +x "$PWD/.rust/$rustup_bin" 2>/dev/null || true
-  MSYS2_ARG_CONV_EXCL='*' RUSTUP_HOME="$RUSTUP_HOME" CARGO_HOME="$CARGO_HOME" \
-    RUSTUP_DIST_SERVER="${RUSTUP_DIST_SERVER:-https://static.rust-lang.org}" \
-    "$PWD/.rust/$rustup_bin" -y --profile minimal --default-toolchain stable --no-modify-path
-fi
-# Configure a Cargo sparse-index mirror only when HYWOJ_CARGO_INDEX is explicitly set.
-export PATH="$CARGO_HOME/bin:$PATH"
-if [ -n "${CARGO_MIRROR_INDEX:-}" ]; then
-  mkdir -p "$CARGO_HOME"
-  cat > "$CARGO_HOME/config.toml" <<EOF
-[source.crates-io]
-replace-with = "hywoj-mirror"
-
-[source.hywoj-mirror]
-registry = "$CARGO_MIRROR_INDEX"
-EOF
-  say "已配置 Cargo 镜像：$CARGO_MIRROR_INDEX"
-fi
-# Prefer a modern MinGW gcc (Dev-C++ 4.9.x is too old for Rust's linker flags).
-if [ -d "$HOME/scoop/apps/gcc/current/bin" ]; then
-  export PATH="$HOME/scoop/apps/gcc/current/bin:$PATH"
-fi
-# Rust's GNU target needs a modern linker; point it at the newest available gcc.
-if command -v cygpath >/dev/null 2>&1 && command -v gcc >/dev/null 2>&1; then
-  GCC_PATH="$(command -v gcc)"
-  case "$GCC_PATH" in
-    /*)
-      export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER="$(cygpath -w "$GCC_PATH")"
-      # Rust ships its own libgcc_eh for the GNU target; add it to the search path.
-      RUST_SELF_CONTAINED="$RUSTUP_HOME/toolchains/stable-x86_64-pc-windows-gnu/lib/rustlib/x86_64-pc-windows-gnu/lib/self-contained"
-      [ -d "$RUST_SELF_CONTAINED" ] && export RUSTFLAGS="${RUSTFLAGS:-} -L native=$(cygpath -w "$RUST_SELF_CONTAINED")"
-      ;;
-  esac
-fi
-say "Rust $(rustc --version 2>/dev/null || echo ready) 就绪"
-
-# ---------- 3. Install dependencies ----------
+# ---------- 2. Install dependencies ----------
 NPM_ARGS=(--no-audit --no-fund)
 [ -n "${NPM_REGISTRY:-}" ] && NPM_ARGS+=(--registry "$NPM_REGISTRY")
 say "安装后端依赖…"
@@ -110,21 +57,11 @@ say "安装后端依赖…"
 say "安装前端依赖…"
 (cd web && npm install "${NPM_ARGS[@]}")
 
-# ---------- 4. Build frontend and paintboard ----------
+# ---------- 3. Build frontend ----------
 say "构建前端 SPA…"
 (cd web && npm run build)
 
-say "编译冬日绘版后端（Rust，首次较慢）…"
-# The paintboard is an optional, admin-toggleable feature. A build failure here
-# must not abort the whole install (which would skip service setup and leave the
-# main site down). The admin panel reports an unavailable paintboard accordingly.
-if (cd paintboard && cargo build --release); then
-  say "冬日绘版后端编译完成"
-else
-  say "警告：冬日绘版后端编译失败，主站不受影响；可在稍后手动 cd paintboard && cargo build --release 重试"
-fi
-
-# ---------- 5. Install systemd service (Linux only, overwrite existing unit) ----------
+# ---------- 4. Install systemd service (Linux only, overwrite existing unit) ----------
 # Skip on macOS / Git Bash and in containers where systemd is not PID 1.
 if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
   SERVICE_NAME="hywoj.service"
@@ -142,11 +79,8 @@ Type=simple
 WorkingDirectory=$PWD
 Environment=NODE_ENV=production
 Environment=HYWOJ_PORT=8000
-Environment=HYWOJ_PAINT_VERIFY_TOKEN=hywoj-paint-local
 Environment=HOME=$INSTALL_HOME
-Environment=RUSTUP_HOME=$PWD/.rust/rustup
-Environment=CARGO_HOME=$PWD/.rust/cargo
-Environment=PATH=$PWD/.node/bin:$PWD/.rust/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=PATH=$PWD/.node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ExecStart=$PWD/.node/bin/node $PWD/server/src/index.js
 Restart=on-failure
 RestartSec=3

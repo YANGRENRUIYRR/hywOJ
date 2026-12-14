@@ -19,10 +19,12 @@ import { registerExtraRoutes } from './routes/extra.js';
 import { registerPaintRoutes } from './routes/paint.js';
 import { registerTeamRoutes } from './routes/teams.js';
 import { registerPollRoutes } from './routes/polls.js';
-import { proxyPaintRequest, proxyPaintUpgrade } from './proxy.js';
 import { wsHub } from './ws.js';
 import { isStaticPath, resolveStaticPath } from './static.js';
-import { paintEnabled, startPaint, stopPaint } from './core/paint-process.js';
+import {
+  paintEnabled, initPaintboard, shutdownPaintboard, getBoardPng,
+  verifyAccessKey, issueToken, handlePaintboardUpgrade,
+} from './core/paintboard.js';
 import { failStalePending, pump, judgeQueueStatus } from './core/judge.js';
 import { sandboxInfo } from './sandbox.js';
 import { autoSettleRatings } from './core/contests.js';
@@ -274,9 +276,34 @@ const server = http.createServer(async (req, res) => {
       { 'Retry-After': '1', 'Cache-Control': 'no-store' }, 'text/plain; charset=utf-8', req);
   }
 
-  // Proxy the Rust paintboard so the SPA can use same-origin endpoints.
+  // Node paintboard: served in-process under the same-origin /paint-api prefix.
+  // getboard returns a compressed PNG; gettoken exchanges an access key for a
+  // paint token. Both are gated by the admin toggle.
   if (pathname.startsWith('/paint-api/')) {
-    return proxyPaintRequest(req, res, url);
+    if (!paintEnabled()) {
+      return send(res, 404, 'Not found', { 'Cache-Control': 'no-store' }, 'text/plain; charset=utf-8', req);
+    }
+    if (pathname === '/paint-api/api/paintboard/getboard') {
+      const result = getBoardPng(req.headers['if-none-match']);
+      const headers = { ETag: result.etag, 'Cache-Control': 'no-store', Vary: 'If-None-Match' };
+      if (result.status === 304) { res.writeHead(304, headers); return res.end(); }
+      headers['Content-Type'] = 'image/png';
+      headers['Content-Length'] = result.png.length;
+      headers['X-Width'] = String(2500);
+      headers['X-Height'] = String(500);
+      res.writeHead(200, headers);
+      return res.end(result.png);
+    }
+    if (pathname === '/paint-api/api/auth/gettoken' && req.method === 'POST') {
+      let payload = {};
+      try { payload = JSON.parse((await readBody(req, MAX_SMALL_BODY)).toString('utf8')); }
+      catch { return sendJson(res, 400, { code: 400, data: { error: 'BAD_REQ' } }); }
+      const uid = Number(payload.uid);
+      const err = verifyAccessKey(uid, payload.access_key);
+      if (err) return sendJson(res, 403, { code: 403, data: { error: err } });
+      return sendJson(res, 200, { code: 200, data: { token: issueToken(uid, clientIp(req)) } });
+    }
+    return send(res, 404, 'Not found', { 'Cache-Control': 'no-store' }, 'text/plain; charset=utf-8', req);
   }
 
   // Static assets. The request path is percent-decoded above, but URL
@@ -369,7 +396,7 @@ server.on('upgrade', (req, socket, head) => {
   let url;
   try { url = new URL(req.url, `http://${req.headers.host || 'localhost'}`); }
   catch { socket.destroy(); return; }
-  if (url.pathname.startsWith('/paint-api/')) proxyPaintUpgrade(req, socket, head, url.pathname, url.search);
+  if (url.pathname === '/paint-api/api/paintboard/ws') handlePaintboardUpgrade(req, socket, head, url);
   else if (url.pathname === '/api/ws') wsHub.handleUpgrade(req, socket, head);
   else socket.destroy();
 });
@@ -380,12 +407,10 @@ server.listen(PORT, '0.0.0.0', async () => {
   wsHub.start();
   console.log(`hywOJ v3 (Node.js) running on http://0.0.0.0:${PORT}`);
   console.log('首次访问 / 注册的第一个账号即超级管理员。');
-  if (paintEnabled()) {
-    const r = await startPaint();
-    console.log(`[paint] ${r.already_running ? '画板已在运行' : r.running ? '画板已启动' : '画板未启动：' + (r.error || '未知原因')}`);
-  } else {
-    console.log('[paint] 冬日绘版当前已关闭（可在管理面板启用）');
-  }
+  // The Node board always loads its snapshot into memory; the admin toggle
+  // only gates the HTTP/WS endpoints, so enabling is instant.
+  await initPaintboard();
+  console.log(`[paint] Node 冬日绘版已就绪（${paintEnabled() ? '已启用' : '当前关闭，可在管理面板启用'}）`);
 });
 
 let shuttingDown = false;
@@ -393,7 +418,7 @@ async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
   wsHub.close();
-  await stopPaint({ updateSetting: false });
+  shutdownPaintboard();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();
 }
