@@ -1,15 +1,23 @@
 import { ok, fail, needLogin, parseId, HttpError } from './router.js';
 import {
   sendMessage, conversations, messagesWith, unreadCount, markConversationRead,
-  listBlocks, blockUser, unblockUser, openConversationByQuery,
+  listBlocks, blockUser, unblockUser, openConversationByQuery, searchUsersForConversation,
 } from '../core/messages.js';
 import { publicUser } from '../core/users.js';
 import { db } from '../db.js';
 
 export function registerMessageRoutes(r) {
   r.get('/api/messages', ctx => { const u = needLogin(ctx); return ok({ conversations: conversations(u.uid), unread: unreadCount(u.uid) }); });
-  // Open or create a conversation by uid or exact username. The user lookup is
-  // deliberately exact (no fuzzy list) so a query can never resolve to a wrong peer.
+  // Candidate picker for new conversations: up to 10 best matches by
+  // uid/username/nickname, sharing at least one character with the query.
+  r.post('/api/messages/search-users', ctx => {
+    const u = needLogin(ctx);
+    const q = String(ctx.body?.q ?? '').trim();
+    if (!q) return ok({ users: [] });
+    return ok({ users: searchUsersForConversation(u.uid, q) });
+  });
+  // Open or create a conversation by uid, exact username or exact nickname.
+  // The picker above first shows candidates so a query cannot resolve to a wrong peer.
   r.post('/api/messages/open', ctx => {
     const u = needLogin(ctx);
     let res;

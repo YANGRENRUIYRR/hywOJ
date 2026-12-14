@@ -9,8 +9,11 @@ import {
   BOARD_W, BOARD_H, OP_PAINT, OP_AUTH, OP_EVENT, OP_RESULT,
   ACK_OK, ACK_COOLING, ACK_INVALID, ACK_BADREQ,
   initPaintboard, shutdownPaintboard, getBoardPng, processPaintBytes, newConnState,
-  issueToken, hasToken, boardPixel, resetPaintboard,
+  issueToken, hasToken, boardPixel, resetPaintboard, adminPaintPixels,
 } from '../src/core/paintboard.js';
+import { newAccessKey, migrateLegacyAccessKeys } from '../src/core/paint.js';
+import { PERM_BITS, ALL_PERM_MASK, hasBit, isSuperUser } from '../src/permissions.js';
+import { db } from '../src/db.js';
 
 function tmpDir() {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hywoj-paint-test-'));
@@ -226,5 +229,58 @@ test('snapshot survives a restart and preserves painted pixels', () => {
     shutdownPaintboard();
   } finally {
     removeDir(dir);
+  }
+});
+
+test('adminPaintPixels writes consecutive pixels with no token or cooldown', () => {
+  const dir = tmpDir();
+  try {
+    initPaintboard({ dataDir: dir, tokenDbPath: path.join(dir, 'tokens.db'), skipTokenDb: true, logoPath: path.join(dir, 'missing.png') });
+    const written = adminPaintPixels([[10, 10, 1, 2, 3], [11, 10, 4, 5, 6], [BOARD_W, 1, 9, 9, 9], [-1, 0, 9, 9, 9], [5, 5, 300, 0, 0]]);
+    assert.equal(written, 2, 'only valid in-range pixels are written');
+    assert.deepEqual(boardPixel(10, 10), [1, 2, 3]);
+    assert.deepEqual(boardPixel(11, 10), [4, 5, 6], 'second pixel not blocked by cooldown');
+    assert.equal(adminPaintPixels([[10, 10, 7, 8, 9]]), 1, 'immediate repaint allowed for admin');
+    assert.deepEqual(boardPixel(10, 10), [7, 8, 9]);
+  } finally {
+    shutdownPaintboard();
+    removeDir(dir);
+  }
+});
+
+test('new access keys are UUID strings', () => {
+  const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  for (let i = 0; i < 5; i++) assert.match(newAccessKey(), uuidRe);
+});
+
+test('paint permission bit grants board management without superadmin', () => {
+  assert.equal(PERM_BITS.paint, 2048);
+  assert.equal(ALL_PERM_MASK & PERM_BITS.paint, PERM_BITS.paint);
+  const admin = { uid: 42, perm_mask: PERM_BITS.paint };
+  assert.equal(hasBit(admin, 'paint'), true, 'granted admin has paint permission');
+  assert.equal(isSuperUser(admin), false, 'paint admin is not implicitly a superadmin');
+  assert.equal(hasBit({ uid: 42, perm_mask: 1 }, 'paint'), true, 'superadmin implicitly has paint');
+  assert.equal(hasBit({ uid: 42, perm_mask: 0 }, 'paint'), false, 'plain user has no paint permission');
+});
+
+test('legacy base64url access keys are revoked and reissued as UUIDs', () => {
+  const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const suffix = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const uname = 'ut_paint_legacy_' + suffix;
+  const info = db.prepare('INSERT INTO users(username,salt,password_hash) VALUES(?,?,?)').run(uname, 'x', 'x');
+  const uid = Number(info.lastInsertRowid);
+  const legacyKey = 'legacy' + suffix + 'base64urlKEY';
+  try {
+    db.prepare('INSERT INTO paint_access_keys(access_key,uid,owner_uid,kind) VALUES(?,?,?,?)').run(legacyKey, uid, uid, 'user');
+    migrateLegacyAccessKeys();
+    const old = db.prepare('SELECT revoked FROM paint_access_keys WHERE access_key=?').get(legacyKey);
+    assert.equal(old?.revoked, 1, 'legacy key revoked');
+    const fresh = db.prepare("SELECT access_key FROM paint_access_keys WHERE uid=? AND kind='user' AND revoked=0 ORDER BY id DESC LIMIT 1").get(uid);
+    assert.ok(fresh, 'a fresh key was issued');
+    assert.match(fresh.access_key, uuidRe, 'replacement key is a UUID');
+    assert.equal(migrateLegacyAccessKeys(), 0, 'migration is idempotent');
+  } finally {
+    db.prepare('DELETE FROM paint_access_keys WHERE uid=?').run(uid);
+    db.prepare('DELETE FROM users WHERE uid=?').run(uid);
   }
 });

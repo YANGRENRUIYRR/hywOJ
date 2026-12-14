@@ -4,7 +4,7 @@ import { db, now } from '../db.js';
 import { hashPassword, verifyPassword, nowStr, isLanIp, ValueError, intOr } from '../util.js';
 import { USERS_DIR } from '../config.js';
 import { userRow, hasPerm, uidBanned, notify, manageGuard, isPrivateIp, permMask, userLevel, getPermInfo } from '../auth.js';
-import { permsObject, SUPERADMIN_BIT } from '../permissions.js';
+import { permsObject, SUPERADMIN_BIT, ALL_PERM_MASK } from '../permissions.js';
 import { setting } from '../db.js';
 
 export const USERNAME_RE = /^[A-Za-z0-9_.\-]{2,24}$/;
@@ -78,7 +78,7 @@ export function publicUser(u) {
     created_at: u.created_at, home_text: u.home_text || '',
     level: userLevel(u),
     perm_mask: permMask(u),
-    stored_perm_mask: (Number(u.perm_mask) || 0) & 2047,
+    stored_perm_mask: (Number(u.perm_mask) || 0) & ALL_PERM_MASK,
     perms: permsObject(permMask(u)),
   };
 }

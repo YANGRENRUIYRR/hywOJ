@@ -282,6 +282,11 @@ function Topbar({ collapsed, onToggleNav }) {
                       <i className="fa-solid fa-shield-halved" aria-hidden="true" />管理面板
                     </Link>
                   </>}
+                  {(me.perms?.paint || me.level === 'super') && <>
+                    <Link className="user-menu-item" role="menuitem" to="/admin?tab=paint">
+                      <i className="fa-regular fa-snowflake" aria-hidden="true" />绘版管理
+                    </Link>
+                  </>}
                   <div className="user-menu-divider" />
                   <button type="button" className="user-menu-item" role="menuitem" onClick={logout}>
                     <i className="fa-solid fa-right-from-bracket" aria-hidden="true" />退出登录

@@ -82,6 +82,7 @@ HYWOJ_NPM_REGISTRY=https://registry.npmmirror.com bash install.sh
 | `server/src/permissions.js` | **2^n 位掩码权限定义** |
 | `web/src/` | Vite + React 19 SPA、Framer Motion 转场 |
 | `web/src/pages/Paintboard.jsx` | ❄ 冬日绘版前端（Canvas + WebSocket + Access Key） |
+| `web/src/pages/PaintAdmin.jsx` | ❄ 绘版管理工具组件（嵌入管理面板绘版页签：无冷却绘制、批量获取 Key） |
 | `server/src/core/paintboard.js` | Node 画板实现（画布、PNG 编解码、Token、二进制 WS、快照） |
 | `server/src/core/png.js` | 无依赖的 PNG 编解码（画布快照转 PNG、初始图案解码） |
 | `server/assets/default-logo.png` | 画板初始图案（500 × 100，等比缩放铺满画布并居中） |
@@ -116,11 +117,12 @@ HYWOJ_NPM_REGISTRY=https://registry.npmmirror.com bash install.sh
 | 8 | 256 | 备份权限 | 生成 / 下载全站快照 |
 | 9 | 512 | 分配权限 | 分配普通管理权限 |
 | 10 | 1024 | 高级管理 | 管理链加权、导入数据与彻底删号（仅超管可授） |
+| 11 | 2048 | 绘版管理 | 冬日绘版开关、无冷却绘制、清零与 Access Key 管理 |
 
-- `bit0`（值 `1`）是超级管理员位：置位后 `hasPerm()` 对所有权限返回真，`effectiveMask()` 返回全掩码 `2047`，但数据库里**只需存 `1`**，其余位保持 0 也可以。
-- 首个注册的账号自动写入 `perm_mask = 1`，即超级管理员；不需要把 11 个位全部标上。
+- `bit0`（值 `1`）是超级管理员位：置位后 `hasPerm()` 对所有权限返回真，`effectiveMask()` 返回全掩码 `4095`，但数据库里**只需存 `1`**，其余位保持 0 也可以。
+- 首个注册的账号自动写入 `perm_mask = 1`，即超级管理员；不需要把 12 个位全部标上。
 - `1 / 256 / 512 / 1024` 只能由超级管理员授予或撤销；其他管理员改动会被静默忽略。UID 1 的掩码本身不可修改。
-- 有效掩码 = 超管时为 `2047`（`2^11 - 1`），否则为存储掩码；管理链排位由 `popcount(有效掩码 & 1022)` 与高级管理位共同决定。
+- 有效掩码 = 超管时为 `4095`（`2^12 - 1`），否则为存储掩码；管理链排位由 `popcount(有效掩码 & 1022)` 与高级管理位共同决定。
 - 旧数据自动迁移：首次启动按标记文件做一次性迁移，把改造前的位整体左移一位（`1→2`、`2→4`…），并给 UID 1 / `is_admin` 账号补上超级管理员位；旧 `perm_*` 列继续作为兼容镜像同步。
 - API：`GET /api/permissions`、`GET /api/admin/users/:uid/perms`（返回 `mask` 有效值与 `stored_mask` 存储值）、`POST /api/admin/users/:uid/perms`（可提交 `{mask: 1}` 或布尔键）。
 - 管理面板的权限弹窗按 `2^n` 显示每一位；超管只需勾选「超级管理员」，掩码显示以 `stored_mask` 为准。
@@ -206,9 +208,11 @@ HYWOJ_NPM_REGISTRY=https://registry.npmmirror.com bash install.sh
   - **关闭**：仅关闭接口，**不删除任何数据**；再次启用时内存画布仍在（服务重启则从快照恢复）。
   - **清零**：二次确认后清空 `data/paintboard/`、重置画布并重绘初始图案；若清零前处于启用状态会继续开放。
   - 侧边栏入口与画板页提示会根据启用状态显示；未启用时访问会提示联系管理员。
-- Access Key 为**本地签发**，不再依赖洛谷接口：
+- 绘版管理是**一种普通权限位**（`bit11 = 2048`，名称「绘版管理」），拥有该权限的管理员即可管理绘版；超级管理员隐式拥有。管理面板的「冬日绘版」页签、用户菜单与画板页的「管理台」入口均按此权限显示。
+- Access Key 为**本地签发**，不再依赖洛谷接口，格式统一为 **UUID**；早期库中的 base64url Key 在服务启动时**自动作废并换发 UUID**（旧 Key 立即失效）：
   - 普通用户：在画板页点击「我的 Access Key」申请，**每人仅一个**，同一 UID 重复申请返回原值；前端自动复制到剪贴板。
-  - 超级管理员：管理面板 → 「冬日绘版」分页可为任意 UID 签发**多个** Access Key，签发后自动复制到剪贴板，并支持撤销 / 复制。
+  - 绘版管理员：管理面板 → 「冬日绘版」分页可为任意 UID 签发**多个** Access Key，签发后自动复制到剪贴板，并支持撤销 / 复制。
+  - 管理面板「冬日绘版」页签还提供画板开关与清零、**无冷却/免 Token 绘制**（走管理接口 `/api/admin/paint/pixels`，不受 1 秒冷却限制）、以及按 UID **批量获取/签发 Access Key**（最多 200 个，已有 Key 复用）。入口在用户菜单「绘版管理」及画板页「管理台」，均指向管理面板绘版页签。
   - Node 后端直接用 Access Key 查询主库 `data/oj.db` 的 `paint_access_keys` 表校验 UID，无需内部回环调用或共享令牌。协议帧与状态码见画板页「协议文档」弹窗。
 
 #### 内存占用估算

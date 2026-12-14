@@ -68,7 +68,19 @@
 
 ### 3.3 账号 Access Key `GET /api/paint/my-key`
 
-hywOJ 主站接口（非代理），需登录。返回 `{ "access_key": "...", "uid": 12345 }`。
+hywOJ 主站接口（非代理），需登录。返回 `{ "access_key": "...", "uid": 12345 }`。Access Key 为 **UUID 字符串**格式（`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`）；早期版本签发的 base64url Key 在服务启动时会自动作废并换发为 UUID，旧 Key 不再可用。
+
+### 3.4 管理接口（需「绘版管理」权限）
+
+以下为主站 `/api/admin/paint/*` 接口，拥有「绘版管理」权限（`bit11 = 2048`，超级管理员隐式拥有）的管理员可用，在管理面板「冬日绘版」页签操作，不经过 `/paint-api/`：
+
+| 接口 | 说明 |
+| --- | --- |
+| `GET /api/admin/paint/status` | 运行状态与数据文件占用 |
+| `POST /api/admin/paint/enable` / `disable` | 启用 / 关闭画板（数据保留） |
+| `POST /api/admin/paint/reset` | 清零画布与 Token 并重建默认图案 |
+| `POST /api/admin/paint/keys/batch` | `{ "uids": [1,2,3] }` 批量获取/签发 Access Key，最多 200 个；已有有效 Key 原样复用，新签发的为 UUID |
+| `POST /api/admin/paint/pixels` | `{ "pixels": [[x,y,r,g,b], ...] }` 管理端绘制，**无 Token、无冷却**，一次最多 10000 像素；写入后同样向所有连接广播 `0xFA` |
 
 ## 4. WebSocket 协议
 
