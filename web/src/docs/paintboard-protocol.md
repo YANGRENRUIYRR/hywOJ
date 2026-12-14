@@ -68,11 +68,11 @@
 
 ### 3.3 账号 Access Key `GET /api/paint/my-key`
 
-hywOJ 主站接口（非代理），需登录。返回 `{ "access_key": "...", "uid": 12345 }`。Access Key 为 **UUID 字符串**格式（`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`）；早期版本签发的 base64url Key 仍然有效。
+hywOJ 主站接口（非代理），需登录。返回 `{ "access_key": "...", "uid": 12345 }`。Access Key 为 **UUID 字符串**格式（`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`）；早期版本签发的 base64url Key 在服务启动时会自动作废并换发为 UUID，旧 Key 不再可用。
 
-### 3.4 管理接口（仅超级管理员）
+### 3.4 管理接口（需「绘版管理」权限）
 
-以下为主站 `/api/admin/paint/*` 接口，需在管理台使用，不经过 `/paint-api/`：
+以下为主站 `/api/admin/paint/*` 接口，拥有「绘版管理」权限（`bit11 = 2048`，超级管理员隐式拥有）的管理员可用，在管理面板「冬日绘版」页签操作，不经过 `/paint-api/`：
 
 | 接口 | 说明 |
 | --- | --- |

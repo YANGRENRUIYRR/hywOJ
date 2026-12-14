@@ -4,6 +4,7 @@ import { api, get, post, put, del } from '../api.js';
 import { useApp } from '../context.jsx';
 import { Card, Modal, Pager, Empty, Loading, LoadError, StatusTag, UserLink, DifficultyTag } from '../components/Common.jsx';
 import { ticketKindLabel, ticketStatusInfo } from '../tickets.js';
+import PaintAdminTools from './PaintAdmin.jsx';
 
 const TABS = [
   ['overview', '概览'], ['problems', '题目管理'], ['lists', '题单管理'], ['contests', '比赛管理'],
@@ -149,7 +150,8 @@ export default function Admin() {
 
   return <div className="admin-layout">
     <Card className="admin-tabs" tight>
-      {TABS.map(([k, label]) => <button key={k} className={`btn ${tab === k ? 'primary' : 'ghost'}`} style={{ width: '100%', marginBottom: 5, textAlign: 'left' }} onClick={() => setTab(k)}>{label}</button>)}
+      {TABS.filter(([k]) => k !== 'paint' || me?.perms?.paint || me?.level === 'super')
+        .map(([k, label]) => <button key={k} className={`btn ${tab === k ? 'primary' : 'ghost'}`} style={{ width: '100%', marginBottom: 5, textAlign: 'left' }} onClick={() => setTab(k)}>{label}</button>)}
     </Card>
 
     <div className="admin-content">
@@ -606,7 +608,7 @@ export default function Admin() {
       </div>}
 
       {tab === 'paint' && <>
-        <Card title="❄ 冬日绘版 · 运行状态" extra={<Link className="btn sm" to="/paint-admin">打开绘版管理台</Link>}>
+        <Card title="❄ 冬日绘版 · 运行状态">
           {paintStatus ? <>
             <div className="row wrap" style={{ gap: 12, marginBottom: 12 }}>
               <span className={'tag ' + (paintStatus.enabled ? 'green' : 'grey')}>{paintStatus.enabled ? '已启用' : '已关闭'}</span>
@@ -634,7 +636,7 @@ export default function Admin() {
         </Card>
         <Card title="❄ 冬日绘版 · Access Key">
           <div className="meta" style={{ marginBottom: 12 }}>
-            超级管理员可为任意 UID 签发多个 Access Key；签发后自动复制到剪贴板。普通用户只能在画板页申请，每人一个。
+            拥有绘版管理权限的管理员可为任意 UID 签发多个 Access Key；签发后自动复制到剪贴板。普通用户只能在画板页申请，每人一个。旧格式 Key 已自动作废并换发 UUID。
           </div>
           <div className="row" style={{ gap: 8, marginBottom: 14 }}>
             <input className="input" style={{ width: 200 }} placeholder="目标 UID" value={paintUid} onChange={e => setPaintUid(e.target.value)} />
@@ -662,6 +664,7 @@ export default function Admin() {
           </table></div>}
           {loaded.paint && !paintKeys.length && <Empty text="暂无 Access Key" />}
         </Card>
+        <PaintAdminTools enabled={!!paintStatus?.enabled} />
       </>}
       {tab === 'site' && <Card title="站点文案 · 名人名言"
         extra={<span className="meta">首页横幅每次随机取一条</span>}>

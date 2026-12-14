@@ -41,7 +41,6 @@ const ROUTE_LOADERS = {
   '/user': () => import('./pages/User.jsx'),
   '/admin': () => import('./pages/Admin.jsx'),
   '/paintboard': () => import('./pages/Paintboard.jsx'),
-  '/paint-admin': () => import('./pages/PaintAdmin.jsx'),
   '/teams': () => import('./pages/Teams.jsx'),
   '/team': () => import('./pages/Team.jsx'),
   '/search': () => import('./pages/Search.jsx'),
@@ -73,7 +72,6 @@ const Notifications = lazy(ROUTE_LOADERS['/notifications']);
 const UserPage = lazy(ROUTE_LOADERS['/user']);
 const Admin = lazy(ROUTE_LOADERS['/admin']);
 const Paintboard = lazy(ROUTE_LOADERS['/paintboard']);
-const PaintAdmin = lazy(ROUTE_LOADERS['/paint-admin']);
 const Teams = lazy(ROUTE_LOADERS['/teams']);
 const Team = lazy(ROUTE_LOADERS['/team']);
 const Search = lazy(ROUTE_LOADERS['/search']);
@@ -284,8 +282,8 @@ function Topbar({ collapsed, onToggleNav }) {
                       <i className="fa-solid fa-shield-halved" aria-hidden="true" />管理面板
                     </Link>
                   </>}
-                  {me.level === 'super' && <>
-                    <Link className="user-menu-item" role="menuitem" to="/paint-admin">
+                  {(me.perms?.paint || me.level === 'super') && <>
+                    <Link className="user-menu-item" role="menuitem" to="/admin?tab=paint">
                       <i className="fa-regular fa-snowflake" aria-hidden="true" />绘版管理
                     </Link>
                   </>}
@@ -542,7 +540,6 @@ export default function App() {
                     <Route path="/user/:uid" element={<UserPage />} />
                     <Route path="/settings" element={<UserPage settings />} />
                     <Route path="/admin" element={<Admin />} />
-                    <Route path="/paint-admin" element={<PaintAdmin />} />
                     <Route path="/paintboard" element={site?.paint_enabled ? <Paintboard /> : <NotFound />} />
                     <Route path="/terms" element={<DocsLazy />} />
                     <Route path="/privacy" element={<DocsLazy />} />

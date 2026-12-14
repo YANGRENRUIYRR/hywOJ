@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card } from '../components/Common.jsx';
-import { get, post } from '../api.js';
+import { post } from '../api.js';
 import { useApp } from '../context.jsx';
 
 const BOARD_W = 2500;
@@ -20,8 +20,10 @@ function hexToRgb(hex) {
   return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
 
-export default function PaintAdmin() {
-  const { me, toast } = useApp();
+// Embedded in the admin panel's paintboard tab: cooldown-free painting and
+// batch Access Key lookup. Painting still waits for the server's WS echo.
+export default function PaintAdminTools({ enabled }) {
+  const { toast } = useApp();
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   const wsRef = useRef(null);
@@ -31,7 +33,6 @@ export default function PaintAdmin() {
   const stoppedRef = useRef(false);
   const hadConnRef = useRef(false);
 
-  const [status, setStatus] = useState(null);
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [color, setColor] = useState('#ff0000');
@@ -44,6 +45,8 @@ export default function PaintAdmin() {
   const [busy, setBusy] = useState(false);
 
   const colorRgb = useMemo(() => hexToRgb(color), [color]);
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -138,14 +141,12 @@ export default function PaintAdmin() {
     return Math.min(12, Math.max(0.08, Math.round(((wrap.clientWidth - 48) / BOARD_W) * 1000) / 1000));
   }, []);
 
-  const refreshStatus = useCallback(async () => {
-    try { setStatus(await get('/admin/paint/status')); }
-    catch (e) { toast(e.message, 'error'); }
-  }, [toast]);
-
+  // Load the board and subscribe to events only while the board is enabled.
   useEffect(() => {
-    if (me?.level !== 'super') return;
-    refreshStatus();
+    if (!enabled) {
+      setConn('未启用');
+      return;
+    }
     stoppedRef.current = false;
     loadBoard();
     connect();
@@ -156,24 +157,9 @@ export default function PaintAdmin() {
       wsRef.current = null;
       try { ws?.close(); } catch { /* ignore */ }
     };
-  }, [me?.level, refreshStatus, loadBoard, connect]);
+  }, [enabled, loadBoard, connect]);
 
   useEffect(() => { setZoom(fitZoom()); }, [fitZoom]);
-
-  const run = async (fn, msg) => {
-    setBusy(true);
-    try {
-      const r = await fn();
-      if (msg) toast(msg);
-      await refreshStatus();
-      return r;
-    } catch (e) {
-      toast(e.message, 'error');
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  };
 
   function toBoardCoords(ev) {
     const rect = canvasRef.current.getBoundingClientRect();
@@ -184,7 +170,7 @@ export default function PaintAdmin() {
   // Send pixels straight to the admin HTTP endpoint (no token, no cooldown).
   // The server broadcasts 0xFA back to this socket, which updates the canvas.
   async function paintPixels(pixels) {
-    if (!status?.enabled) { toast('请先启用画板', 'error'); return; }
+    if (!enabledRef.current) { toast('请先启用画板', 'error'); return; }
     try {
       await post('/admin/paint/pixels', { pixels });
     } catch (e) {
@@ -230,8 +216,13 @@ export default function PaintAdmin() {
   async function doBatch() {
     const uids = uidText.split(/[\s,，、]+/).map(s => s.trim()).filter(Boolean);
     if (!uids.length) { toast('请输入 UID', 'error'); return; }
-    const r = await run(() => post('/admin/paint/keys/batch', { uids: uids.slice(0, 200) }));
-    if (r) setBatch(r.items || []);
+    setBusy(true);
+    try {
+      const r = await post('/admin/paint/keys/batch', { uids: uids.slice(0, 200) });
+      setBatch(r.items || []);
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally { setBusy(false); }
   }
 
   async function copyAll() {
@@ -241,45 +232,16 @@ export default function PaintAdmin() {
     catch { toast('复制失败', 'error'); }
   }
 
-  if (me?.level !== 'super') {
-    return <Card title="冬日绘版 · 管理"><p className="errbox">只有超级管理员可以使用绘版管理。</p></Card>;
-  }
-
   const canvasStyle = {
     width: BOARD_W * zoom, height: BOARD_H * zoom,
     transform: `translate(${offset.x}px, ${offset.y}px)`,
-    imageRendering: 'pixelated', cursor: panMode ? 'crosshair' : 'crosshair',
+    imageRendering: 'pixelated', cursor: 'crosshair',
     touchAction: 'none', display: 'block',
   };
 
   return (
-    <div className="paint-page">
-      <Card title="❄ 冬日绘版 · 管理台" extra={
-        <div className="row" style={{ gap: 8 }}>
-          <button className="btn sm" onClick={refreshStatus}>刷新状态</button>
-          <a className="btn sm" href="/paintboard">前往画板</a>
-        </div>
-      }>
-        <div className="row wrap" style={{ gap: 12 }}>
-          <span className={'tag ' + (status?.enabled ? 'green' : 'grey')}>{status ? (status.enabled ? '已启用' : '已关闭') : '加载中…'}</span>
-          {status && <>
-            <span className="meta">{status.data_files || 0} 个数据文件 · {((status.data_bytes || 0) / 1048576).toFixed(2)} MiB</span>
-            <span className="meta">WS：{conn}</span>
-          </>}
-        </div>
-        <div className="row wrap" style={{ gap: 8, marginTop: 12 }}>
-          {status && !status.enabled
-            ? <button className="btn primary" disabled={busy} onClick={() => run(() => post('/admin/paint/enable', {}), '画板已启用')}>启用画板</button>
-            : <button className="btn" disabled={busy} onClick={() => run(() => post('/admin/paint/disable', {}), '画板已关闭（数据已保留）')}>关闭画板</button>}
-          <button className="btn danger" disabled={busy} onClick={() => {
-            if (!confirm('确定清零画板？这会删除全部绘画与 Token 并重新初始化默认图案，不可撤销！')) return;
-            run(async () => { const r = await post('/admin/paint/reset', {}); toast(`已清零${r.restarted ? '并重启画板' : ''}`); });
-          }}>清零画板</button>
-          <button className="btn sm" disabled={busy} onClick={() => run(() => post('/admin/paint/enable', {}), '画板已重启')}>重启画板</button>
-        </div>
-      </Card>
-
-      <Card title="无冷却绘制" extra={<span className="meta">超管专用 · 不受 1 秒冷却限制</span>}>
+    <>
+      <Card title="无冷却绘制" extra={<span className="meta">绘版管理权限 · 不受 1 秒冷却限制 · WS：{conn}</span>}>
         <div className="paint-toolbar">
           <div className="row wrap" style={{ gap: 6 }}>
             {PALETTE.map(c => <button key={c} title={c} onClick={() => setColor(c)}
@@ -298,7 +260,7 @@ export default function PaintAdmin() {
           </div>
         </div>
         <div className="paint-hint meta">
-          点击或拖动画布绘画（超管免冷却、免 Token）· 平移模式下拖拽移动画布
+          点击或拖动画布绘画（免冷却、免 Token，写入后由服务端广播回显）· 平移模式下拖拽移动画布
           {hover && <span> · 坐标 ({hover.x}, {hover.y})</span>}
         </div>
       </Card>
@@ -313,7 +275,7 @@ export default function PaintAdmin() {
 
       <Card title="批量获取 Access Key" extra={<button className="btn sm" onClick={copyAll}>复制全部</button>}>
         <div className="meta" style={{ marginBottom: 10 }}>
-          输入 UID（空格、逗号或换行分隔，最多 200 个）。已有有效 Key 会直接复用，不会重复签发；新签发的均为 UUID 格式。
+          输入 UID（空格、逗号或换行分隔，最多 200 个）。已有有效 Key 会直接复用；旧格式 Key 已自动作废并换发 UUID。
         </div>
         <textarea className="input" rows={3} style={{ width: '100%', marginBottom: 10 }}
           placeholder="例如：1 2 3, 100, 200" value={uidText} onChange={e => setUidText(e.target.value)} />
@@ -332,6 +294,6 @@ export default function PaintAdmin() {
           </table>
         </div>}
       </Card>
-    </div>
+    </>
   );
 }

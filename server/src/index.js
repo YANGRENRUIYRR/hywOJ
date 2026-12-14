@@ -17,6 +17,7 @@ import { registerAdminRoutes } from './routes/admin.js';
 import { registerUploadRoutes } from './routes/upload.js';
 import { registerExtraRoutes } from './routes/extra.js';
 import { registerPaintRoutes } from './routes/paint.js';
+import { migrateLegacyAccessKeys } from './core/paint.js';
 import { registerTeamRoutes } from './routes/teams.js';
 import { registerPollRoutes } from './routes/polls.js';
 import { wsHub } from './ws.js';
@@ -30,6 +31,11 @@ import { sandboxInfo } from './sandbox.js';
 import { autoSettleRatings } from './core/contests.js';
 
 initDb();
+// Retire legacy base64url paint keys and reissue them as UUIDs.
+try {
+  const n = migrateLegacyAccessKeys();
+  if (n) console.log(`[paint] 已将 ${n} 个旧格式 Access Key 作废并换发 UUID`);
+} catch (e) { console.warn('[paint] Access Key 迁移失败:', e.message); }
 const stale = failStalePending();
 if (stale) console.log(`[judge] 已将 ${stale} 条中断的评测标记为已中止`);
 try { autoSettleRatings(); } catch (e) { console.warn('[rating] 结算失败:', e.message); }

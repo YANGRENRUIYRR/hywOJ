@@ -1,10 +1,35 @@
 import crypto from 'node:crypto';
 import { db } from '../db.js';
 
-// Access keys are UUIDs. Existing base64url keys already stored in the DB stay
-// valid because verification is a plain lookup, so no migration is needed.
+// Access keys are UUIDs. Legacy base64url keys are revoked and reissued as
+// UUIDs at startup (and defensively on access) so old keys stop working.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuidKey(key) {
+  return UUID_RE.test(String(key || ''));
+}
+
 function randomKey() {
   return crypto.randomUUID();
+}
+
+// One-time startup migration: revoke every active non-UUID key and issue a
+// UUID replacement for the same uid/owner/kind. Idempotent: only rows whose
+// key is not a UUID are touched.
+export function migrateLegacyAccessKeys() {
+  const active = db.prepare('SELECT id, access_key, uid, owner_uid, kind FROM paint_access_keys WHERE revoked=0').all();
+  const revoke = db.prepare('UPDATE paint_access_keys SET revoked=1 WHERE id=?');
+  const issue = db.prepare('INSERT INTO paint_access_keys(access_key,uid,owner_uid,kind) VALUES(?,?,?,?)');
+  let migrated = 0;
+  db.transaction(() => {
+    for (const row of active) {
+      if (isUuidKey(row.access_key)) continue;
+      revoke.run(row.id);
+      issue.run(randomKey(), row.uid, row.owner_uid, row.kind);
+      migrated++;
+    }
+  })();
+  return migrated;
 }
 
 export function newAccessKey() {
@@ -18,8 +43,13 @@ export function myAccessKey(uid) {
 // Return the effective user key for a uid, creating one on first use. shared
 // by the single-user and batch admin endpoints so both use the same rules.
 function accessKeyForUid(uid) {
-  const row = db.prepare('SELECT access_key FROM paint_access_keys WHERE uid=? AND kind=? AND revoked=0 ORDER BY id DESC LIMIT 1').get(uid, 'user');
-  if (row) return { access_key: row.access_key, created: false };
+  const row = db.prepare('SELECT id, access_key FROM paint_access_keys WHERE uid=? AND kind=? AND revoked=0 ORDER BY id DESC LIMIT 1').get(uid, 'user');
+  if (row) {
+    if (isUuidKey(row.access_key)) return { access_key: row.access_key, created: false };
+    // Defensive fallback if startup migration has not run yet: retire the
+    // legacy key and issue a fresh UUID for this uid.
+    db.prepare('UPDATE paint_access_keys SET revoked=1 WHERE id=?').run(row.id);
+  }
   const key = randomKey();
   db.prepare('INSERT INTO paint_access_keys(access_key,uid,owner_uid,kind) VALUES(?,?,?,?)')
     .run(key, uid, uid, 'user');

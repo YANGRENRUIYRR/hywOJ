@@ -16,10 +16,11 @@ export const PERMISSIONS = [
   { key: 'backup', bit: 1 << 8, name: '备份权限', desc: '生成/下载全站数据快照' },
   { key: 'grant', bit: 1 << 9, name: '分配权限', desc: '给用户分配普通管理权限' },
   { key: 'senior', bit: 1 << 10, name: '高级管理', desc: '管理链加权、导入数据与彻底删号（仅超管可授）' },
+  { key: 'paint', bit: 1 << 11, name: '绘版管理', desc: '冬日绘版开关、无冷却绘制、清零与 Access Key 管理' },
 ];
 
 export const PERM_BITS = Object.fromEntries(PERMISSIONS.map(p => [p.key, p.bit]));
-export const ALL_PERM_MASK = PERMISSIONS.reduce((m, p) => m | p.bit, 0); // 2^11 - 1 = 2047
+export const ALL_PERM_MASK = PERMISSIONS.reduce((m, p) => m | p.bit, 0); // 2^12 - 1 = 4095
 // Grantable permissions: excludes the superadmin bit and the senior-admin bit
 export const GRANTABLE_MASK = PERMISSIONS.filter(p => p.key !== 'senior' && p.key !== 'superadmin').reduce((m, p) => m | p.bit, 0);
 // Bits that only a superadmin may grant or revoke
