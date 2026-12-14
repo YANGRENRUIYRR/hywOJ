@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Card } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 import { get } from '../api.js';
+import { mergeSnapshot } from '../paintSnapshot.js';
 import { useApp } from '../context.jsx';
 import protocolText from '../docs/paintboard-protocol.md?raw';
 
@@ -38,6 +39,11 @@ export default function Paintboard() {
   const wsRef = useRef(null);
   const boardRef = useRef(new Uint8Array(BOARD_W * BOARD_H * 3));
   const imageDataRef = useRef(null);
+  // Monotonic paint generation plus per-pixel stamps. A snapshot fetched before
+  // a stroke must never overwrite that stroke when it finally decodes.
+  const genRef = useRef(0);
+  const pixelGenRef = useRef(new Uint32Array(BOARD_W * BOARD_H));
+  const loadSeqRef = useRef(0);
   const reqIdRef = useRef(1);
   const pendingRef = useRef(new Map());
   const tokenRef = useRef('');
@@ -106,6 +112,8 @@ export default function Paintboard() {
           boardRef.current[idx] = b[i + 4];
           boardRef.current[idx + 1] = b[i + 5];
           boardRef.current[idx + 2] = b[i + 6];
+          // Stamp this pixel so an in-flight snapshot cannot roll it back.
+          pixelGenRef.current[y * BOARD_W + x] = ++genRef.current;
           draw();
         }
         i += 7;
@@ -136,6 +144,13 @@ export default function Paintboard() {
   }, []);
 
   const loadBoard = useCallback(async () => {
+    // Only the newest load may write to the board. Without this token, a slow
+    // earlier fetch (e.g. triggered by a toast-driven reconnect) could finish
+    // after a later one and roll freshly painted pixels back to old colors.
+    const mySeq = ++loadSeqRef.current;
+    // Any stroke echoed after this instant is newer than the PNG we are about
+    // to request, so its pixel must survive the snapshot merge below.
+    const cutoff = genRef.current;
     try {
       // The backend now returns a compressed PNG instead of 3.75 MB of raw
       // RGB24. Decode it through an offscreen canvas back into our RGB24
@@ -151,12 +166,14 @@ export default function Paintboard() {
       sctx.drawImage(bmp, 0, 0, BOARD_W, BOARD_H);
       bmp.close?.();
       const rgba = sctx.getImageData(0, 0, BOARD_W, BOARD_H).data;
-      const dst = boardRef.current;
-      for (let i = 0, j = 0; i < dst.length; i += 3, j += 4) {
-        dst[i] = rgba[j]; dst[i + 1] = rgba[j + 1]; dst[i + 2] = rgba[j + 2];
-      }
+      // A newer load superseded this one while decoding; discard stale data.
+      if (mySeq !== loadSeqRef.current) return;
+      // Pixels echoed after the snapshot was requested carry a newer stamp and
+      // are preserved; everything else takes the authoritative server colors.
+      mergeSnapshot(boardRef.current, rgba, pixelGenRef.current, cutoff);
       draw();
     } catch (e) {
+      if (mySeq !== loadSeqRef.current) return;
       toast('画板服务未启动：' + e.message, 'error');
     }
   }, [draw, toast]);
