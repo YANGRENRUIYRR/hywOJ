@@ -1,27 +1,19 @@
-import { db, setting } from '../db.js';
 import { isSuperUser } from '../auth.js';
-import { myAccessKey, listAccessKeys, createAdminKey, revokeKey } from '../core/paint.js';
-import { paintStatus, startPaint, stopPaint, resetPaintData, setPaintEnabled } from '../core/paint-process.js';
+import {
+  paintEnabled, setPaintEnabled, initPaintboard, shutdownPaintboard,
+  getPaintStatus, resetPaintboard,
+} from '../core/paintboard.js';
 import { ok, fail, needLogin, parseId } from './router.js';
+import { myAccessKey, listAccessKeys, createAdminKey, revokeKey } from '../core/paint.js';
+
+// The board is served directly by the main process under /paint-api/*, so the
+// HTTP handler in index.js answers getboard/gettoken before the JSON router
+// ever sees them. This router keeps the account/admin endpoints.
 
 export function registerPaintRoutes(r) {
-  // Current user applies for their own single access key.
   r.get('/api/paint/my-key', ctx => {
     const u = needLogin(ctx);
     return ok({ access_key: myAccessKey(u.uid), uid: u.uid });
-  });
-
-  // Rust board polls this endpoint to validate an access key locally.
-  // Token is a shared secret configured via paintboard config.
-  r.get('/api/paint/verify', ctx => {
-    const want = String(process.env.HYWOJ_PAINT_VERIFY_TOKEN || '');
-    const got = String(ctx.query.token || '');
-    if (!want || got !== want) fail('unauthorized', 403);
-    const key = String(ctx.query.key || '').trim();
-    const uid = parseInt(ctx.query.uid || '0', 10);
-    if (!key || !Number.isFinite(uid)) return ok({ valid: false });
-    const row = db.prepare('SELECT uid,revoked FROM paint_access_keys WHERE access_key=?').get(key);
-    return ok({ valid: !!row && !row.revoked && Number(row.uid) === uid });
   });
 
   r.get('/api/admin/paint/keys', ctx => {
@@ -42,42 +34,34 @@ export function registerPaintRoutes(r) {
     return ok({ ok: true });
   });
 
-  // Lifecycle management: enable/disable only controls the child process; data is kept.
   function paintAdmin(ctx) {
     if (!ctx.user || !isSuperUser(ctx.user)) fail('只有超级管理员可以管理冬日绘版', 403);
   }
 
-  r.get('/api/admin/paint/status', async ctx => {
+  r.get('/api/admin/paint/status', ctx => {
     paintAdmin(ctx);
-    const st = await paintStatus();
-    // 管理页只需要运行状态与数据规模，路径/进程/端口/内存估算不下发。
-    return ok({
-      enabled: !!st.enabled, running: !!st.running, binary_exists: !!st.binary_exists,
-      data_files: st.data_files || 0, data_bytes: st.data_bytes || 0,
-    });
+    return ok({ enabled: !!paintEnabled(), running: !!paintEnabled(), ...getPaintStatus() });
   });
 
   r.post('/api/admin/paint/enable', async ctx => {
     paintAdmin(ctx);
     setPaintEnabled(true);
-    const result = await startPaint();
-    return ok({ enabled: true, ...result });
+    await initPaintboard();
+    return ok({ enabled: true, running: true, ...getPaintStatus() });
   });
 
-  r.post('/api/admin/paint/disable', async ctx => {
+  r.post('/api/admin/paint/disable', ctx => {
     paintAdmin(ctx);
-    return ok(await stopPaint());
+    setPaintEnabled(false);
+    shutdownPaintboard();
+    return ok({ enabled: false, running: false });
   });
 
   r.post('/api/admin/paint/reset', async ctx => {
     paintAdmin(ctx);
-    const wasEnabled = String(setting('paint_enabled', '0')) === '1';
-    const cleared = await resetPaintData();
-    let started = { running: false };
-    if (wasEnabled) {
-      setPaintEnabled(true);
-      started = await startPaint();
-    }
-    return ok({ ...cleared, restarted: !!started.running, ...started });
+    const wasEnabled = paintEnabled();
+    resetPaintboard();
+    if (wasEnabled) await initPaintboard();
+    return ok({ cleared: true, restarted: !!paintEnabled(), running: !!paintEnabled(), ...getPaintStatus() });
   });
 }

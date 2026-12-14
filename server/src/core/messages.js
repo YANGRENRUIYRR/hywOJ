@@ -59,6 +59,22 @@ function ensureConversation(a, b) {
   return c;
 }
 
+// Resolve a peer from either a numeric uid or an exact username, then open a
+// conversation. Existing conversations are reused instead of duplicated.
+export function openConversationByQuery(selfUid, query) {
+  const me = intOr(selfUid);
+  const q = String(query ?? '').trim();
+  if (!q) throw new ValueError('请输入 UID 或用户名');
+  let peer = null;
+  if (/^\d+$/.test(q)) peer = db.prepare('SELECT * FROM users WHERE uid=?').get(Number(q));
+  if (!peer) peer = db.prepare('SELECT * FROM users WHERE username=?').get(q);
+  if (!peer) throw new ValueError('用户不存在');
+  const target = Number(peer.uid);
+  if (!target || target === me) throw new ValueError('不能和自己创建会话');
+  const c = ensureConversation(me, target);
+  return { uid: target, conversationId: c.id };
+}
+
 export function sendMessage(fromUid, toUid, content, fromName = '') {
   const a = intOr(fromUid); const b = intOr(toUid);
   const text = String(content || '').trim().slice(0, 10000);

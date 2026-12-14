@@ -23,7 +23,7 @@ start.cmd
 
 > **`install.cmd` 只需执行一次**，它依次完成：下载 Node.js 22 到 `.node/` → `web/` `npm install --include=dev` 并 `npm run build` → `server/` `npm install --ignore-scripts` → 用 `prebuild-install` 取 `better-sqlite3` 预编译模块（无需 VS 生成工具）。
 >
-> 之后 `start.cmd` 只负责启动（`node server\src\index.js`），不再联网安装依赖、也不重复构建。`git pull` 后要刷新前端产物时运行 `start.cmd --build`；冬日绘版后端默认不编译，需要时运行 `install.cmd --paint`。
+> 之后 `start.cmd` 只负责启动（`node server\src\index.js`），不再联网安装依赖、也不重复构建。`git pull` 后要刷新前端产物时运行 `start.cmd --build`；冬日绘版由 Node 实现，随主进程启动、无需单独编译。
 
 ### Linux / macOS
 
@@ -35,25 +35,25 @@ bash start.sh
 `install.*` 会：
 
 1. 在项目本地 `.node/` 安装 **Node.js 22 LTS**（无需管理员权限，不改系统 Node）；
-2. 在项目本地 `.rust/` 安装 **Rust 稳定版工具链**（无需 sudo / 管理员权限）；
-3. 在 `server/` 与 `web/` 执行 `npm install`；
-4. 构建前端到 `web/dist/`，并以 `--release` 编译冬日绘版后端到 `paintboard/target/release/`；
-5. 在启用 systemd 的 Linux 上覆盖写入 `/etc/systemd/system/hywoj.service`，执行 `daemon-reload`、`enable` 并 `restart`，使 OJ 开机自启、异常退出自动拉起。服务单元**直接启动 Node 运行 `server/src/index.js`**（不经过 `start.sh` 的构建步骤，避免重启时重复构建），并自动清理旧版大小写混用的 `hywOJ.service` 单元。无 root/sudo 时改为把单元写到项目根目录的 `hywoj.service` 并提示手动安装。日常更新依赖与构建仍用 `bash start.sh` 手动执行。
+2. 在 `server/` 与 `web/` 执行 `npm install`；
+3. 构建前端到 `web/dist/`；
+4. 在启用 systemd 的 Linux 上覆盖写入 `/etc/systemd/system/hywoj.service`，执行 `daemon-reload`、`enable` 并 `restart`，使 OJ 开机自启、异常退出自动拉起。服务单元**直接启动 Node 运行 `server/src/index.js`**（不经过 `start.sh` 的构建步骤，避免重启时重复构建），并自动清理旧版大小写混用的 `hywOJ.service` 单元。无 root/sudo 时改为把单元写到项目根目录的 `hywoj.service` 并提示手动安装。日常更新依赖与构建仍用 `bash start.sh` 手动执行。
 
-**下载镜像**：`install.cmd` 默认使用国内镜像加速（Node/npm 与 `better-sqlite3` 预编译包走 npmmirror，Rust 工具链与 crates.io 走 rsproxy）；`start.cmd` 不联网，因此镜像参数只对 `install.cmd` 有意义。Linux / macOS 脚本（`install.sh`、`start.sh`）默认走官方源。Windows 如需改用官方源，运行时加 `--official` 参数或设置环境变量 `HYWOJ_MIRROR=0`：
+冬日绘版已由 Node.js 实现，运行在 OJ 主进程内，无需 Rust 工具链或独立端口。
+
+**下载镜像**：`install.cmd` 默认使用国内镜像加速（Node/npm 与 `better-sqlite3` 预编译包走 npmmirror）；`start.cmd` 不联网，因此镜像参数只对 `install.cmd` 有意义。Linux / macOS 脚本（`install.sh`、`start.sh`）默认走官方源。Windows 如需改用官方源，运行时加 `--official` 参数或设置环境变量 `HYWOJ_MIRROR=0`：
 
 ```bat
 install.cmd --official
-install.cmd --paint
 ```
 
-Linux / macOS 脚本如需镜像，可用环境变量单独或组合覆盖某个源：`HYWOJ_NODE_DIST`、`HYWOJ_NPM_REGISTRY`、`HYWOJ_RUSTUP_BASE`、`HYWOJ_CARGO_INDEX`，例如：
+Linux / macOS 脚本如需镜像，可用环境变量单独或组合覆盖某个源：`HYWOJ_NODE_DIST`、`HYWOJ_NPM_REGISTRY`，例如：
 
 ```bash
-HYWOJ_NPM_REGISTRY=https://registry.npmmirror.com HYWOJ_CARGO_INDEX=sparse+https://rsproxy.cn/index/ bash install.sh
+HYWOJ_NPM_REGISTRY=https://registry.npmmirror.com bash install.sh
 ```
 
-`start.*` 启动 Node 服务；冬日绘版后端（默认 8775 端口）改为由 Node 按后台开关按需拉起与管理，不再由启动脚本直接启动。`npm run dev` 可用于开发模式。
+`start.*` 启动 Node 服务；冬日绘版随主进程加载，后台开关只控制接口是否开放。`npm run dev` 可用于开发模式。
 
 > 首次注册的账号（UID 1）自动成为超级管理员，存储掩码为 `1`（bit0），无需标记其余权限位即拥有全部管理权限。
 
@@ -64,13 +64,14 @@ HYWOJ_NPM_REGISTRY=https://registry.npmmirror.com HYWOJ_CARGO_INDEX=sparse+https
 ```
 浏览器 ──HTTP──> Node.js 22 (server/src/index.js)
                     ├── /api/* JSON API（自建 Router，无框架依赖）
-                    ├── /paint-api/* 反向代理到 Rust 画板（含 WebSocket）
+                    ├── /paint-api/* 冬日绘版（进程内，PNG 图片 + 二进制 WS）
                     ├── better-sqlite3（沿用既有 data/oj.db schema）
                     ├── bubblewrap 沙箱（server/src/sandbox.js）
                     └── 静态托管 web/dist（React SPA）
 
-冬日绘版后端（paintboard/，Rust + Tokio）独立运行在 127.0.0.1:8775，
-由 Node 反向代理对外提供，前端不需要直接暴露 8775 端口。
+冬日绘版由 Node 在主进程内实现（server/src/core/paintboard.js），
+默认图/快照存放于 data/paintboard/，getboard 以压缩 PNG 返回画布，
+无需 Rust 工具链或独立端口。
 ```
 
 | 目录 | 职责 |
@@ -81,10 +82,10 @@ HYWOJ_NPM_REGISTRY=https://registry.npmmirror.com HYWOJ_CARGO_INDEX=sparse+https
 | `server/src/permissions.js` | **2^n 位掩码权限定义** |
 | `web/src/` | Vite + React 19 SPA、Framer Motion 转场 |
 | `web/src/pages/Paintboard.jsx` | ❄ 冬日绘版前端（Canvas + WebSocket + Access Key） |
-| `paintboard/` | ikapb Rust 画板后端（画布 2500 × 500、像素协议、快照） |
-| `paintboard/static/default-logo.png` | 画板初始图案（500 × 100，等比缩放铺满画布并居中） |
-| `server/src/routes/paint.js` | Access Key 签发 / 本地校验、画板启停 / 清零 / 状态接口 |
-| `server/src/core/paint-process.js` | 画板子进程管理（pid、启停、清零、内存估算） |
+| `server/src/core/paintboard.js` | Node 画板实现（画布、PNG 编解码、Token、二进制 WS、快照） |
+| `server/src/core/png.js` | 无依赖的 PNG 编解码（画布快照转 PNG、初始图案解码） |
+| `server/assets/default-logo.png` | 画板初始图案（500 × 100，等比缩放铺满画布并居中） |
+| `server/src/routes/paint.js` | Access Key 签发、画板启用 / 关闭 / 清零 / 状态接口 |
 | `toolchain/` | 评测用的 ++C 编译器源码与预编译 exe、ojruns 沙箱入口 |
 | `static/` | 兼容旧链接的 CodeMirror / KaTeX 静态资源 |
 | `data/` | 运行时数据（SQLite、题目、用户目录），不进仓库 |
@@ -193,34 +194,33 @@ HYWOJ_NPM_REGISTRY=https://registry.npmmirror.com HYWOJ_CARGO_INDEX=sparse+https
 - 分片上传（4 MB/片）、Markdown 预览接口
 - 每 IP 令牌桶限流：默认 10 请求/秒，超出返回 429 与 `Retry-After: 1`；静态资源、健康检查、上传与绘版代理不计入。可用 `HYWOJ_RATE_LIMIT`（0 关闭）与 `HYWOJ_RATE_BURST` 调整
 
-### 4.6 ❄ 冬日绘版（ikapb 像素画板）
+### 4.6 ❄ 冬日绘版（Node 像素画板）
 
-侧边栏「❄ 冬日绘版」进入，是基于 [ikapb](https://github.com/Ikaleio/ikapb/tree/2026) 的 Rust + Tokio 高性能像素画板，已完整部署在本项目内：
+侧边栏「❄ 冬日绘版」进入，是由 Node.js 在主进程内实现的像素画板，兼容原 ikapb 二进制协议：
 
-- 画布尺寸 **2500 × 500**（横版），全新初始化时把 `paintboard/static/default-logo.png` 等比缩放铺满画布、水平与垂直居中绘制；该图案只是初始像素，任何人都可以在上面覆盖绘画。恢复已有数据时**不会**重绘初始图案，避免覆盖用户作品。画布方向变更时会自动丢弃旧快照 / WAL（保留 Access Key 数据），重新绘制初始图案。
-- 二进制协议实时同步：点击像素后由 WebSocket 广播给所有在线用户；前端支持调色板、自定义颜色、缩放（8% ~ 1200%）与 Shift + 拖拽平移。**单条 WebSocket 消息上限 128 KB**（`config/default.toml` 的 `websocket.max_message_bytes = 131072`），超限连接以 1009 关闭。
-- **长期运行与生命周期管理**：画板无开放时间限制（event 起止均为 0），数据持久化到独立目录 `data/paintboard/`（快照 + WAL + tokens.db），与主库 `data/oj.db` 隔离。默认**关闭**，由超级管理员在管理面板 → 「冬日绘版 → 运行状态」中启用 / 关闭 / 清零：
-  - **启用**：首次启用会初始化画板数据库并绘制初始图案；Node 拉起 Rust 子进程，端口就绪后开放访问。
-  - **关闭**：仅停止 Rust 子进程，**不删除任何数据**；再次启用时从快照 / WAL 恢复原有绘画（含关闭期间的离线数据）。
-  - **清零**：二次确认后停止进程、清空 `data/paintboard/`、重新初始化数据库与初始图案；若清零前处于启用状态会自动重启。
+- 画布尺寸 **2500 × 500**（横版），全新初始化时把 `server/assets/default-logo.png` 等比缩放铺满画布、水平与垂直居中绘制；该图案只是初始像素，任何人都可以在上面覆盖绘画。恢复已有快照时**不会**重绘初始图案，避免覆盖用户作品。
+- **取图用压缩 PNG**：`GET /paint-api/api/paintboard/getboard` 返回标准 PNG（8 位真彩色 RGB、非隔行），体积从原始 3.75 MB RGB24 降到通常几十 KB；支持 `ETag` / `If-None-Match` 条件请求（未变更返回 304）。浏览器用 `createImageBitmap` 解码。
+- 二进制协议实时同步：点击像素后由 WebSocket 广播给所有在线用户；前端支持调色板、自定义颜色、缩放（8% ~ 1200%）、平移模式（触屏可用）与 Shift + 拖拽平移。**单条 WebSocket 消息上限 128 KB**，超限连接以 1009 关闭。
+- **数据持久化**：画布以 RGB24 快照持久化到独立目录 `data/paintboard/`（每 10 秒一次，保留最近 8 份），Token 存于同目录 `tokens.db`，与主库 `data/oj.db` 隔离。默认**关闭**，由超级管理员在管理面板 → 「冬日绘版 → 运行状态」中启用 / 关闭 / 清零：
+  - **启用**：立即开放接口；画布在主进程启动时已从最新快照恢复到内存，无需等待子进程。
+  - **关闭**：仅关闭接口，**不删除任何数据**；再次启用时内存画布仍在（服务重启则从快照恢复）。
+  - **清零**：二次确认后清空 `data/paintboard/`、重置画布并重绘初始图案；若清零前处于启用状态会继续开放。
   - 侧边栏入口与画板页提示会根据启用状态显示；未启用时访问会提示联系管理员。
-- Access Key 已改为**本地签发**，不再依赖洛谷接口：
+- Access Key 为**本地签发**，不再依赖洛谷接口：
   - 普通用户：在画板页点击「我的 Access Key」申请，**每人仅一个**，同一 UID 重复申请返回原值；前端自动复制到剪贴板。
   - 超级管理员：管理面板 → 「冬日绘版」分页可为任意 UID 签发**多个** Access Key，签发后自动复制到剪贴板，并支持撤销 / 复制。
-  - Rust 后端通过 `HYWOJ_PAINT_VERIFY_TOKEN` 调用 Node 的 `/api/paint/verify` 校验 Key 与 UID，Key 存于 `data/oj.db` 的 `paint_access_keys` 表。
+  - Node 后端直接用 Access Key 查询主库 `data/oj.db` 的 `paint_access_keys` 表校验 UID，无需内部回环调用或共享令牌。协议帧与状态码见画板页「协议文档」弹窗。
 
 #### 内存占用估算
 
 | 部分 | 计算 | 大小 |
 | --- | --- | --- |
-| 服务端像素缓冲 `Vec<AtomicU32>` | 2500 × 500 × 4 B | ≈ 4.8 MiB |
-| 服务端 RGB24 影子缓冲 | 2500 × 500 × 3 B | ≈ 3.6 MiB |
-| 取图 / 快照临时缓冲 | 2500 × 500 × 3 B | ≈ 3.6 MiB（每次请求） |
-| 服务端常驻合计 | 上面两项 + 运行时 / 分片 / 缓存 | **约 20 MiB** |
-| 浏览器画板缓冲 | 2500 × 500 × 3 B | ≈ 3.6 MiB |
+| 服务端 RGB24 画布缓冲 | 2500 × 500 × 3 B | ≈ 3.6 MiB |
+| 取图 PNG 临时缓冲 / 缓存 | 画布压缩后通常几十 KB | 视内容而定 |
+| 浏览器 RGB24 工作缓冲 | 2500 × 500 × 3 B | ≈ 3.6 MiB |
 | 浏览器 ImageData / 画布 | 2500 × 500 × 4 B | ≈ 4.8 MiB |
 | 浏览器每个标签页合计 | 上面两项 | **约 9 MiB** |
-| 磁盘快照 | 8 份 × 3.6 MiB | ≈ 29 MiB（WAL 与 tokens.db 另计） |
+| 磁盘快照 | 8 份 × 3.6 MiB | ≈ 29 MiB（tokens.db 另计） |
 
 实际数值可在管理面板「运行状态」卡片实时查看（`GET /api/admin/paint/status`）。
 
@@ -266,11 +266,9 @@ HYWOJ_NPM_REGISTRY=https://registry.npmmirror.com HYWOJ_CARGO_INDEX=sparse+https
 | `HYWOJ_UPDATE_BRANCH` | `main` | 在线更新分支 |
 | `HYWOJ_RESTART_CMD` | 空 | 外部重启命令；空则用 Node 原地重启 |
 | `HYWOJ_UPDATE_AUTORELOAD` | `1` | 更新后是否自动重载 |
-| `HYWOJ_PAINT_PORT` | `8775` | Rust 画板后端监听端口 |
-| `paint_enabled`（settings 表） | `0` | 画板启用开关，由管理面板控制；不再使用环境变量 |
-| `HYWOJ_PAINT_VERIFY_TOKEN` | `hywoj-paint-local` | Node 与 Rust 之间的 Access Key 校验令牌（两边必须一致） |
+| `paint_enabled`（settings 表） | `0` | 画板启用开关，由管理面板控制；不再使用环境变量、也不再需要独立端口 |
 
-画板后端配置文件为 `paintboard/config/default.toml`，其中 `access_key_verify_token` 需与 `HYWOJ_PAINT_VERIFY_TOKEN` 一致，`default_image` 指定初始图案路径。
+画板由 Node 在主进程内实现，无独立配置文件；初始图案为 `server/assets/default-logo.png`，画布/令牌数据位于 `data/paintboard/`。Access Key 由 Node 直接查询主库校验，无需环境变量或内部回环接口。
 
 服务端本身只需 Node.js 22，无 Python 依赖。评测语言工具链另需 `g++`（C++14 提交）、`python3`（Python 3 提交）与 `bubblewrap`（Linux 沙箱），并执行 `toolchain/build_cqq.sh` 生成 `++g` 与 `ojruns`；细节见 [`toolchain/README.md`](toolchain/README.md)。Windows 下沙箱默认拒绝评测，本地开发可设 `HYWOJ_ALLOW_UNSANDBOXED=1`，但不要对外暴露。
 

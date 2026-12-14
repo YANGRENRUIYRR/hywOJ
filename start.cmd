@@ -56,7 +56,6 @@ if "!DO_BUILD!"=="1" (
 )
 
 REM ---------- Runtime environment ----------
-set "HYWOJ_PAINT_VERIFY_TOKEN=hywoj-paint-local"
 
 echo [hywOJ] ????????http://127.0.0.1:!HYWOJ_PORT!/
 node server\src\index.js
