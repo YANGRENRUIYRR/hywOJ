@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- c 数组括号：方括号框住两行字母，底部一行小号 <|> 代码提示符 -->
+  <g stroke="#FFFFFF" stroke-width="56" fill="none" stroke-linecap="butt" stroke-linejoin="miter">
+    <!-- 左括号 [ -->
+    <path d="M152 130V894"/>
+    <path d="M152 130H222"/>
+    <path d="M152 894H222"/>
+    <!-- 右括号 ] -->
+    <path d="M872 130V894"/>
+    <path d="M872 130H802"/>
+    <path d="M872 894H802"/>
+    <!-- 第 1 行 H Y -->
+    <path d="M322 201V371"/>
+    <path d="M482 201V371"/>
+    <path d="M322 286H482"/>
+    <path d="M592 201L647 296"/>
+    <path d="M702 201L647 296"/>
+    <path d="M647 296V371"/>
+    <!-- 第 2 行 W（拆成四段直线，避免转角斜接尖刺） -->
+    <path d="M356 442L460 622"/>
+    <path d="M460 622L512 532"/>
+    <path d="M512 532L564 622"/>
+    <path d="M564 622L668 442"/>
+  </g>
+  <!-- 第 3 行：小号代码提示符 <|>（从属元素，线宽光学的收细） -->
+  <g stroke="#FFFFFF" stroke-width="48" fill="none" stroke-linecap="butt" stroke-linejoin="miter">
+    <path d="M416 693L351 758L416 823"/>
+    <path d="M512 693V823"/>
+    <path d="M608 693L673 758L608 823"/>
+  </g>
+</svg>

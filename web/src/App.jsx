@@ -5,8 +5,12 @@ import { get, post } from './api.js';
 import { startWebSocket, stopWebSocket, onSocketMessage, onSocketReady } from './ws.js';
 import { AppContext, useApp } from './context.jsx';
 import { Avatar } from './components/Common.jsx';
+import IsolineField from './components/IsolineField.jsx';
 import { ThemeProvider } from './theme/ThemeContext.jsx';
 import ThemeSwitcher from './theme/ThemeSwitcher.jsx';
+// 站点 logo：浅色主题用 color 版，深色主题用 white 版（CSS 按 data-theme 切换）。
+import logoColor from './assets/logo-symbol-color.svg';
+import logoWhite from './assets/logo-symbol-white.svg';
 
 import Home from './pages/Home.jsx';
 import NotFound from './pages/NotFound.jsx';
@@ -171,7 +175,10 @@ function Sidebar({ onNavigate }) {
   return (
     <aside className="sidebar" aria-label="站内导航">
       <Link to="/" className="sidebar-brand" onClick={onNavigate} title="hywOJ 首页">
-        <span className="sidebar-logo" aria-hidden="true">OJ</span>
+        <span className="sidebar-logo" aria-hidden="true">
+          <img src={logoColor} alt="" className="logo-img logo-light" />
+          <img src={logoWhite} alt="" className="logo-img logo-dark" />
+        </span>
         <span className="sidebar-brand-name">hywOJ</span>
       </Link>
       <nav className="nav" aria-label="主导航">
@@ -234,7 +241,10 @@ function Topbar({ collapsed, onToggleNav }) {
           <i className="fa-solid fa-bars" aria-hidden="true" />
         </button>
         <Link to="/" className="topbar-brand">
-          <span className="topbar-logo" aria-hidden="true">OJ</span>
+          <span className="topbar-logo" aria-hidden="true">
+            <img src={logoColor} alt="" className="logo-img logo-light" />
+            <img src={logoWhite} alt="" className="logo-img logo-dark" />
+          </span>
           <span className="topbar-brand-name">hywOJ</span>
         </Link>
         {inContest && (
@@ -337,11 +347,15 @@ function NavProgress({ value }) {
   );
 }
 
+// 等高线场强度分档：空闲 / 聚焦 / 输入中（首页搜索框驱动，全站背景共享）
+const FIELD_INTENSITY = { idle: 0.2, focused: 0.4, typing: 0.6 };
+
 export default function App() {
   const [me, setMe] = useState(null);
   const [site, setSite] = useState(null);
   const [ready, setReady] = useState(false);
   const [toasts, setToasts] = useState([]);
+  const [fieldIntensity, setFieldIntensity] = useState(FIELD_INTENSITY.idle);
   const loc = useLocation();
   const navigate = useNavigate();
   // 侧栏折叠 / 移动端抽屉：折叠偏好与参考站点一致，存本机 localStorage。
@@ -485,7 +499,10 @@ export default function App() {
     return () => { cancelled = true; clearInterval(creep); };
   }, [loc, displayLoc.key]);
 
-  const ctx = useMemo(() => ({ me, setMe, site, setSite, refresh, toast, navigate }), [me, site, refresh, toast, navigate]);
+  const ctx = useMemo(() => ({
+    me, setMe, site, setSite, refresh, toast, navigate,
+    setFieldIntensity, fieldIntensity, FIELD_INTENSITY,
+  }), [me, site, refresh, toast, navigate, fieldIntensity]);
 
   if (!ready) return <ThemeProvider><div className="app-shell"><div className="empty"><div className="icon">◌</div>正在加载…</div></div></ThemeProvider>;
 
@@ -493,6 +510,8 @@ export default function App() {
     <ThemeProvider>
     <AppContext.Provider value={ctx}>
       <div className={`app-shell${navOpen ? ' nav-open' : ''}`}>
+        {/* 全站等高线场背景：覆盖视口、位于所有内容层下方，pointer-events 已禁用 */}
+        <IsolineField className="page-field" intensity={fieldIntensity} focus={[0.5, 0.4]} calm={0.72} />
         <NavProgress value={progress} />
         <Topbar collapsed={collapsed} onToggleNav={toggleNav} />
         <Sidebar onNavigate={() => setNavOpen(false)} />

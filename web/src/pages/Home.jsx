@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { get } from '../api.js';
 import { useApp } from '../context.jsx';
@@ -15,9 +15,11 @@ const ENTRIES = [
 ];
 
 export default function Home() {
-  const { site, me } = useApp();
+  const { site, me, setFieldIntensity, FIELD_INTENSITY } = useApp();
+  const navigate = useNavigate();
   const [contests, setContests] = useState([]);
   const [posts, setPosts] = useState([]);
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
     get('/contests?preview=1').then(r => setContests(r.contests || [])).catch(() => {});
@@ -25,13 +27,36 @@ export default function Home() {
   }, []);
 
   const c = site?.counts || {};
+  const onSearchChange = (v) => {
+    setQuery(v);
+    setFieldIntensity(FIELD_INTENSITY[v ? 'typing' : 'focused']);
+  };
   return (
     <div>
       <motion.div className="hero" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .4 }}>
-        <h1>hywOJ · 在线评测系统</h1>
-        <div className="hero-quote">
-          “{site?.quote?.text || '路漫漫其修远兮，吾将上下而求索。'}”
-          <span className="meta" style={{ color: 'rgba(255,255,255,.7)', marginLeft: 8 }}>— {site?.quote?.author || '屈原'}</span>
+        <div className="hero-content">
+          <h1>hywOJ · 在线评测系统</h1>
+          <form className="hero-search" role="search" onSubmit={(e) => {
+            e.preventDefault();
+            if (query.trim()) navigate(`/search?q=${encodeURIComponent(query.trim())}`);
+          }}>
+            <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
+            <input
+              type="text"
+              value={query}
+              placeholder="搜索题目、文章或用户"
+              aria-label="站内搜索"
+              autoComplete="off"
+              onChange={(e) => onSearchChange(e.target.value)}
+              onFocus={() => setFieldIntensity(FIELD_INTENSITY[query ? 'typing' : 'focused'])}
+              onBlur={() => setFieldIntensity(FIELD_INTENSITY.idle)}
+            />
+            <button type="submit" className="hero-search-btn">搜索</button>
+          </form>
+          <div className="hero-quote">
+            “{site?.quote?.text || '路漫漫其修远兮，吾将上下而求索。'}”
+            <span className="meta" style={{ color: 'rgba(255,255,255,.7)', marginLeft: 8 }}>— {site?.quote?.author || '屈原'}</span>
+          </div>
         </div>
       </motion.div>
 
