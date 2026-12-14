@@ -177,8 +177,8 @@ export default function Messages() {
     const r = await get('/blocks'); setBlocked(r.blocks || []);
   }
 
-  return <div className="grid" style={{ gridTemplateColumns: '300px minmax(0,1fr)' }}>
-    <Card title="会话" tight>
+  return <div className={`msgs-layout${uid ? ' with-chat' : ''}`}>
+    <Card className="msg-convs" title="会话" tight>
       {convs === null ? <Loading /> : convs.length ? convs.map(c => <Link key={c.id} to={`/messages/${c.peer_uid}`}
         className="card tight" style={{ margin: '0 0 8px', display: 'block', borderColor: Number(uid) === c.peer_uid ? 'var(--primary)' : undefined }}>
         <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -194,9 +194,12 @@ export default function Messages() {
       <div className="meta">拉黑用户：{blocked.map(b => <span key={b.blocked_uid} className="tag grey"><UserLink uid={b.blocked_uid} name={b.username} /></span>)}{!blocked.length && '无'}</div>
     </Card>
 
-    <Card title={peer ? <span className="profile-title"><Avatar src={peer.avatar} name={peer.nickname || peer.username} size={30} /><span>{peer.nickname || peer.username}</span></span> : '选择一个会话'} extra={peer && <button className="btn sm" onClick={toggleBlock}>{blocked.some(b => Number(b.blocked_uid) === Number(uid)) ? '解除拉黑' : '拉黑该用户'}</button>}>
+    <Card className="msg-chat" title={peer ? <span className="profile-title"><Avatar src={peer.avatar} name={peer.nickname || peer.username} size={30} /><span>{peer.nickname || peer.username}</span></span> : '选择一个会话'} extra={<div className="row wrap" style={{ gap: 6 }}>
+      <Link to="/messages" className="btn sm msg-back"><i className="fa-solid fa-arrow-left" aria-hidden="true" /> 会话列表</Link>
+      {peer && <button className="btn sm" onClick={toggleBlock}>{blocked.some(b => Number(b.blocked_uid) === Number(uid)) ? '解除拉黑' : '拉黑该用户'}</button>}
+    </div>}>
       {chat ? <>
-        <div ref={listRef} style={{ maxHeight: 460, overflowY: 'auto', paddingRight: 6 }}>
+        <div ref={listRef} className="msg-list">
           {chatLoading ? <Loading /> : chat.messages?.length ? chat.messages.map(m => <div key={m.id} style={{ display: 'flex', justifyContent: Number(m.sender_uid) === Number(me.uid) ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
             <div className={`msg-bubble${Number(m.sender_uid) === Number(me.uid) ? ' mine' : ''}`} style={{ maxWidth: '72%', padding: '8px 13px', borderRadius: 12 }}>
               <div>{m.content}</div><div className="msg-time">{m.created_at}</div>

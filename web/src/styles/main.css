@@ -43,6 +43,11 @@
   --st-pending: #64748b;
 
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  /* Layout heights that respect iOS safe areas (notch / home indicator). */
+  --topbar-h: calc(50px + env(safe-area-inset-top, 0px));
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   color-scheme: light;
 }
 html[data-theme='dark'] {
@@ -57,11 +62,17 @@ html[data-theme='dark'] {
 }
 
 * { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html, body, #root { min-height: 100%; margin: 0; }
 body {
   background: var(--bg); color: var(--text);
   font: 14px/1.65 var(--font); -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
+/* Use the dynamic viewport unit where supported so the fixed bars sit flush
+   while mobile browser chrome collapses; fall back to 100vh elsewhere. */
+.app-shell { min-height: 100vh; min-height: 100dvh; }
+button, a, input, select, textarea, .swatch, .pager button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 a { color: var(--link); text-decoration: none; transition: color .18s; }
 a:hover { color: var(--link-hover); }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -78,8 +89,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* 顶栏：整宽固定，左侧折叠按钮与品牌，右侧搜索 / 主题 / 通知 / 私信 / 账号 */
 .topbar {
   position: fixed; top: 0; left: 0; right: 0; z-index: 200;
-  height: 50px; display: flex; align-items: center; gap: 8px;
-  padding: 0 16px 0 8px;
+  height: var(--topbar-h); padding-top: env(safe-area-inset-top, 0px);
+  display: flex; align-items: center; gap: 8px;
+  padding-left: max(8px, var(--safe-left)); padding-right: max(16px, var(--safe-right));
   background: var(--surface); border-bottom: 1px solid var(--border);
   box-shadow: 0 1px 3px rgba(15, 23, 42, .04);
 }
@@ -179,7 +191,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* 侧栏：顶栏之下，220px，折叠后 56px 图标栏 */
 .sidebar {
-  position: fixed; top: 50px; left: 0; bottom: 0; z-index: 150; width: 220px;
+  position: fixed; top: var(--topbar-h); left: 0; bottom: 0; z-index: 150; width: 220px;
   display: flex; flex-direction: column;
   background: var(--surface); border-right: 1px solid var(--border);
   transition: width .2s ease, transform .2s ease;
@@ -234,7 +246,7 @@ html[data-sidebar-collapsed='true'] .sidebar-foot { display: none; }
 html[data-sidebar-collapsed='true'] .nav-link { justify-content: center; padding: 12px 8px; }
 
 .content-shell {
-  margin-left: 220px; padding-top: 50px; min-height: 100vh;
+  margin-left: 220px; padding-top: var(--topbar-h); min-height: 100vh; min-height: 100dvh;
   display: flex; flex-direction: column; transition: margin-left .2s ease;
 }
 .nav-backdrop { display: none; }
@@ -629,6 +641,7 @@ table.tbl .num { font-variant-numeric: tabular-nums; }
 .swatch.active { box-shadow: 0 0 0 2px var(--primary); border-color: var(--surface); }
 .paint-viewport {
   position: relative; height: 68vh; min-height: 420px; overflow: auto;
+  touch-action: none; -webkit-user-select: none; user-select: none;
   border: 1px solid var(--border); border-radius: var(--radius);
   background-image:
     linear-gradient(45deg, var(--surface-3) 25%, transparent 25%, transparent 75%, var(--surface-3) 75%),
@@ -683,7 +696,7 @@ pre { tab-size: 4; -moz-tab-size: 4; }
   .app-shell.nav-open .sidebar { transform: translateX(0); }
   .app-shell.nav-open .nav-backdrop { display: block; }
   .nav-backdrop {
-    position: fixed; top: 50px; left: 0; right: 0; bottom: 0; z-index: 140;
+    position: fixed; top: var(--topbar-h); left: 0; right: 0; bottom: 0; z-index: 140;
     background: rgba(15, 23, 42, .42);
   }
   .content-shell, html[data-sidebar-collapsed='true'] .content-shell { margin-left: 0; }
@@ -719,6 +732,40 @@ pre { tab-size: 4; -moz-tab-size: 4; }
   .form-grid-2 { grid-template-columns: 1fr; }
 }
 
+/* ---------- 两栏工作区（私信 / 管理面板）---------- */
+/* Desktop keeps the sidebar + content split. On narrow screens the split
+   collapses; Messages switches between list and chat, Admin stacks tabs
+   horizontally so no navigation entry is lost. */
+.msgs-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+.admin-layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 16px; align-items: start; }
+.admin-content { min-width: 0; }
+.msg-back { display: none; }  /* only shown in the mobile single-pane view */
+@media (max-width: 900px) {
+  .admin-layout { grid-template-columns: 1fr; }
+  .admin-tabs .btn { width: auto !important; display: inline-flex; margin: 0 5px 5px 0; text-align: center !important; }
+}
+@media (max-width: 760px) {
+  .msgs-layout { grid-template-columns: 1fr; }
+  .msgs-layout .msg-chat { display: none; }
+  .msgs-layout.with-chat .msg-convs { display: none; }
+  .msgs-layout.with-chat .msg-chat { display: block; }
+  .msg-back { display: inline-flex; }
+}
+
+/* ---------- 移动端：底部安全区 + 触摸目标 ---------- */
+@media (max-width: 640px) {
+  .main-area { padding-bottom: calc(40px + var(--safe-bottom)); }
+  .footer { padding-bottom: calc(20px + var(--safe-bottom)); }
+  .sidebar { padding-bottom: var(--safe-bottom); }
+  /* Enlarge the primary touch targets to ~40px without disturbing layout. */
+  .topbar-toggle, .topbar-icon, .tb-btn { width: 40px; height: 40px; }
+  .topbar-user { height: 40px; }
+  .pager button { min-width: 38px; height: 38px; }
+  .toast-wrap { left: max(12px, var(--safe-left)); right: max(12px, var(--safe-right)); top: calc(var(--topbar-h) + 12px); }
+  .toast { min-width: 0; max-width: none; }
+  .modal { padding: 18px; max-height: 90vh; max-height: 90dvh; }
+}
+
 /* ---------- 难度等级配色（0 暂无评定 … 9 IOI+，与 hywOJ v2 一致） ---------- */
 .diff-0 { --diff-color: #94a3b8; }  /* 暂无评定 灰 */
 .diff-1 { --diff-color: #e53935; }  /* 入门 红 */
@@ -734,6 +781,7 @@ pre { tab-size: 4; -moz-tab-size: 4; }
 .md .md-tag { border: 1px solid transparent; font-weight: 600; }
 
 /* ---------- 私信气泡 ---------- */
+.msg-list { max-height: 460px; max-height: 60dvh; overflow-y: auto; padding-right: 6px; overscroll-behavior: contain; }
 .msg-bubble { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
 .msg-bubble.mine { background: var(--primary); color: #fff; border-color: var(--primary); }
 .msg-bubble.mine .msg-time { color: rgba(255,255,255,.86); }
