@@ -24,9 +24,12 @@ const SNAPSHOT_INTERVAL_MS = 10_000;
 const SNAPSHOT_RETAIN = 8;
 const HEARTBEAT_MS = 10_000;
 const MAX_PAYLOAD = 128 * 1024;
+const COOLDOWN_MS = 1000; // one second between successful paints per token
 
 // Wire opcodes / status codes (must match the protocol doc and the SPA).
-export const OP_PAINT = 0xfe, OP_PONG = 0xfb, OP_EVENT = 0xfa, OP_RESULT = 0xff, OP_PING = 0xfc;
+// Compact v2: the 16-byte token is bound to the socket once via 0xFD and never
+// repeated in paint packets, which shrinks a paint frame from 31 to 8 bytes.
+export const OP_PAINT = 0xfe, OP_PONG = 0xfb, OP_EVENT = 0xfa, OP_RESULT = 0xff, OP_PING = 0xfc, OP_AUTH = 0xfd;
 export const ACK_OK = 0xef, ACK_COOLING = 0xee, ACK_INVALID = 0xed, ACK_BADREQ = 0xec, ACK_FORBIDDEN = 0xeb, ACK_ERR = 0xea;
 
 // ---- Mutable state -------------------------------------------------------
@@ -223,7 +226,11 @@ export function hasToken(tokenHex, uid) {
 
 // ---- Paint frame processing (pure-ish: mutates board/tick, returns frames) -
 // A single binary WS message may contain several packets back to back.
-export function processPaintBytes(buf) {
+// `conn` holds per-socket auth state: { tokenHex, uid, lastPaintAt }. The token
+// is bound once by an 0xFD auth frame; paint frames carry only x/y/rgb/id.
+export function newConnState() { return { tokenHex: '', uid: 0 }; }
+
+export function processPaintBytes(buf, conn = newConnState()) {
   const acks = [];
   const events = [];
   const bytes = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
@@ -231,36 +238,57 @@ export function processPaintBytes(buf) {
   while (off < bytes.length) {
     const op = bytes[off];
     if (op === OP_PONG) { off += 1; continue; }
-    if (op !== OP_PAINT || off + 31 > bytes.length) break;
-    const x = bytes.readUInt16LE(off + 1);
-    const y = bytes.readUInt16LE(off + 3);
-    const r = bytes[off + 5], g = bytes[off + 6], b = bytes[off + 7];
-    const uid = bytes[off + 8] | (bytes[off + 9] << 8) | (bytes[off + 10] << 16);
-    const tokenHex = bytes.toString('hex', off + 11, off + 27);
-    const id = bytes.readUInt32LE(off + 27);
-    off += 31;
+
+    // Auth frame 0xFD (21 bytes): opcode + uid(u32 LE) + token(16 raw bytes).
+    // Binds the token to this socket so later paint frames need not repeat it.
+    if (op === OP_AUTH) {
+      if (off + 21 > bytes.length) break;
+      const uid = bytes.readUInt32LE(off + 1);
+      const tokenHex = bytes.toString('hex', off + 5, off + 21);
+      const info = tokens.get(tokenHex);
+      if (info && info.uid === (uid >>> 0)) {
+        conn.tokenHex = tokenHex;
+        conn.uid = uid >>> 0;
+      } else {
+        conn.tokenHex = '';
+        conn.uid = 0;
+      }
+      off += 21;
+      continue;
+    }
+
+    // Paint frame 0xFE (8 bytes): opcode + x/y packed into 3 bytes + r/g/b + id.
+    // Packed layout: value = (y << 12) | x, little-endian 3 bytes.
+    if (op !== OP_PAINT || off + 8 > bytes.length) break;
+    const packed = bytes[off + 1] | (bytes[off + 2] << 8) | (bytes[off + 3] << 16);
+    const x = packed & 0x0fff;
+    const y = (packed >>> 12) & 0x01ff;
+    const r = bytes[off + 4], g = bytes[off + 5], b = bytes[off + 6];
+    const id = bytes[off + 7];
+    off += 8;
 
     let status = ACK_OK;
-    const info = tokens.get(tokenHex);
-    if (!info || info.uid !== (uid >>> 0)) status = ACK_INVALID;
+    const info = conn.tokenHex ? tokens.get(conn.tokenHex) : null;
+    if (!info || info.uid !== conn.uid) status = ACK_INVALID;
     else if (x >= BOARD_W || y >= BOARD_H) status = ACK_BADREQ;
     else {
       const now = Date.now();
-      if (info.lastPaintAt && now - info.lastPaintAt < 0) status = ACK_COOLING;
+      if (info.lastPaintAt && now - info.lastPaintAt < COOLDOWN_MS) status = ACK_COOLING;
       else {
         info.lastPaintAt = now;
         const d = (y * BOARD_W + x) * 3;
         board[d] = r; board[d + 1] = g; board[d + 2] = b;
         tick += 1;
-        const event = Buffer.alloc(8);
+        // Event 0xFA (7 bytes): opcode + packed x/y (3) + r/g/b.
+        const event = Buffer.alloc(7);
         event[0] = OP_EVENT;
-        event.writeUInt16LE(x, 1); event.writeUInt16LE(y, 3);
-        event[5] = r; event[6] = g; event[7] = b;
+        event[1] = packed & 0xff; event[2] = (packed >>> 8) & 0xff; event[3] = (packed >>> 16) & 0xff;
+        event[4] = r; event[5] = g; event[6] = b;
         events.push(event);
       }
     }
-    const ack = Buffer.alloc(6);
-    ack[0] = OP_RESULT; ack.writeUInt32LE(id >>> 0, 1); ack[5] = status;
+    // Result 0xFF (3 bytes): opcode + id(1) + status(1).
+    const ack = Buffer.from([OP_RESULT, id, status]);
     acks.push(ack);
   }
   return { acks, events };
@@ -286,9 +314,10 @@ export function handlePaintboardUpgrade(req, socket, head, url) {
 
 wss.on('connection', ws => {
   sockets.add(ws);
+  const conn = newConnState();
   ws.on('message', data => {
     try {
-      const { acks, events } = processPaintBytes(data);
+      const { acks, events } = processPaintBytes(data, conn);
       for (const frame of events) for (const peer of sockets) {
         if (peer.readyState === WebSocket.OPEN) { try { peer.send(frame); } catch { /* ignore */ } }
       }

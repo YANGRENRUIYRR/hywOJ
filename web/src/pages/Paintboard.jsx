@@ -12,6 +12,10 @@ const OP_EVENT = 0xFA;
 const OP_RESULT = 0xFF;
 const OP_PING = 0xFC;
 const OP_PONG = 0xFB;
+const OP_AUTH = 0xFD;
+const ACK_OK = 0xEF;
+const ACK_COOLING = 0xEE;
+const COOLDOWN_MS = 1000;
 
 const PALETTE = [
   '#ffffff', '#000000', '#ff0000', '#ff7f00', '#ffff00', '#00ff00', '#00ffff', '#0000ff',
@@ -91,29 +95,44 @@ export default function Paintboard() {
     let i = 0;
     while (i < b.length) {
       const op = b[i];
-      if (op === OP_EVENT && i + 8 <= b.length) {
-        const x = b[i + 1] | (b[i + 2] << 8);
-        const y = b[i + 3] | (b[i + 4] << 8);
-        if (x >= 0 && y >= 0 && x < BOARD_W && y < BOARD_H) {
+      if (op === OP_EVENT && i + 7 <= b.length) {
+        // x/y are packed into 3 bytes little-endian: value = (y << 12) | x.
+        const packed = b[i + 1] | (b[i + 2] << 8) | (b[i + 3] << 16);
+        const x = packed & 0x0fff;
+        const y = (packed >>> 12) & 0x01ff;
+        if (x < BOARD_W && y < BOARD_H) {
           const idx = (y * BOARD_W + x) * 3;
-          boardRef.current[idx] = b[i + 5];
-          boardRef.current[idx + 1] = b[i + 6];
-          boardRef.current[idx + 2] = b[i + 7];
+          boardRef.current[idx] = b[i + 4];
+          boardRef.current[idx + 1] = b[i + 5];
+          boardRef.current[idx + 2] = b[i + 6];
           draw();
         }
-        i += 8;
-      } else if (op === OP_RESULT && i + 6 <= b.length) {
-        const id = (b[i + 1] | (b[i + 2] << 8) | (b[i + 3] << 16) | (b[i + 4] << 24)) >>> 0;
+        i += 7;
+      } else if (op === OP_RESULT && i + 3 <= b.length) {
+        const id = b[i + 1];
         const cb = pendingRef.current.get(id);
         pendingRef.current.delete(id);
-        if (cb && b[i + 5] !== 0xEF) cb(b[i + 5]);
-        i += 6;
+        if (cb && b[i + 2] !== ACK_OK) cb(b[i + 2]);
+        i += 3;
       } else if (op === OP_PING) {
         if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.send(new Uint8Array([OP_PONG]));
         i += 1;
       } else break;
     }
   }, [draw]);
+
+  // Bind the paint token to this socket once (21 bytes) so every later paint
+  // packet can omit the 16-byte token and 3-byte uid. Re-send after each
+  // reconnect because the backend keeps auth state per connection.
+  const sendAuth = useCallback(ws => {
+    if (!ws || ws.readyState !== WebSocket.OPEN || !tokenRef.current) return;
+    const uidNum = Number(uidRef.current) >>> 0;
+    const frame = new Uint8Array(21);
+    frame[0] = OP_AUTH;
+    new DataView(frame.buffer).setUint32(1, uidNum, true);
+    frame.set(uuidToBytes(tokenRef.current), 5);
+    ws.send(frame);
+  }, []);
 
   const loadBoard = useCallback(async () => {
     try {
@@ -168,6 +187,7 @@ export default function Paintboard() {
       // reconnect reloads the board. The first load is done by the mount effect.
       if (hadConnectionRef.current) loadBoard();
       hadConnectionRef.current = true;
+      sendAuth(ws);
       // A logged-in user requests the paint token on mount; show a pending
       // state while that request is in flight instead of a misleading read-only.
       setStatus(tokenRef.current ? '已连接（可绘画）' : (meRef.current ? '正在获取绘画权限…' : '已连接（只读）'));
@@ -183,7 +203,7 @@ export default function Paintboard() {
     };
     ws.onerror = () => { /* onclose handles reconnection; avoid a double retry. */ };
     ws.onmessage = handleMessage;
-  }, [handleMessage, loadBoard, scheduleReconnect]);
+  }, [handleMessage, loadBoard, scheduleReconnect, sendAuth]);
   connectRef.current = connect;
 
   useEffect(() => {
@@ -216,9 +236,10 @@ export default function Paintboard() {
         throw new Error(data.data?.error || '获取 Token 失败');
       }
       tokenRef.current = data.data.token;
-      if (wsRef.current) wsRef.current.close();
-      wsRef.current = null;
-      connect();
+      // The socket needs no restart: binding the token to an open connection
+      // is enough, and avoids losing a paint sent immediately afterwards.
+      if (wsRef.current?.readyState === WebSocket.OPEN) sendAuth(wsRef.current);
+      else if (!wsRef.current) connect();
       setStatus('已连接（可绘画）');
       return tokenRef.current;
     } catch (e) {
@@ -226,7 +247,7 @@ export default function Paintboard() {
       setStatus('已连接（只读）');
       return null;
     }
-  }, [me, connect, toast]);
+  }, [me, connect, sendAuth, toast]);
 
   // A logged-in visitor gets the paint token up front instead of staying
   // read-only until the first click. Keyed on a boolean so background
@@ -253,17 +274,15 @@ export default function Paintboard() {
     if (!tk) return;
     const { x, y } = toBoardCoords(ev);
     if (x < 0 || y < 0 || x >= BOARD_W || y >= BOARD_H) return;
-    const id = reqIdRef.current++;
-    const packet = new Uint8Array(31);
-    const dv = new DataView(packet.buffer);
+    // Request id is a single byte (0-255) and wraps around; the pending map
+    // only holds in-flight paints, so reuse is safe with a 1s cooldown.
+    const id = reqIdRef.current++ & 0xff;
+    const packet = new Uint8Array(8);
     packet[0] = OP_PAINT;
-    dv.setUint16(1, x, true);
-    dv.setUint16(3, y, true);
-    packet[5] = colorRgb[0]; packet[6] = colorRgb[1]; packet[7] = colorRgb[2];
-    const uidNum = Number(uidRef.current) & 0xFFFFFF;
-    packet[8] = uidNum & 0xFF; packet[9] = (uidNum >> 8) & 0xFF; packet[10] = (uidNum >> 16) & 0xFF;
-    packet.set(uuidToBytes(tk), 11);
-    dv.setUint32(27, id, true);
+    const packed = ((y << 12) | x) >>> 0;
+    packet[1] = packed & 0xff; packet[2] = (packed >>> 8) & 0xff; packet[3] = (packed >>> 16) & 0xff;
+    packet[4] = colorRgb[0]; packet[5] = colorRgb[1]; packet[6] = colorRgb[2];
+    packet[7] = id;
     // Snapshot the pixel so an optimistic stroke can be rolled back if the
     // server rejects it. Each request keeps its own previous color.
     const idx = (y * BOARD_W + x) * 3;
@@ -273,7 +292,8 @@ export default function Paintboard() {
       boardRef.current[idx + 1] = prev[1];
       boardRef.current[idx + 2] = prev[2];
       draw();
-      toast('绘画失败（' + code.toString(16) + '）', 'error');
+      if (code === ACK_COOLING) toast('冷却中，请稍后再画（每秒 1 次）', 'error');
+      else toast('绘画失败（' + code.toString(16) + '）', 'error');
     });
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       // Apply locally right away so the stroke is visible without waiting for
@@ -352,7 +372,7 @@ export default function Paintboard() {
           </div>
         </div>
         <div className="paint-hint meta">
-          画布 2500 × 500 · 默认图案在正中且可被覆盖 · 点击像素即可绘画（需登录，每人一个 Access Key）· 触屏请先点「平移模式」拖动画布，关闭后再点击绘画
+          画布 2500 × 500 · 默认图案在正中且可被覆盖 · 点击像素即可绘画（需登录，每人一个 Access Key，冷却 1 秒）· 触屏请先点「平移模式」拖动画布，关闭后再点击绘画
           {hover && <span> · 坐标 ({hover.x}, {hover.y})</span>}
         </div>
       </Card>
@@ -365,9 +385,9 @@ export default function Paintboard() {
       <Card title="使用的 API 接口" tight>
         <div className="paint-api-list">
           <div className="paint-api-item"><code>GET /api/paint/my-key</code><span className="meta">获取当前账号的 Access Key（需登录，每人一个）</span></div>
-          <div className="paint-api-item"><code>GET /paint-api/api/paintboard/getboard</code><span className="meta">读取整块画布像素（RGB24；响应头 X-Width / X-Height 标注尺寸）</span></div>
+          <div className="paint-api-item"><code>GET /paint-api/api/paintboard/getboard</code><span className="meta">读取整块画布像素（PNG 无损压缩，支持 ETag / 304）</span></div>
           <div className="paint-api-item"><code>POST /paint-api/api/auth/gettoken</code><span className="meta">用 UID 与 Access Key 换取绘画 Token</span></div>
-          <div className="paint-api-item"><code>WS /paint-api/api/paintboard/ws</code><span className="meta">实时绘画与像素推送（二进制协议，单包上限 128 KB；同源代理至 Rust 画板）</span></div>
+          <div className="paint-api-item"><code>WS /paint-api/api/paintboard/ws</code><span className="meta">实时绘画与像素推送（紧凑二进制协议，连接后先发认证帧，绘画冷却 1 秒）</span></div>
         </div>
       </Card>
       {showProtocol && <div className="modal-mask" onClick={() => setShowProtocol(false)}>
