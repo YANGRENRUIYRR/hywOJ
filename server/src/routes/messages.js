@@ -1,13 +1,23 @@
-import { ok, fail, needLogin, parseId } from './router.js';
+import { ok, fail, needLogin, parseId, HttpError } from './router.js';
 import {
   sendMessage, conversations, messagesWith, unreadCount, markConversationRead,
-  listBlocks, blockUser, unblockUser,
+  listBlocks, blockUser, unblockUser, openConversationByQuery,
 } from '../core/messages.js';
 import { publicUser } from '../core/users.js';
 import { db } from '../db.js';
 
 export function registerMessageRoutes(r) {
   r.get('/api/messages', ctx => { const u = needLogin(ctx); return ok({ conversations: conversations(u.uid), unread: unreadCount(u.uid) }); });
+  // Open or create a conversation by uid or exact username. The user lookup is
+  // deliberately exact (no fuzzy list) so a query can never resolve to a wrong peer.
+  r.post('/api/messages/open', ctx => {
+    const u = needLogin(ctx);
+    let res;
+    try { res = openConversationByQuery(u.uid, ctx.body?.q); }
+    catch (e) { throw new HttpError(400, e.message); }
+    const peer = db.prepare('SELECT * FROM users WHERE uid=?').get(res.uid);
+    return ok({ uid: res.uid, peer: publicUser(peer) });
+  });
   r.get('/api/messages/:uid', ctx => {
     const u = needLogin(ctx);
     const peer = db.prepare('SELECT * FROM users WHERE uid=?').get(parseId(ctx, 'uid'));

@@ -1,9 +1,9 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { get, post, del } from '../api.js';
 import { onSocketMessage, onSocketReady } from '../ws.js';
 import { useApp } from '../context.jsx';
-import { Card, Empty, Loading, UserLink, Pager, Avatar } from '../components/Common.jsx';
+import { Card, Empty, Loading, UserLink, Pager, Avatar, Modal } from '../components/Common.jsx';
 
 // Page size for a conversation is fixed by the server; never sent as a query.
 const CHAT_PAGE_SIZE = 50;
@@ -17,8 +17,13 @@ function nowLabel() {
 
 export default function Messages() {
   const { uid } = useParams();
+  const navigate = useNavigate();
   const { me, toast, refresh } = useApp();
   const [convs, setConvs] = useState(null);
+  const [newOpen, setNewOpen] = useState(false);
+  const [newQuery, setNewQuery] = useState('');
+  const [newBusy, setNewBusy] = useState(false);
+  const [newError, setNewError] = useState('');
   const [chat, setChat] = useState(null);
   const [content, setContent] = useState('');
   const [peer, setPeer] = useState(null);
@@ -177,8 +182,31 @@ export default function Messages() {
     const r = await get('/blocks'); setBlocked(r.blocks || []);
   }
 
+  function openNewDialog() {
+    setNewQuery('');
+    setNewError('');
+    setNewOpen(true);
+  }
+
+  async function createConversation() {
+    const q = newQuery.trim();
+    if (!q || newBusy) return;
+    setNewBusy(true);
+    setNewError('');
+    try {
+      const r = await post('/messages/open', { q });
+      setNewOpen(false);
+      loadConvs();
+      navigate(`/messages/${r.uid}`);
+    } catch (e) {
+      setNewError(e.message || '打开会话失败');
+    } finally {
+      setNewBusy(false);
+    }
+  }
+
   return <div className={`msgs-layout${uid ? ' with-chat' : ''}`}>
-    <Card className="msg-convs" title="会话" tight>
+    <Card className="msg-convs" title="会话" tight extra={<button className="btn sm" onClick={openNewDialog}><i className="fa-solid fa-plus" aria-hidden="true" /> 新建会话</button>}>
       {convs === null ? <Loading /> : convs.length ? convs.map(c => <Link key={c.id} to={`/messages/${c.peer_uid}`}
         className="card tight" style={{ margin: '0 0 8px', display: 'block', borderColor: Number(uid) === c.peer_uid ? 'var(--primary)' : undefined }}>
         <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -214,5 +242,21 @@ export default function Messages() {
         <div className="text-right" style={{ marginTop: 8 }}><button className="btn primary" onClick={send} disabled={!content.trim()}>发送（Ctrl+Enter）</button></div>
       </> : (chatLoading || uid) ? <Loading /> : <Empty text="从左侧选择一位用户开始聊天" />}
     </Card>
+
+    {newOpen && <Modal title="新建会话" onClose={() => setNewOpen(false)} width={420}>
+      <div style={{ padding: '4px 16px 16px' }}>
+        <div className="meta" style={{ marginBottom: 8 }}>输入对方的 UID 或用户名；若已有会话会直接打开。</div>
+        <input className="input" autoFocus placeholder="UID 或用户名" value={newQuery}
+          onChange={e => setNewQuery(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') createConversation(); }} />
+        {newError && <div className="meta" style={{ color: 'var(--danger)', marginTop: 8 }}>{newError}</div>}
+        <div className="row" style={{ justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+          <button className="btn" onClick={() => setNewOpen(false)} disabled={newBusy}>取消</button>
+          <button className="btn primary" onClick={createConversation} disabled={newBusy || !newQuery.trim()}>
+            {newBusy ? '正在打开…' : '打开会话'}
+          </button>
+        </div>
+      </div>
+    </Modal>}
   </div>;
 }
