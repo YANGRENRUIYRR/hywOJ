@@ -24,6 +24,9 @@ export default function Messages() {
   const [newQuery, setNewQuery] = useState('');
   const [newBusy, setNewBusy] = useState(false);
   const [newError, setNewError] = useState('');
+  const [newResults, setNewResults] = useState([]);
+  const [newSearching, setNewSearching] = useState(false);
+  const searchSeqRef = useRef(0);
   const [chat, setChat] = useState(null);
   const [content, setContent] = useState('');
   const [peer, setPeer] = useState(null);
@@ -185,16 +188,39 @@ export default function Messages() {
   function openNewDialog() {
     setNewQuery('');
     setNewError('');
+    setNewResults([]);
+    setNewSearching(false);
+    searchSeqRef.current = 0;
     setNewOpen(true);
   }
 
-  async function createConversation() {
+  // Debounce candidate search so typing does not fire a request per keystroke.
+  // A sequence id drops stale responses that arrive after a newer query.
+  useEffect(() => {
+    if (!newOpen) return undefined;
     const q = newQuery.trim();
-    if (!q || newBusy) return;
+    if (!q) { setNewResults([]); setNewSearching(false); return undefined; }
+    const seq = ++searchSeqRef.current;
+    setNewSearching(true);
+    const timer = setTimeout(() => {
+      post('/messages/search-users', { q }).then(r => {
+        if (seq === searchSeqRef.current) setNewResults(r.users || []);
+      }).catch(() => {
+        if (seq === searchSeqRef.current) setNewResults([]);
+      }).finally(() => {
+        if (seq === searchSeqRef.current) setNewSearching(false);
+      });
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [newOpen, newQuery]);
+
+  async function createConversation(targetUid) {
+    const uidParam = targetUid !== undefined ? String(targetUid) : newQuery.trim();
+    if (!uidParam || newBusy) return;
     setNewBusy(true);
     setNewError('');
     try {
-      const r = await post('/messages/open', { q });
+      const r = await post('/messages/open', { q: uidParam });
       setNewOpen(false);
       loadConvs();
       navigate(`/messages/${r.uid}`);
@@ -243,17 +269,33 @@ export default function Messages() {
       </> : (chatLoading || uid) ? <Loading /> : <Empty text="从左侧选择一位用户开始聊天" />}
     </Card>
 
-    {newOpen && <Modal title="新建会话" onClose={() => setNewOpen(false)} width={420}>
+    {newOpen && <Modal title="新建会话" onClose={() => setNewOpen(false)} width={460}>
       <div style={{ padding: '4px 16px 16px' }}>
-        <div className="meta" style={{ marginBottom: 8 }}>输入对方的 UID 或用户名；若已有会话会直接打开。</div>
-        <input className="input" autoFocus placeholder="UID 或用户名" value={newQuery}
+        <div className="meta" style={{ marginBottom: 8 }}>输入 UID、用户名或昵称，选择下方匹配的用户；已有会话会直接打开。</div>
+        <input className="input" autoFocus placeholder="UID / 用户名 / 昵称" value={newQuery}
           onChange={e => setNewQuery(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') createConversation(); }} />
+          onKeyDown={e => { if (e.key === 'Enter' && newResults.length === 1) createConversation(newResults[0].uid); }} />
+        <div style={{ marginTop: 10, maxHeight: 320, overflowY: 'auto' }}>
+          {newQuery.trim() && newSearching && <div className="meta">正在搜索…</div>}
+          {newQuery.trim() && !newSearching && newResults.map(u => <button key={u.uid} type="button"
+            className="card tight" style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, textAlign: 'left', cursor: 'pointer' }}
+            disabled={newBusy} onClick={() => createConversation(u.uid)}>
+            <Avatar src={u.avatar} name={u.nickname || u.username} size={32} />
+            <span style={{ minWidth: 0, flex: 1 }}>
+              <b style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.nickname || u.username}</b>
+              <span className="meta" style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {u.nickname ? `${u.username} · ` : ''}UID {u.uid}
+              </span>
+            </span>
+            <i className="fa-solid fa-chevron-right meta" aria-hidden="true" />
+          </button>)}
+          {newQuery.trim() && !newSearching && !newResults.length && <div className="meta">没有匹配的用户（需至少含一个相同字符）</div>}
+        </div>
         {newError && <div className="meta" style={{ color: 'var(--danger)', marginTop: 8 }}>{newError}</div>}
         <div className="row" style={{ justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
           <button className="btn" onClick={() => setNewOpen(false)} disabled={newBusy}>取消</button>
-          <button className="btn primary" onClick={createConversation} disabled={newBusy || !newQuery.trim()}>
-            {newBusy ? '正在打开…' : '打开会话'}
+          <button className="btn primary" onClick={() => createConversation()} disabled={newBusy || !newQuery.trim()}>
+            {newBusy ? '正在打开…' : '直接打开'}
           </button>
         </div>
       </div>

@@ -59,15 +59,57 @@ function ensureConversation(a, b) {
   return c;
 }
 
-// Resolve a peer from either a numeric uid or an exact username, then open a
-// conversation. Existing conversations are reused instead of duplicated.
+// Search users for the new-conversation picker. A candidate qualifies when it
+// shares at least one character with the query across uid/username/nickname.
+// Results are ranked by match strength and capped at `limit` (default 10).
+export function searchUsersForConversation(selfUid, query, limit = 10) {
+  const me = intOr(selfUid);
+  const q = String(query ?? '').trim().toLowerCase();
+  if (!q) return [];
+  const chars = [...new Set(Array.from(q).filter(c => c && !/\s/.test(c)))];
+  if (!chars.length) return [];
+  const uidQuery = /^\d+$/.test(q) ? q : '';
+  // Only lightweight columns are read; cap the scan so a huge user table
+  // cannot make the picker slow. OJ instances are normally far below this.
+  const rows = db.prepare('SELECT uid, username, nickname, avatar FROM users WHERE uid<>? LIMIT 50000').all(me);
+  const scored = [];
+  for (const u of rows) {
+    const username = String(u.username || '').toLowerCase();
+    const nickname = String(u.nickname || '').toLowerCase();
+    const uidStr = String(u.uid);
+    const hay = `${username} ${nickname} ${uidStr}`;
+    let shared = 0;
+    for (const c of chars) if (hay.includes(c)) shared++;
+    if (!shared) continue;
+    let score = shared * 100;
+    if (uidQuery && uidStr === uidQuery) score += 1000000;
+    if (username === q) score += 900000;
+    if (nickname && nickname === q) score += 850000;
+    if (username.startsWith(q)) score += 700000;
+    if (nickname && nickname.startsWith(q)) score += 650000;
+    if (username.includes(q)) score += 500000;
+    if (nickname && nickname.includes(q)) score += 450000;
+    if (username.includes(q)) score += q.length * 10;
+    if (nickname && nickname.includes(q)) score += q.length * 10;
+    scored.push({ u, score });
+  }
+  scored.sort((a, b) => b.score - a.score || Number(a.u.uid) - Number(b.u.uid));
+  const cap = Math.max(1, Math.min(Number(limit) || 10, 50));
+  return scored.slice(0, cap).map(({ u }) => ({
+    uid: Number(u.uid), username: u.username, nickname: u.nickname || '', avatar: u.avatar || '',
+  }));
+}
+
+// Resolve a peer from a numeric uid, exact username or exact nickname, then
+// open a conversation. Existing conversations are reused instead of duplicated.
 export function openConversationByQuery(selfUid, query) {
   const me = intOr(selfUid);
   const q = String(query ?? '').trim();
-  if (!q) throw new ValueError('请输入 UID 或用户名');
+  if (!q) throw new ValueError('请输入 UID、用户名或昵称');
   let peer = null;
   if (/^\d+$/.test(q)) peer = db.prepare('SELECT * FROM users WHERE uid=?').get(Number(q));
   if (!peer) peer = db.prepare('SELECT * FROM users WHERE username=?').get(q);
+  if (!peer && q) peer = db.prepare("SELECT * FROM users WHERE nickname=? AND nickname<>'' ORDER BY uid LIMIT 1").get(q);
   if (!peer) throw new ValueError('用户不存在');
   const target = Number(peer.uid);
   if (!target || target === me) throw new ValueError('不能和自己创建会话');
