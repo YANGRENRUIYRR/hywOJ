@@ -283,28 +283,19 @@ export default function Paintboard() {
     packet[1] = packed & 0xff; packet[2] = (packed >>> 8) & 0xff; packet[3] = (packed >>> 16) & 0xff;
     packet[4] = colorRgb[0]; packet[5] = colorRgb[1]; packet[6] = colorRgb[2];
     packet[7] = id;
-    // Snapshot the pixel so an optimistic stroke can be rolled back if the
-    // server rejects it. Each request keeps its own previous color.
-    const idx = (y * BOARD_W + x) * 3;
-    const prev = [boardRef.current[idx], boardRef.current[idx + 1], boardRef.current[idx + 2]];
+    // The server broadcasts accepted pixels back to every client (including
+    // this one), so leave the canvas untouched and only draw when the socket
+    // echo arrives in handleMessage. Rejected paints are reported here.
     pendingRef.current.set(id, code => {
-      boardRef.current[idx] = prev[0];
-      boardRef.current[idx + 1] = prev[1];
-      boardRef.current[idx + 2] = prev[2];
-      draw();
       if (code === ACK_COOLING) toast('冷却中，请稍后再画（每秒 1 次）', 'error');
       else toast('绘画失败（' + code.toString(16) + '）', 'error');
     });
     if (wsRef.current?.readyState === WebSocket.OPEN) {
-      // Apply locally right away so the stroke is visible without waiting for
-      // the server broadcast (which is slow on high-latency links); the echo
-      // writes the same pixel and is therefore idempotent.
-      boardRef.current[idx] = colorRgb[0];
-      boardRef.current[idx + 1] = colorRgb[1];
-      boardRef.current[idx + 2] = colorRgb[2];
-      draw();
       wsRef.current.send(packet);
-    } else toast('连接尚未就绪，请稍后再试', 'error');
+    } else {
+      pendingRef.current.delete(id);
+      toast('连接尚未就绪，请稍后再试', 'error');
+    }
   }
 
   function onWheel(ev) {
