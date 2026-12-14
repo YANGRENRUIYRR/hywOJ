@@ -378,7 +378,7 @@ export default function Paintboard() {
           <div className="paint-api-item"><code>GET /api/paint/my-key</code><span className="meta">获取当前账号的 Access Key（需登录，每人一个）</span></div>
           <div className="paint-api-item"><code>GET /paint-api/api/paintboard/getboard</code><span className="meta">读取整块画布像素（PNG 无损压缩，支持 ETag / 304）</span></div>
           <div className="paint-api-item"><code>POST /paint-api/api/auth/gettoken</code><span className="meta">用 UID 与 Access Key 换取绘画 Token</span></div>
-          <div className="paint-api-item"><code>WS /paint-api/api/paintboard/ws</code><span className="meta">实时绘画与像素推送（紧凑二进制协议，连接后先发认证帧，绘画冷却 1 秒）</span></div>
+          <div className="paint-api-item"><code>WS /paint-api/api/paintboard/ws</code><span className="meta">实时绘画与像素推送（紧凑二进制协议，单包上限 128 KB = 131072 字节，超限以 1009 关闭；连接后先发认证帧，绘画冷却 1 秒）</span></div>
         </div>
       </Card>
       {showProtocol && <div className="modal-mask" onClick={() => setShowProtocol(false)}>
