@@ -287,29 +287,7 @@ export function ratingHistory(uid, limit = 200) {
   return db.prepare('SELECT * FROM rating_history WHERE uid=? ORDER BY id DESC LIMIT ?').all(intOr(uid), Math.min(500, Math.max(1, intOr(limit, 200))));
 }
 
-export function contestSolutionBlock(pid, user, contestId = 0) {
-  if (hasPerm(user, 'problem')) return [false, ''];
-  const now = nowStr();
-  const used = ct => String(ct.problem_ids || '').split(',').map(s => s.trim()).includes(String(pid));
-  if (contestId) {
-    const ct = db.prepare('SELECT * FROM contests WHERE id=?').get(intOr(contestId));
-    if (ct && now <= String(ct.end_time)) return [true, `比赛《${ct.title}》尚未结束，比赛期间不能查看题解`];
-  }
-  for (const ct of db.prepare('SELECT * FROM contests').all()) {
-    const mins = Math.max(0, Math.round((new Date(String(ct.end_time).replace(' ', 'T')) - new Date(String(ct.start_time).replace(' ', 'T'))) / 60000));
-    if (used(ct) && String(ct.start_time) <= now && now <= String(ct.end_time) && mins <= 30 * 24 * 60) {
-      return [true, `题目 #${pid} 正在比赛《${ct.title}》中使用，赛后才能查看题解`];
-    }
-  }
-  if (user) {
-    for (const vp of db.prepare("SELECT contest_id,end_at FROM vp_sessions WHERE status='running' AND uid=?").all(user.uid)) {
-      if (String(vp.end_at) < now) continue;
-      const ct = db.prepare('SELECT title,problem_ids FROM contests WHERE id=?').get(vp.contest_id);
-      if (ct && used(ct)) return [true, 'VP 进行中，不能查看题解'];
-    }
-  }
-  return [false, ''];
-}
+export { contestSolutionBlock } from './contestHide.js';
 
 export function resetVp(ct, user) {
   db.prepare("UPDATE vp_sessions SET status='stopped' WHERE contest_id=? AND uid=? AND status='running'").run(ct.id, user.uid);

@@ -83,6 +83,7 @@ export default function Contest() {
   const phase = data.phase;
   const canManage = !!data.signup?.is_manager;
   const problems = data.problems || [];
+  const hideMeta = !!data.hide_problem_meta;
   const pids = data.settings?.pids || [];
   const ruleInfo = rules.find(r => r.key === data.settings?.rule);
   const ruleLabel = ruleInfo?.label || RULE_LABELS[data.settings?.rule] || data.settings?.rule;
@@ -159,17 +160,22 @@ export default function Contest() {
       </Card>
     </>}
 
-    {tab === 'problems' && <Card title="题目列表" extra={<span className="meta">共 {problems.length} 题</span>}>
+    {tab === 'problems' && <Card title="题目列表" extra={<span className="meta">
+      {hideMeta && <span className="tag grey" style={{ marginRight: 8 }}>赛时隐藏难度与标签</span>}
+      共 {problems.length} 题</span>}>
       {problems.length ? <div className="table-wrap"><table className="tbl contest-problem-table">
         <thead><tr>
           <th style={{ width: 64 }}>题号</th><th>题目</th>
-          <th style={{ width: 110 }}>难度</th><th style={{ width: 220 }}>标签</th><th style={{ width: 80 }}>满分</th>
+          {!hideMeta && <><th style={{ width: 110 }}>难度</th><th style={{ width: 220 }}>标签</th></>}
+          <th style={{ width: 80 }}>满分</th>
         </tr></thead>
         <tbody>{problems.map(p => <tr key={p.id}>
           <td className="num"><b>{letterOf(p.id)}</b></td>
           <td><Link to={`/problem/${p.id}`} className="contest-problem-title">{p.title}</Link></td>
-          <td><DifficultyTag value={p.difficulty} /></td>
-          <td>{String(p.tags || '').trim() ? <span className="row wrap" style={{ gap: 5 }}>{tagList(p.tags, tagColors)}</span> : <span className="meta">—</span>}</td>
+          {!hideMeta && <>
+            <td><DifficultyTag value={p.difficulty} /></td>
+            <td>{String(p.tags || '').trim() ? <span className="row wrap" style={{ gap: 5 }}>{tagList(p.tags, tagColors)}</span> : <span className="meta">—</span>}</td>
+          </>}
           <td className="num">{data.settings.scores?.[p.id] ?? 100}</td>
         </tr>)}</tbody>
       </table></div> : <Empty text="本场比赛暂无题目" />}

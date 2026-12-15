@@ -111,16 +111,16 @@ export default function Problems() {
                 : <span className="pv pv-none" title="没有提交记录">–</span>}</td>
             <td className="num meta">P{p.id}</td>
             <td><Link to={`/problem/${p.id}`} style={{ fontWeight: 600 }}>{p.title}</Link></td>
-            <td><DifficultyTag value={p.difficulty} /></td>
-            <td>{(p.tags || '').split(/[,，]/).map(s => s.trim()).filter(Boolean).slice(0, 3).map(t => (
+            <td>{p.contest_hidden ? <span className="meta">赛时隐藏</span> : <DifficultyTag value={p.difficulty} />}</td>
+            <td>{p.contest_hidden ? <span className="meta">—</span> : (p.tags || '').split(/[,，]/).map(s => s.trim()).filter(Boolean).slice(0, 3).map(t => (
               <TagPill key={t} name={t} color={tagColor.get(t)} />
             ))}</td>
             <td className="meta">{p.owner_name || `UID ${p.owner_uid}`}</td>
             {isAdmin && <td><span className={`tag ${p.domain === 'public' ? 'green' : p.domain === 'link' ? 'orange' : 'grey'}`}>
               {p.domain === 'public' ? '公开' : p.domain === 'link' ? '仅链接' : '隐藏'}</span></td>}
-            <td className="pv-cell">{p.allow_solution === 0
+            <td className="pv-cell">{p.contest_hidden ? <span className="meta">—</span> : (p.allow_solution === 0
               ? <span className="pv pv-wa" title="未开放题解通道">✗</span>
-              : <span className="pv pv-ac" title="题解通道开放">✓</span>}</td>
+              : <span className="pv pv-ac" title="题解通道开放">✓</span>)}</td>
           </tr>)}</tbody>
         </table></div>
         <Pager page={page} size={PAGE_SIZE} total={data.total} onChange={p => go({ page: p })} />

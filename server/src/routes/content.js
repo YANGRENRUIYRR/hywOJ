@@ -11,6 +11,7 @@ import {
 import { hasPerm } from '../auth.js';
 import { db } from '../db.js';
 import { intOr } from '../util.js';
+import { contestSolutionBlock } from '../core/contestHide.js';
 
 export function registerContentRoutes(r) {
   // Discussion
@@ -31,13 +32,12 @@ export function registerContentRoutes(r) {
   r.get('/api/articles', ctx => {
     const u = ctx.user;
     const mgr = u && (Number(u.uid) === 1 || hasPerm(u, 'solution'));
-    return ok(listArticles({ category: ctx.query.category, q: ctx.query.q, page: ctx.query.page, size: 20, includeHidden: !!ctx.query.all && !!mgr }));
+    return ok(listArticles({ category: ctx.query.category, q: ctx.query.q, page: ctx.query.page, size: 20, includeHidden: !!ctx.query.all && !!mgr, user: u }));
   });
   r.get('/api/articles/:id', async ctx => {
     const id = parseId(ctx, 'id');
     const a = db.prepare('SELECT category,problem_id FROM articles WHERE id=?').get(id);
     if (a && a.category === 'solution' && a.problem_id) {
-      const { contestSolutionBlock } = await import('../core/extra.js');
       const [blocked, reason] = contestSolutionBlock(a.problem_id, ctx.user, intOr(ctx.query.contest_id));
       if (blocked) fail(reason, 403);
     }

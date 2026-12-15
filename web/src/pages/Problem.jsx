@@ -142,7 +142,9 @@ export default function Problem({ ide = false }) {
       <Card title="题目信息" tight>
         <div className="kv"><span>题目编号</span><b>P{p.id}</b></div>
         <div className="kv"><span>提供者</span><UserLink uid={p.owner_uid} name={p.owner_name || `UID ${p.owner_uid}`} /></div>
-        <div className="kv"><span>难度</span><DifficultyTag value={p.difficulty} /></div>
+        <div className="kv"><span>难度</span>{p.contest_hidden
+          ? <span className="meta">赛时隐藏</span>
+          : <DifficultyTag value={p.difficulty} />}</div>
         <div className="kv"><span>历史分数</span><b>{p.my_score === null || p.my_score === undefined ? '暂无' : p.my_score}</b></div>
         <div className="kv"><span>时间限制</span><span className="meta">{p.time_limit}ms</span></div>
         <div className="kv"><span>空间限制</span><span className="meta">{Math.round(p.memory_limit / 1048576)}MB</span></div>
@@ -153,7 +155,7 @@ export default function Problem({ ide = false }) {
         </div>
       </Card>
 
-      {tags.length > 0 && <Card title="标签" tight>
+      {!p.contest_hidden && tags.length > 0 && <Card title="标签" tight>
         <div className="row wrap" style={{ gap: 6 }}>
           {tags.map(t => <TagPill key={t} name={t} color={tagColors[t]} />)}
         </div>
@@ -169,10 +171,14 @@ export default function Problem({ ide = false }) {
         </div> : <p className="meta" style={{ margin: 0 }}>还没有自己的题单，<Link to="/lists">去新建一个</Link>。</p>}
       </Card>}
 
-      <Card title="相关讨论" tight>
+      {p.contest_hidden && <Card title="赛时提示" tight>
+        <p className="meta" style={{ margin: 0 }}>比赛进行中，本题的难度、算法标签与题解将在赛后公布。</p>
+      </Card>}
+
+      {!p.contest_hidden && <Card title="相关讨论" tight>
         <Link to="/discuss">进入讨论区</Link>
         <p className="meta" style={{ margin: '6px 0 0' }}>题解请走专栏，讨论请发到讨论区并带上题目编号。</p>
-      </Card>
+      </Card>}
 
       {p.editable && <Card title="题目管理" tight>
         <div className="row wrap" style={{ gap: 6 }}>
@@ -187,7 +193,9 @@ export default function Problem({ ide = false }) {
 
   return <div className="split-view">
     <Card title={`#${p.id} ${p.title}`} extra={ide ? <Link to={`/problem/${pid}`} className="btn sm">完整题面</Link> : <button className="btn sm" onClick={() => setIdeMode(false)}>退出 IDE 模式</button>}>
-      <div className="row" style={{ marginBottom: 12, gap: 8 }}><DifficultyTag value={p.difficulty} /><span className="meta">{p.time_limit}ms · {Math.round(p.memory_limit / 1048576)}MB</span></div>
+      <div className="row" style={{ marginBottom: 12, gap: 8 }}>{p.contest_hidden
+        ? <span className="tag grey">赛时隐藏</span>
+        : <DifficultyTag value={p.difficulty} />}<span className="meta">{p.time_limit}ms · {Math.round(p.memory_limit / 1048576)}MB</span></div>
       <div className="md">{statement}</div>
     </Card>
     <Card title="代码编辑器" className="ide-panel" extra={<div className="row">

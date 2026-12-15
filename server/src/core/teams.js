@@ -2,6 +2,7 @@ import { db } from '../db.js';
 import { nowStr, intOr, ValueError } from '../util.js';
 import { isSuperUser, hasPerm, notify } from '../auth.js';
 import { canViewProblem } from './problems.js';
+import { contestHiddenProblemIds } from './contestHide.js';
 import { assertNoSensitive } from './sensitive.js';
 
 export const TEAM_NAME_MIN = 2;
@@ -200,7 +201,10 @@ function resourceVisible(user, row, kind) {
 export function listTeamProblems(teamId, viewer) {
   const rows = db.prepare(`SELECT p.*,tp.added_by,tp.added_at FROM team_problems tp
     JOIN problems p ON p.id=tp.problem_id WHERE tp.team_id=? ORDER BY tp.id DESC`).all(intOr(teamId));
-  return rows.filter(r => resourceVisible(viewer, r, 'problem'));
+  const hidden = contestHiddenProblemIds(viewer);
+  return rows.filter(r => resourceVisible(viewer, r, 'problem')).map(r => (
+    hidden.has(Number(r.id)) ? { ...r, difficulty: '', tags: '', contest_hidden: true } : r
+  ));
 }
 
 export function addTeamProblem(teamId, pid, actor) {

@@ -2,6 +2,7 @@ import { ok, fail, needLogin, needPerm, parseId } from './router.js';
 import { listContests, getContest, createContest, updateContest, deleteContest, standings, contestSettings, contestPhase, contestBoardMode, activeVp, startVp, stopVp, CONTEST_RULES, ratingRanking, isContestManager, isContestManagerView, signupContest, cancelSignup, isSignedUp, signupCount, listSignups, listContestManagers, addContestManager, removeContestManager, setContestCheat, clearContestCheat, ensureInviteCode, regenerateInviteCode, contestSignupRequired, contestProblems } from '../core/contests.js';
 import { hasPerm, isSuperUser } from '../auth.js';
 import { db } from '../db.js';
+import { contestMetaHidden } from '../core/contestHide.js';
 
 function requireContestManager(ctx, ct) {
   const u = needLogin(ctx);
@@ -37,10 +38,13 @@ export function registerContestRoutes(r) {
       can_manage: !!mgr,
     };
     const owner = db.prepare('SELECT username FROM users WHERE uid=?').get(ct.owner_uid);
+    // 赛时对选手隐藏难度、算法标签等题面元信息（管理成员仍可见）。
+    const hideMeta = contestMetaHidden(ct, ctx.user);
+    const problems = contestProblems(ctx.user, ct).map(p => (hideMeta ? { ...p, difficulty: '', tags: '' } : p));
     // 可编辑比赛：比赛管理员（contest 权限）、超管、或举办者本人（与 updateContest 的权限判定一致）。
     const editable = !!(ctx.user && (isSuperUser(ctx.user) || hasPerm(ctx.user, 'contest') || Number(ctx.user.uid) === Number(ct.owner_uid)));
     return ok({
-      contest: ct, settings: s, problems: contestProblems(ctx.user, ct), owner_name: owner?.username || '',
+      contest: ct, settings: s, problems, owner_name: owner?.username || '', hide_problem_meta: hideMeta,
       phase: contestPhase(ct), vp: vp ? { id: vp.id, start_at: vp.start_at, end_at: vp.end_at } : null,
       editable, signup: signupInfo,
     });

@@ -54,7 +54,7 @@ export default function Search() {
       <Card title="题目">
         {data?.problems?.length ? data.problems.map(p => <div key={p.id} className="post-item">
           <span className="meta">#{p.id}</span> <Link to={`/problem/${p.id}`}>{p.title}</Link>
-          <div className="meta">{p.difficulty} · {p.tags}</div>
+          <div className="meta">{p.contest_hidden ? '比赛进行中，难度与标签赛后公布' : `${p.difficulty} · ${p.tags}`}</div>
         </div>) : <div className="meta">没有匹配的题目</div>}
       </Card>
       <Card title="比赛">

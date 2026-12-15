@@ -101,8 +101,8 @@ export default function List() {
           <td className="num meta">P{it.problem_id}</td>
           <td><Link to={`/problem/${it.problem_id}`} style={{ fontWeight: 600 }}>{it.title || '（题目已不存在）'}</Link>
             {it.note && <div className="meta" style={{ marginTop: 2 }}>{it.note}</div>}</td>
-          <td><DifficultyTag value={it.difficulty} /></td>
-          <td>{(it.tags || '').split(/[,，]/).map(s => s.trim()).filter(Boolean).slice(0, 3).map(t => (
+          <td>{it.contest_hidden ? <span className="meta">赛时隐藏</span> : <DifficultyTag value={it.difficulty} />}</td>
+          <td>{it.contest_hidden ? <span className="meta">—</span> : (it.tags || '').split(/[,，]/).map(s => s.trim()).filter(Boolean).slice(0, 3).map(t => (
             <TagPill key={t} name={t} color={tagColors[t]} />
           ))}</td>
           <td className="meta">{it.owner_name || (it.owner_uid ? `UID ${it.owner_uid}` : '—')}</td>

@@ -6,6 +6,7 @@ import { PROBLEMS_DIR, MB, CASE_MAX_FILE, CASE_MAX_TOTAL } from '../config.js';
 import { nowStr, intOr, ValueError, humanSize } from '../util.js';
 import { hasPerm, userRow, canManage, isSuperUser } from '../auth.js';
 import { assertNoSensitive } from './sensitive.js';
+import { contestHiddenProblemIds } from './contestHide.js';
 
 const ST_ORDER = [
   ['题目背景', 'background'], ['题目描述', 'description'], ['输入格式', 'input_desc'],
@@ -244,6 +245,8 @@ export function problemView(user, pid, { withCases = false } = {}) {
   const files = db.prepare('SELECT id,filename,size,note,uploaded_by,downloads,created_at FROM problem_files WHERE problem_id=? ORDER BY id').all(pid);
   const [editable, editMsg] = canEditProblem(user, pid, row.owner_uid);
   const owner = db.prepare('SELECT username FROM users WHERE uid=?').get(row.owner_uid);
+  // 赛时（及 VP）对非管理成员隐藏算法标签、难度、题解通道等信息。
+  const contestHidden = contestHiddenProblemIds(user).has(Number(pid));
   // 题目页右栏「历史分数」：当前用户在这道题上的最高分与是否通过。
   let myScore = null; let mySolved = false;
   if (user) {
@@ -253,6 +256,10 @@ export function problemView(user, pid, { withCases = false } = {}) {
   }
   return {
     ...row,
+    difficulty: contestHidden ? '' : row.difficulty,
+    tags: contestHidden ? '' : row.tags,
+    allow_solution: contestHidden ? 0 : row.allow_solution,
+    contest_hidden: contestHidden,
     owner_name: owner?.username || `UID ${row.owner_uid}`,
     my_score: myScore, my_solved: mySolved,
     statement: got.statement,
@@ -309,6 +316,12 @@ export function listProblems(user, { q = '', tag = '', difficulty = '', domain =
   }
   const order = sort === 'difficulty' ? `${DIFFICULTY_SQL_CASE.replace(/difficulty/g, 'p.difficulty')},p.id`
     : sort === 'title' ? 'p.title,p.id' : 'p.id';
+  // 赛时隐藏相关题目：按标签/难度筛选时不能把隐蔽题目筛出来，否则会泄露元信息。
+  const hiddenIds = contestHiddenProblemIds(user);
+  if (hiddenIds.size && (tag || difficulty)) {
+    where.push(`p.id NOT IN (${[...hiddenIds].map(() => '?').join(',')})`);
+    args.push(...hiddenIds);
+  }
   const total = db.prepare(`SELECT COUNT(*) n FROM problems p WHERE ${where.join(' AND ')}`).get(...args).n;
   const rows = db.prepare(`SELECT p.id,p.title,p.difficulty,p.tags,p.domain,p.time_limit,p.memory_limit,
       p.owner_uid,p.allow_solution,p.locked,p.created_at, u.username AS owner_name
@@ -325,7 +338,17 @@ export function listProblems(user, { q = '', tag = '', difficulty = '', domain =
       GROUP BY problem_id`).all(user.uid, ...ids);
     for (const m of marks) state[m.problem_id] = m.ac ? 'ac' : 'wa';
   }
-  return { total, page: p, size: s, scope: scope || 'public', problems: rows.map(r => ({ ...r, mark: state[r.id] || '' })) };
+  return { total, page: p, size: s, scope: scope || 'public', problems: rows.map(r => {
+    const hidden = hiddenIds.has(Number(r.id));
+    return {
+      ...r,
+      difficulty: hidden ? '' : r.difficulty,
+      tags: hidden ? '' : r.tags,
+      allow_solution: hidden ? 0 : r.allow_solution,
+      contest_hidden: hidden,
+      mark: state[r.id] || '',
+    };
+  }) };
 }
 
 export function listTags() { return db.prepare('SELECT id,name,color,sort_order FROM tags ORDER BY sort_order,id').all(); }

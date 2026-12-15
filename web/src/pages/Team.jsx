@@ -124,8 +124,8 @@ export default function Team() {
           <tbody>{items.map(p => <tr key={p.id}>
             <td className="meta">#{p.id}</td>
             <td><Link to={`/problem/${p.id}`}>{p.title}</Link></td>
-            <td className="meta">{p.difficulty}</td>
-            <td className="meta">{p.tags}</td>
+            <td className="meta">{p.contest_hidden ? '赛时隐藏' : p.difficulty}</td>
+            <td className="meta">{p.contest_hidden ? '—' : p.tags}</td>
             <td>{canManage && <button className="btn sm danger" onClick={async () => { if (await appConfirm(`从团队题库移除题目 #${p.id}？`, { title: '移除题目', danger: true, confirmText: '移除' })) act(`/problems/${p.id}/remove`, {}); }}>移除</button>}</td>
           </tr>)}</tbody>
         </table></div> : <Empty text="暂无题目" />}

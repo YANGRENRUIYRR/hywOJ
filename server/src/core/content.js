@@ -3,6 +3,7 @@ import { nowStr, intOr, ValueError } from '../util.js';
 import { hasPerm, canManage, notify, userRow, manageGuard, userLevel, isSuperUser } from '../auth.js';
 import { getPoll, createPoll } from './polls.js';
 import { assertNoSensitive } from './sensitive.js';
+import { contestHiddenProblemIds } from './contestHide.js';
 
 const MENTION_RE = /@([A-Za-z0-9_\-\u4e00-\u9fa5]{2,24})/g;
 
@@ -150,12 +151,19 @@ export function updatePost(user, id, data) {
 }
 
 // ---------- Columns ----------
-export function listArticles({ category = '', q = '', page = 1, size = 20, includeHidden = false } = {}) {
+export function listArticles({ category = '', q = '', page = 1, size = 20, includeHidden = false, user = null } = {}) {
   const p = Math.max(1, intOr(page, 1)); const s = Math.min(100, Math.max(1, intOr(size, 20)));
   const where = ["COALESCE(audit_status,'') IN ('','approved')"]; const args = [];
   if (!includeHidden) where.push("domain='public'");
   if (category) { where.push('category=?'); args.push(category); }
   if (q) { where.push('(title LIKE ? OR content LIKE ?)'); args.push(`%${q}%`, `%${q}%`); }
+  // 比赛进行中（含 VP）：题解列表里也不展示涉及赛题的文章。
+  const hiddenIds = contestHiddenProblemIds(user);
+  if (hiddenIds.size && !(user && hasPerm(user, 'problem'))) {
+    const ids = [...hiddenIds];
+    where.push(`NOT (category='solution' AND problem_id IN (${ids.map(() => '?').join(',')}))`);
+    args.push(...ids);
+  }
   const total = db.prepare(`SELECT COUNT(*) n FROM articles WHERE ${where.join(' AND ')}`).get(...args).n;
   const rows = db.prepare(`SELECT id,uid,username,category,problem_id,title,substr(content,1,500) preview,views,created_at,updated_at,domain,audit_status FROM articles WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ? OFFSET ?`).all(...args, s, (p - 1) * s);
   return { total, page: p, size: s, articles: rows };
@@ -435,10 +443,14 @@ export function getProblemList(user, id) {
   const l = db.prepare('SELECT * FROM problem_lists WHERE id=?').get(intOr(id));
   if (!l) throw new ValueError('题单不存在');
   if (l.domain !== 'public' && Number(user?.uid || 0) !== Number(l.owner_uid)) throw new ValueError('题单不可见');
+  const hiddenIds = contestHiddenProblemIds(user);
   const items = db.prepare(`SELECT i.*,p.title,p.difficulty,p.tags,p.domain,p.owner_uid,
       (SELECT username FROM users WHERE uid=p.owner_uid) AS owner_name
     FROM problem_list_items i LEFT JOIN problems p ON p.id=i.problem_id
-    WHERE i.list_id=? ORDER BY i.sort_order,i.id`).all(l.id);
+    WHERE i.list_id=? ORDER BY i.sort_order,i.id`).all(l.id).map(it => {
+    if (!hiddenIds.has(Number(it.problem_id))) return it;
+    return { ...it, difficulty: '', tags: '', contest_hidden: true };
+  });
   return { list: l, items };
 }
 
