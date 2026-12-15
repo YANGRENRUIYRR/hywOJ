@@ -570,7 +570,8 @@ table.tbl .num { font-variant-numeric: tabular-nums; }
 .announcements a.ann-line:hover { color: var(--link-hover); text-decoration: underline; }
 .announcements .ann-plain { color: var(--text-2); }
 
-/* 首页：近期比赛 / 最近讨论（两栏详情列表） */
+/* 首页：近期比赛 / 最近讨论（整宽卡片，内部两栏条目） */
+.home-sections { display: grid; gap: 18px; }
 .home-feed {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; align-items: stretch;
 }
@@ -583,11 +584,15 @@ table.tbl .num { font-variant-numeric: tabular-nums; }
 .home-contest .tag {
   margin: 0; padding: 0 5px; border-radius: 6px; line-height: 1.5; font-size: 12px;
 }
-.home-contest-body { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: flex-start; }
+
+.home-contest-body { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .home-contest-badges { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; }
 .home-contest-status { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; flex: 1 1 120px; min-width: 0; font-size: 12.5px; }
 .home-countdown { color: var(--primary); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.home-contest-creator { display: flex; align-items: center; gap: 3px; flex-basis: 100%; color: var(--text-3); font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
+.home-contest-creator { display: flex; align-items: center; gap: 4px; flex: 0 0 100%; min-width: 0; color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.home-contest-creator-label { flex: none; }
+.home-contest-creator > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-contest-creator .uc-tag { flex: none; }
 .home-contest-times { text-align: right; font-size: 12px; line-height: 1.55; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .home-post {
   display: flex; align-items: flex-start; gap: 10px; min-width: 0;

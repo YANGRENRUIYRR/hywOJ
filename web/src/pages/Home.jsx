@@ -154,7 +154,7 @@ export default function Home() {
         </div>
       </div>
 
-      <div className="grid cols-2">
+      <div className="home-sections">
         <Card title="近期比赛" extra={<Link to="/contests" className="meta">查看全部 →</Link>}>
           {contests.length ? <div className="home-feed">
             {contests.map(x => {
@@ -174,12 +174,12 @@ export default function Home() {
                   <div className="home-contest-status">
                     <span className={`tag ${phase === 'running' ? 'green' : phase === 'before' ? 'orange' : 'grey'}`}>{phaseLabel}</span>
                     {countdown && <span className="home-countdown">{countdown}</span>}
-                    <div className="home-contest-creator">创建者 <UserLink uid={x.owner_uid} name={x.owner_name || `UID ${x.owner_uid}`} plain /></div>
                   </div>
                   <div className="home-contest-times meta">
                     <div>{shortTime(x.start_time)}</div>
                     <div>{shortTime(x.end_time)}</div>
                   </div>
+                  <div className="home-contest-creator"><span className="home-contest-creator-label">创建者</span> <UserLink uid={x.owner_uid} name={x.owner_name || `UID ${x.owner_uid}`} plain /></div>
                 </div>
               </div>;
             })}
