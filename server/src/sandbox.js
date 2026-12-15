@@ -38,6 +38,9 @@ const SHM_SIZE = String(16 * 1024 * 1024);
 const TMPFS_SIZE = String(256 * 1024 * 1024);
 const RO_PATHS = ['/usr', '/bin', '/sbin', '/lib', '/lib64', '/lib32', '/libx32', '/opt', '/etc/alternatives'];
 const BOX = '/box';
+// 工具链（ojruns / ++g）在工作目录之外，必须只读挂进容器并改写路径，
+// 否则 guard=true 时 bwrap 内 execvp 找不到 ojruns。
+const EXTRA_RO = RUNNER ? [[path.dirname(RUNNER), '/hywoj-toolchain']] : [];
 
 export function bwrapArgs(workdir, writable, token, extraEnv = {}) {
   const args = [
@@ -47,7 +50,8 @@ export function bwrapArgs(workdir, writable, token, extraEnv = {}) {
     '--size', TMPFS_SIZE, '--tmpfs', '/tmp',
   ];
   for (const p of RO_PATHS) args.push('--ro-bind-try', p, p);
-  const pathEnv = ['/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/sbin', '/bin'].join(':');
+  for (const [host, box] of EXTRA_RO) args.push('--ro-bind-try', host, box);
+  const pathEnv = ['/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/sbin', '/bin', ...EXTRA_RO.map(([, box]) => box)].join(':');
   for (const [k, v] of Object.entries({
     PATH: pathEnv, HOME: '/tmp', TMPDIR: '/tmp', LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8',
     PYTHONDONTWRITEBYTECODE: '1', PYTHONUNBUFFERED: '1', ONLINE_JUDGE: 'hywoj', ...extraEnv,
@@ -60,8 +64,31 @@ export function bwrapArgs(workdir, writable, token, extraEnv = {}) {
 function boxPath(p, workdir) {
   const s = String(p);
   if (!s.startsWith('/')) return s;
-  const rel = path.relative(workdir, s);
-  return rel.startsWith('..') ? s : `${BOX}/${rel.replace(/\\/g, '/')}`;
+  const abs = path.resolve(s);
+  const rel = path.relative(workdir, abs);
+  if (!rel.startsWith('..') && !path.isAbsolute(rel)) return `${BOX}/${rel.replace(/\\/g, '/')}`;
+  for (const [host, box] of EXTRA_RO) {
+    if (abs === host) return box;
+    if (abs.startsWith(host + path.sep)) return box + abs.slice(host.length).replace(/\\/g, '/');
+  }
+  return s;
+}
+
+// 由容器内的 ojruns 设置 rlimit（不再用 preexec_fn）；RLIMIT_CPU 只作兜底，
+// 真正的 TLE 由上层按 CPU 时间判定，wall 超时由 sandbox.run 的定时器兜住。
+function runnerEnv({ timeout = 10, memBytes = 0 } = {}) {
+  const env = {
+    HYWOJ_RL_CPU: String(Math.max(2, Math.ceil(Number(timeout) || 0) + 2)),
+    HYWOJ_RL_NPROC: '256',
+    HYWOJ_RL_FSIZE_MB: String(Math.max(1, TMPFS_SIZE / (1024 * 1024))),
+  };
+  let mem = Number(memBytes) || 0;
+  if (mem > 0) {
+    mem = Math.max(64 * 1024 * 1024, Math.min(mem, 4 * 1024 * 1024 * 1024));
+    const asMb = (mem + Math.max(64 * 1024 * 1024, mem / 4)) / (1024 * 1024);
+    env.HYWOJ_RL_AS_MB = String(Math.min(4096, Math.round(asMb)));
+  }
+  return env;
 }
 
 export function wrap(cmd, workdir, { writable = false, token = '', guard = false, extraEnv = {} } = {}) {
@@ -119,7 +146,8 @@ export function run(cmd, options = {}) {
     workdir, stdinData = '', timeout = 10, memBytes = 0, token = '',
     writable = false, guard = false, extraEnv = {}, maxOutput = 128 * 1024 * 1024,
   } = options;
-  const argv = wrap(cmd, workdir, { writable, token, guard, extraEnv });
+  const mergedEnv = guard && RUNNER ? { ...runnerEnv({ timeout, memBytes }), ...extraEnv } : extraEnv;
+  const argv = wrap(cmd, workdir, { writable, token, guard, extraEnv: mergedEnv });
   const start = Date.now();
   const result = {
     returncode: -1, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0),

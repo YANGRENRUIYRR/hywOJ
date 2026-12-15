@@ -6,6 +6,7 @@ import { materialLight } from '../theme/codeEditor.js';
 import { useTheme } from '../theme/ThemeContext.jsx';
 import { cpp } from '@codemirror/lang-cpp';
 import { python } from '@codemirror/lang-python';
+import { indentUnit } from '@codemirror/language';
 import { get, post, del, put } from '../api.js';
 import { useApp } from '../context.jsx';
 import { Card, Empty, LoadError, useConfirm, DifficultyTag, TagPill, UserLink } from '../components/Common.jsx';
@@ -32,12 +33,14 @@ export default function Problem({ ide = false }) {
   const [code, setCode] = useState(TEMPLATES.cpp14);
   const [console, setConsole] = useState('');
   const [busy, setBusy] = useState(false);
+  const [ideMode, setIdeMode] = useState(ide);
 
   const load = () => {
     setLoadError(null);
     return get(`/problems/${pid}`).then(r => { setP(r); setLoadError(null); }).catch(e => { setP(null); setLoadError(e); });
   };
   useEffect(() => { load(); }, [pid]);
+  useEffect(() => { setIdeMode(ide); }, [pid, ide]);
   useEffect(() => { get('/tags').then(r => setTagColors(Object.fromEntries((r.tags || []).map(t => [t.name, t.color])))).catch(() => {}); }, []);
   useEffect(() => {
     if (!me) { setMyLists([]); return; }
@@ -46,7 +49,8 @@ export default function Problem({ ide = false }) {
       .catch(() => {});
   }, [me?.uid]);
 
-  const extensions = useMemo(() => lang === 'python3' ? [python()] : [cpp()], [lang]);
+  // 自动缩进统一 4 个空格（CodeMirror 默认 indentUnit 是 2 格）。
+  const extensions = useMemo(() => [lang === 'python3' ? python() : cpp(), indentUnit.of('    ')], [lang]);
 
   const changeLang = v => { setLang(v); setCode(TEMPLATES[v] || ''); };
 
@@ -122,13 +126,13 @@ export default function Problem({ ide = false }) {
     } catch (e) { toast(e.message, 'error'); }
   }
 
-  if (!ide) return <div className="problem-page">
+  if (!ideMode) return <div className="problem-page">
     <div className="problem-col">
       <Card title={`P${p.id} ${p.title}`} extra={<div className="row wrap">
         <span className={`tag ${p.domain === 'public' ? 'green' : p.domain === 'link' ? 'orange' : 'grey'}`}>
           {p.domain === 'public' ? '公开' : p.domain === 'link' ? '仅链接' : '隐藏'}</span>
         <button className="btn sm" onClick={copyMarkdown}>复制 Markdown</button>
-        {me && <Link className="btn sm primary" to={`/submit/${pid}`} target="_blank" rel="noreferrer">进入 IDE 模式</Link>}
+        {me && <button className="btn sm primary" onClick={() => setIdeMode(true)}>进入 IDE 模式</button>}
       </div>}>
         <div className="md">{statement}</div>
       </Card>
@@ -182,7 +186,7 @@ export default function Problem({ ide = false }) {
   </div>;
 
   return <div className="split-view">
-    <Card title={`#${p.id} ${p.title}`} extra={<Link to={`/problem/${pid}`} className="btn sm">完整题面</Link>}>
+    <Card title={`#${p.id} ${p.title}`} extra={ide ? <Link to={`/problem/${pid}`} className="btn sm">完整题面</Link> : <button className="btn sm" onClick={() => setIdeMode(false)}>退出 IDE 模式</button>}>
       <div className="row" style={{ marginBottom: 12, gap: 8 }}><DifficultyTag value={p.difficulty} /><span className="meta">{p.time_limit}ms · {Math.round(p.memory_limit / 1048576)}MB</span></div>
       <div className="md">{statement}</div>
     </Card>

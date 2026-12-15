@@ -93,7 +93,10 @@ export async function judgeCode(code, lang, cases, scoring = 'average', job = {}
         try {
           const r = await sandboxRun(runCmd, { workdir, stdinData: input, timeout: wall, memBytes: mem, token: String(sid || ''), guard: true });
           if (sid && cancelSet.has(sid)) { firstAbort = { status: 'CANCELLED', score: 0, runtime: 0, detail: '本次评测已被管理员中止。' }; return; }
-          if (r.anomalies.length) { firstAbort = sandboxReject(r.anomalies); return; }
+          // wall 超时是正常的 TLE 判定来源，不是沙箱异常；其余异常才中止。
+          const timedOut = r.anomalies.some(a => a.kind === 'timeout');
+          const fatalAnomalies = r.anomalies.filter(a => a.kind !== 'timeout');
+          if (fatalAnomalies.length) { firstAbort = sandboxReject(fatalAnomalies); return; }
           if (r.truncated) { firstAbort = { status: 'OLE', score: 0, runtime: 0, detail: '输出超过 128MB 上限（stdout），判为 OLE。' }; return; }
           const cpu = r.cpu_ms || 0; const wallMs = Date.now() - t0;
           const elapsed = cpu >= 5 ? cpu : (wallMs || Date.now() - t0);
@@ -103,7 +106,7 @@ export async function judgeCode(code, lang, cases, scoring = 'average', job = {}
             results[i] = { ...base, status: 'MLE', score: 0, detail: mleText(peak, mem) };
             continue;
           }
-          if (cpu > tl) { results[i] = { ...base, status: 'TLE', score: 0 }; continue; }
+          if (timedOut || cpu > tl) { results[i] = { ...base, status: 'TLE', score: 0 }; continue; }
           if (r.returncode !== 0) {
             const err = decode(r.stderr).trim().slice(0, 800);
             const note = rcNote(r.returncode);
