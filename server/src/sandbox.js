@@ -91,9 +91,21 @@ function runnerEnv({ timeout = 10, memBytes = 0 } = {}) {
   return env;
 }
 
+// 不经 shell 时 bwrap 会用 execvp 按 PATH 找可执行文件；但走 ojruns 时
+// ojruns 用的是 execv，必须先把 python3 这类裸命令名解析成绝对路径。
+function resolveExe(p) {
+  const s = String(p);
+  if (!s || s.includes('/') || process.platform !== 'linux') return s;
+  for (const dir of ['/usr/local/bin', '/usr/bin', '/bin', '/usr/local/sbin', '/usr/sbin', '/sbin']) {
+    const full = path.join(dir, s);
+    try { if (fs.statSync(full).isFile()) { fs.accessSync(full, fs.constants.X_OK); return full; } } catch { /* try next */ }
+  }
+  return s;
+}
+
 export function wrap(cmd, workdir, { writable = false, token = '', guard = false, extraEnv = {} } = {}) {
   if (!ENABLED) return cmd.map(String);
-  let argv = cmd.map(x => boxPath(x, workdir));
+  let argv = cmd.map((x, i) => boxPath(i === 0 ? resolveExe(x) : x, workdir));
   if (guard && RUNNER) argv = [boxPath(RUNNER, workdir), ...argv];
   return [BWRAP, ...bwrapArgs(workdir, writable, token, extraEnv), '--', ...argv];
 }
