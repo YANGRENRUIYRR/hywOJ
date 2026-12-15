@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
 import { Routes, Route, Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { get, post } from './api.js';
@@ -366,19 +366,23 @@ export default function App() {
   const [displayLoc, setDisplayLoc] = useState(loc);
   const [progress, setProgress] = useState(0);
 
-  const toast = (text, type = '') => {
+  // Keep callback identities stable: consumers put toast/refresh in effect
+  // dependencies, and a fresh function on every render would tear down and
+  // rebuild their effects (e.g. a toast inside the paint cooldown handler
+  // would reconnect the paint socket and reload the whole board).
+  const toast = useCallback((text, type = '') => {
     const id = Math.random().toString(36).slice(2);
     setToasts(ts => [...ts, { id, text, type }]);
     setTimeout(() => setToasts(ts => ts.filter(x => x.id !== id)), 3600);
-  };
+  }, []);
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     try {
       const [s, m] = await Promise.all([get('/site'), get('/me')]);
       setSite(s); setMe(m.me);
     } catch (e) { toast(e.message, 'error'); }
     finally { setReady(true); }
-  };
+  }, [toast]);
 
   useEffect(() => { refresh(); }, []);
 
