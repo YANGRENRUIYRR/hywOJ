@@ -32,12 +32,14 @@ export function sandboxInfo() {
   };
 }
 
-const SHM_SIZE = '16m';
-const TMPFS_SIZE = '256m';
+// bwrap --size accepts a plain byte count only; suffixes such as "16m" are
+// rejected with "--size takes a non-zero number of bytes".
+const SHM_SIZE = String(16 * 1024 * 1024);
+const TMPFS_SIZE = String(256 * 1024 * 1024);
 const RO_PATHS = ['/usr', '/bin', '/sbin', '/lib', '/lib64', '/lib32', '/libx32', '/opt', '/etc/alternatives'];
 const BOX = '/box';
 
-function bwrapArgs(workdir, writable, token, extraEnv = {}) {
+export function bwrapArgs(workdir, writable, token, extraEnv = {}) {
   const args = [
     '--unshare-all', '--die-with-parent', '--new-session', '--clearenv',
     '--proc', '/proc', '--dev', '/dev',
