@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { get, post, del } from '../api.js';
 import { onSocketMessage, onSocketReady } from '../ws.js';
 import { useApp } from '../context.jsx';
-import { Card, Empty, Loading, UserLink, Pager, Avatar, Modal } from '../components/Common.jsx';
+import { Card, Empty, Loading, UserLink, UserName, Pager, Avatar, Modal } from '../components/Common.jsx';
 
 // Page size for a conversation is fixed by the server; never sent as a query.
 const CHAT_PAGE_SIZE = 50;
@@ -238,7 +238,7 @@ export default function Messages() {
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <span className="row" style={{ gap: 8, minWidth: 0 }}>
             <Avatar src={c.peer_avatar} name={c.peer_nick || c.peer_name} size={28} />
-            <b style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.peer_name || `UID ${c.peer_uid}`}</b>
+            <b style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><UserName uid={c.peer_uid} name={c.peer_name || `UID ${c.peer_uid}`} /></b>
           </span>
           {c.unread > 0 && <span className="tag red">{c.unread}</span>}
         </div>
@@ -248,7 +248,7 @@ export default function Messages() {
       <div className="meta">拉黑用户：{blocked.map(b => <span key={b.blocked_uid} className="tag grey"><UserLink uid={b.blocked_uid} name={b.username} /></span>)}{!blocked.length && '无'}</div>
     </Card>
 
-    <Card className="msg-chat" title={peer ? <span className="profile-title"><Avatar src={peer.avatar} name={peer.nickname || peer.username} size={30} /><span>{peer.nickname || peer.username}</span></span> : '选择一个会话'} extra={<div className="row wrap" style={{ gap: 6 }}>
+    <Card className="msg-chat" title={peer ? <span className="profile-title"><Avatar src={peer.avatar} name={peer.nickname || peer.username} size={30} /><UserName uid={peer.uid} name={peer.nickname || peer.username} /></span> : '选择一个会话'} extra={<div className="row wrap" style={{ gap: 6 }}>
       <Link to="/messages" className="btn sm msg-back"><i className="fa-solid fa-arrow-left" aria-hidden="true" /> 会话列表</Link>
       {peer && <button className="btn sm" onClick={toggleBlock}>{blocked.some(b => Number(b.blocked_uid) === Number(uid)) ? '解除拉黑' : '拉黑该用户'}</button>}
     </div>}>
@@ -282,9 +282,9 @@ export default function Messages() {
             disabled={newBusy} onClick={() => createConversation(u.uid)}>
             <Avatar src={u.avatar} name={u.nickname || u.username} size={32} />
             <span style={{ minWidth: 0, flex: 1 }}>
-              <b style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.nickname || u.username}</b>
+              <b style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><UserName uid={u.uid} name={u.nickname || u.username} /></b>
               <span className="meta" style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {u.nickname ? `${u.username} · ` : ''}UID {u.uid}
+                {u.nickname ? <><UserName uid={u.uid} name={u.username} /> · </> : ''}UID {u.uid}
               </span>
             </span>
             <i className="fa-solid fa-chevron-right meta" aria-hidden="true" />

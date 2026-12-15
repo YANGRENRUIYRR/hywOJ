@@ -153,6 +153,14 @@ export function Avatar({ src = '', name = '', size = 32, className = '' }) {
   );
 }
 
+// 只渲染带估值颜色的用户名（不带头像、不带链接），用于会话标题/列表等自定义布局。
+export function UserName({ uid, name, className = '', style }) {
+  const meta = useUserMeta(uid);
+  return <span className={`uc-${meta?.name_class || 'gray'}${className ? ` ${className}` : ''}`} style={style}>
+    {name || (uid ? `UID ${uid}` : '—')}
+  </span>;
+}
+
 export function UserLink({ uid, name, nickname, avatar = '', className = '', size = 18, plain = false }) {
   const label = name || nickname || (uid ? `UID ${uid}` : '—');
   const meta = useUserMeta(uid);
