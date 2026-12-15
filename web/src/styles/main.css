@@ -1111,3 +1111,10 @@ pre { tab-size: 4; -moz-tab-size: 4; }
 /* 讨论区投票器（投票帖内嵌） */
 .poll-box { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
 .poll-meta { margin-bottom: 10px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+
+/* 比赛页：头部信息行与题目标题链接 */
+.contest-head-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
+.contest-head-meta i { margin-right: 4px; }
+.contest-problem-title { font-weight: 600; }
+.contest-problem-title:hover { text-decoration: underline; }
+.contest-problem-table .tag { margin: 0; }

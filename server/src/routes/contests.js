@@ -1,5 +1,5 @@
 import { ok, fail, needLogin, needPerm, parseId } from './router.js';
-import { listContests, getContest, createContest, updateContest, deleteContest, standings, contestSettings, contestPhase, contestBoardMode, activeVp, startVp, stopVp, CONTEST_RULES, ratingRanking, isContestManager, isContestManagerView, signupContest, cancelSignup, isSignedUp, signupCount, listSignups, listContestManagers, addContestManager, removeContestManager, setContestCheat, clearContestCheat, ensureInviteCode, regenerateInviteCode, contestSignupRequired } from '../core/contests.js';
+import { listContests, getContest, createContest, updateContest, deleteContest, standings, contestSettings, contestPhase, contestBoardMode, activeVp, startVp, stopVp, CONTEST_RULES, ratingRanking, isContestManager, isContestManagerView, signupContest, cancelSignup, isSignedUp, signupCount, listSignups, listContestManagers, addContestManager, removeContestManager, setContestCheat, clearContestCheat, ensureInviteCode, regenerateInviteCode, contestSignupRequired, contestProblems } from '../core/contests.js';
 import { hasPerm, isSuperUser } from '../auth.js';
 import { db } from '../db.js';
 
@@ -36,7 +36,14 @@ export function registerContestRoutes(r) {
       is_manager: !!isMgr,
       can_manage: !!mgr,
     };
-    return ok({ contest: ct, settings: s, phase: contestPhase(ct), vp: vp ? { id: vp.id, start_at: vp.start_at, end_at: vp.end_at } : null, editable: !!mgr || (ctx.user && Number(ctx.user.uid) === Number(ct.owner_uid)), signup: signupInfo });
+    const owner = db.prepare('SELECT username FROM users WHERE uid=?').get(ct.owner_uid);
+    // 可编辑比赛：比赛管理员（contest 权限）、超管、或举办者本人（与 updateContest 的权限判定一致）。
+    const editable = !!(ctx.user && (isSuperUser(ctx.user) || hasPerm(ctx.user, 'contest') || Number(ctx.user.uid) === Number(ct.owner_uid)));
+    return ok({
+      contest: ct, settings: s, problems: contestProblems(ctx.user, ct), owner_name: owner?.username || '',
+      phase: contestPhase(ct), vp: vp ? { id: vp.id, start_at: vp.start_at, end_at: vp.end_at } : null,
+      editable, signup: signupInfo,
+    });
   });
 
   r.put('/api/contests/:cid', ctx => {

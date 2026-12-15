@@ -1,0 +1,194 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { get, put, del } from '../api.js';
+import { useApp } from '../context.jsx';
+import { appConfirm } from '../alert.js';
+import { Card, MdEditor, DifficultyTag, LoadError, Empty } from '../components/Common.jsx';
+
+function toLocalInput(s) {
+  const t = String(s || '').trim();
+  if (!t) return '';
+  const m = t.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+  return m ? `${m[1]}T${m[2]}` : t;
+}
+function toServerTime(s) {
+  return String(s || '').trim().replace('T', ' ');
+}
+const DOMAINS = [['public', '公开'], ['link', '仅链接可见'], ['private', '隐藏']];
+
+export default function ContestEdit() {
+  const { cid } = useParams();
+  const nav = useNavigate();
+  const { me, toast } = useApp();
+  const [rules, setRules] = useState([]);
+  const [form, setForm] = useState(null);
+  const [problems, setProblems] = useState([]);
+  const [addPid, setAddPid] = useState('');
+  const [loadError, setLoadError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => { get('/contests/rules').then(r => setRules(r.rules || [])).catch(() => {}); }, []);
+
+  const load = () => {
+    setLoadError(null);
+    get(`/contests/${cid}`).then(r => {
+      if (!r.editable) { setForm(null); setLoadError(new Error('没有权限编辑该比赛（仅举办者或比赛管理员可以编辑）')); return; }
+      const ct = r.contest || {};
+      const s = r.settings || {};
+      setForm({
+        title: ct.title || '',
+        description: ct.description || '',
+        start_time: toLocalInput(ct.start_time),
+        end_time: toLocalInput(ct.end_time),
+        rule: s.rule || 'ioi',
+        domain: ct.domain || 'public',
+        rated: !!s.rated,
+        hack_enabled: !!s.hack_enabled,
+        require_signup: !!Number(ct.require_signup || 0) || !!Number(ct.invite_only || 0),
+        invite_only: !!Number(ct.invite_only || 0),
+      });
+      setProblems((r.problems || []).map(p => ({
+        id: p.id, title: p.title, difficulty: p.difficulty, tags: p.tags || '',
+        score: s.scores?.[p.id] ?? 100,
+      })));
+    }).catch(e => { setForm(null); setLoadError(e); });
+  };
+  useEffect(load, [cid]);
+
+  if (loadError) return <Card><LoadError error={loadError} onRetry={load} /></Card>;
+  if (!form) return <Card>加载中…</Card>;
+
+  const isContestAdmin = !!(me && (me.level === 'super' || me.perms?.contest));
+  const setF = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const letter = idx => (idx < 26 ? String.fromCharCode(65 + idx) : String(idx + 1));
+
+  const setScore = (pid, value) => {
+    setProblems(list => list.map(p => p.id === pid ? { ...p, score: value } : p));
+  };
+  const removeProblem = (pid) => {
+    setProblems(list => list.filter(p => p.id !== pid));
+  };
+  async function addProblem() {
+    const pid = parseInt(String(addPid).trim(), 10);
+    if (!pid || pid <= 0) return toast('请输入有效的题目编号', 'error');
+    if (problems.some(p => Number(p.id) === pid)) return toast('这道题已经在比赛里了', 'error');
+    try {
+      const p = await get(`/problems/${pid}`);
+      setProblems(list => [...list, { id: p.id, title: p.title, difficulty: p.difficulty, tags: p.tags || '', score: 100 }]);
+      setAddPid('');
+    } catch (e) { toast(e.message || '题目不存在或无权查看', 'error'); }
+  }
+
+  async function save() {
+    if (!form.title.trim()) return toast('请填写比赛标题', 'error');
+    if (!form.start_time || !form.end_time) return toast('请填写开始与结束时间', 'error');
+    const body = {
+      title: form.title.trim(),
+      description: form.description,
+      start_time: toServerTime(form.start_time),
+      end_time: toServerTime(form.end_time),
+      rule: form.rule,
+      rated: !!form.rated,
+      hack_enabled: !!form.hack_enabled,
+      require_signup: !!(form.require_signup || form.invite_only),
+      invite_only: !!form.invite_only,
+      problem_ids: problems.map(p => p.id).join(','),
+      problem_scores: problems.map(p => Math.max(0, Math.min(100000, parseInt(p.score, 10) || 0))).join(','),
+    };
+    if (isContestAdmin) body.domain = form.domain;
+    setBusy(true);
+    try {
+      await put(`/contests/${cid}`, body);
+      toast('比赛已保存', 'success');
+      nav(`/contest/${cid}?tab=problems`);
+    } catch (e) { toast(e.message, 'error'); }
+    finally { setBusy(false); }
+  }
+
+  async function removeContest() {
+    const ok = await appConfirm(`删除比赛「${form.title}」？该操作不可恢复，提交与榜单数据会保留但不再展示。`, { title: '删除比赛', danger: true, confirmText: '删除' });
+    if (!ok) return;
+    setDeleting(true);
+    try {
+      await del(`/contests/${cid}`);
+      toast('比赛已删除', 'success');
+      nav('/contests');
+    } catch (e) { toast(e.message, 'error'); setDeleting(false); }
+  }
+
+  return <div className="wide-page">
+    <div className="page-head">
+      <div>
+        <h1>编辑比赛 #{cid}</h1>
+        <p className="meta">修改时间、赛制、简介与赛题后保存。<Link to={`/contest/${cid}`}>返回比赛</Link></p>
+      </div>
+      <div className="row wrap">
+        <button className="btn" onClick={() => nav(`/contest/${cid}`)}>取消</button>
+        <button className="btn primary" onClick={save} disabled={busy}>{busy ? '保存中…' : '保存修改'}</button>
+      </div>
+    </div>
+
+    <Card title="基本信息">
+      <label className="field"><span>比赛标题</span>
+        <input className="input" value={form.title} onChange={e => setF('title', e.target.value)} maxLength={200} /></label>
+      <div style={{ marginBottom: 14 }}>
+        <div style={{ fontSize: 13, color: 'var(--text-2)', marginBottom: 6, fontWeight: 600 }}>比赛简介（支持 Markdown）</div>
+        <MdEditor value={form.description} onChange={v => setF('description', v)} rows={8} placeholder="介绍比赛规则、注意事项等" />
+      </div>
+      <div className="form-grid-2">
+        <label className="field"><span>开始时间</span>
+          <input className="input" type="datetime-local" value={form.start_time} onChange={e => setF('start_time', e.target.value)} /></label>
+        <label className="field"><span>结束时间</span>
+          <input className="input" type="datetime-local" value={form.end_time} onChange={e => setF('end_time', e.target.value)} /></label>
+        <label className="field"><span>赛制</span>
+          <select className="select" value={form.rule} onChange={e => setF('rule', e.target.value)}>
+            {rules.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}
+          </select></label>
+        {isContestAdmin && <label className="field"><span>可见性</span>
+          <select className="select" value={form.domain} onChange={e => setF('domain', e.target.value)}>
+            {DOMAINS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select></label>}
+      </div>
+      {rules.find(r => r.key === form.rule)?.desc && <div className="rulebox" style={{ marginBottom: 12 }}>
+        <span className="meta">{rules.find(r => r.key === form.rule)?.desc}</span>
+      </div>}
+      <div className="row wrap" style={{ marginBottom: 4 }}>
+        <label><input type="checkbox" checked={form.rated} onChange={e => setF('rated', e.target.checked)} /> 计入 Rating</label>
+        <label><input type="checkbox" checked={form.hack_enabled} onChange={e => setF('hack_enabled', e.target.checked)} /> 启用 Hack</label>
+        <label><input type="checkbox" checked={form.require_signup || form.invite_only}
+          onChange={e => setForm(f => ({ ...f, require_signup: e.target.checked, invite_only: e.target.checked ? f.invite_only : false }))} /> 需要报名</label>
+        <label><input type="checkbox" checked={form.invite_only}
+          onChange={e => setForm(f => ({ ...f, invite_only: e.target.checked, require_signup: e.target.checked ? true : f.require_signup }))} /> 邀请赛（4 位邀请码）</label>
+      </div>
+    </Card>
+
+    <Card title="赛题管理" extra={<span className="meta">共 {problems.length} 题 · 满分按列表顺序保存</span>}>
+      {problems.length ? <div className="table-wrap"><table className="tbl">
+        <thead><tr><th style={{ width: 64 }}>题号</th><th>题目</th><th style={{ width: 120 }}>难度</th><th style={{ width: 110 }}>满分</th><th style={{ width: 90 }}>操作</th></tr></thead>
+        <tbody>{problems.map((p, i) => <tr key={p.id}>
+          <td className="num"><b>{letter(i)}</b></td>
+          <td><Link to={`/problem/${p.id}`} style={{ fontWeight: 600 }}>{p.title}</Link> <span className="meta">#{p.id}</span></td>
+          <td><DifficultyTag value={p.difficulty} /></td>
+          <td><input className="input" type="number" min="0" max="100000" value={p.score}
+            style={{ width: 92 }} onChange={e => setScore(p.id, e.target.value)} /></td>
+          <td><button className="btn sm danger" onClick={() => removeProblem(p.id)}>移除</button></td>
+        </tr>)}</tbody>
+      </table></div> : <Empty text="暂无赛题，请在下方添加" />}
+      <div className="row wrap" style={{ marginTop: 12 }}>
+        <input className="input" type="number" min="1" value={addPid} placeholder="输入题号添加赛题"
+          style={{ maxWidth: 220 }} onChange={e => setAddPid(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addProblem(); } }} />
+        <button className="btn" onClick={addProblem}>添加赛题</button>
+        <span className="meta">添加后会显示题目名称；移除只影响本场比赛，不会删除题目本身。</span>
+      </div>
+    </Card>
+
+    <Card title="危险操作">
+      <div className="row wrap">
+        <button className="btn danger" onClick={removeContest} disabled={deleting}>{deleting ? '删除中…' : '删除比赛'}</button>
+        <span className="meta">删除后比赛不再展示，提交与榜单数据会保留。</span>
+      </div>
+    </Card>
+  </div>;
+}

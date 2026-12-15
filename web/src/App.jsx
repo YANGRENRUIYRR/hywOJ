@@ -32,6 +32,7 @@ const ROUTE_LOADERS = {
   '/submission': () => import('./pages/Submission.jsx'),
   '/contests': () => import('./pages/Contests.jsx'),
   '/contest': () => import('./pages/Contest.jsx'),
+  '/contest-edit': () => import('./pages/ContestEdit.jsx'),
   '/ranking': () => import('./pages/Ranking.jsx'),
   '/discuss': () => import('./pages/Discuss.jsx'),
   '/discussion': () => import('./pages/Discussion.jsx'),
@@ -63,6 +64,7 @@ const Submissions = lazy(ROUTE_LOADERS['/submissions']);
 const Submission = lazy(ROUTE_LOADERS['/submission']);
 const Contests = lazy(ROUTE_LOADERS['/contests']);
 const Contest = lazy(ROUTE_LOADERS['/contest']);
+const ContestEdit = lazy(ROUTE_LOADERS['/contest-edit']);
 const Ranking = lazy(ROUTE_LOADERS['/ranking']);
 const Discuss = lazy(ROUTE_LOADERS['/discuss']);
 const Discussion = lazy(ROUTE_LOADERS['/discussion']);
@@ -532,6 +534,7 @@ export default function App() {
                     <Route path="/submission/:sid" element={<Submission />} />
                     <Route path="/contests" element={<Contests />} />
                     <Route path="/contest/:cid" element={<Contest />} />
+                    <Route path="/contest/:cid/edit" element={<ContestEdit />} />
                     <Route path="/ranking" element={<Ranking />} />
                     <Route path="/discuss" element={<Discuss />} />
                     <Route path="/discussion/:id" element={<Discussion />} />

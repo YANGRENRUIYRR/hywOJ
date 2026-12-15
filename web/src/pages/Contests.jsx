@@ -24,16 +24,18 @@ export default function Contests() {
   }
 
   const phaseTag = p => <span className={`tag ${p === 'running' ? 'green' : p === 'before' ? 'orange' : 'grey'}`}>{p === 'running' ? '进行中' : p === 'before' ? '未开始' : '已结束'}</span>;
+  const canEdit = c => !!(me && (Number(me.uid) === Number(c.owner_uid) || me.level === 'super' || me.perms?.contest));
 
   return <Card title="比赛" extra={me && <button className="btn primary sm" onClick={() => setOpen(true)}>创建比赛</button>}>
     {data === null ? <Loading /> : data.contests?.length ? <>
       <div className="table-wrap"><table className="tbl">
-        <thead><tr><th>编号</th><th>比赛</th><th>赛制</th><th>状态</th><th>开始时间</th><th>结束时间</th></tr></thead>
+        <thead><tr><th>编号</th><th>比赛</th><th>赛制</th><th>状态</th><th>开始时间</th><th>结束时间</th><th style={{ width: 90 }}>操作</th></tr></thead>
         <tbody>{data.contests.map(c => <tr key={c.id}>
           <td className="num meta">#{c.id}</td>
           <td><Link to={`/contest/${c.id}`} style={{ fontWeight: 600 }}>{c.title}</Link></td>
           <td className="meta">{c.rule}</td><td>{phaseTag(c.phase)}</td>
           <td className="meta">{c.start_time}</td><td className="meta">{c.end_time}</td>
+          <td>{canEdit(c) ? <Link className="btn sm" to={`/contest/${c.id}/edit`}>编辑</Link> : <span className="meta">—</span>}</td>
         </tr>)}</tbody>
       </table></div>
       <Pager page={page} size={20} total={data.total} onChange={setPage} />

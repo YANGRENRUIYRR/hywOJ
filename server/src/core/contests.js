@@ -2,6 +2,7 @@ import { db } from '../db.js';
 import { nowStr, intOr, ValueError } from '../util.js';
 import { hasPerm, hasAnyPerm, isSuperUser, userRow, notify } from '../auth.js';
 import { assertNoSensitive } from './sensitive.js';
+import { canViewProblem } from './problems.js';
 
 export const CONTEST_RULES = [
   ['ioi', 'IOI', '实时出分、实时排行榜；每题取历史最高分，按总分排名。'],
@@ -190,6 +191,17 @@ export async function setContestCheat(cid, uid, actor) {
 }
 
 export function contestPids(ct) { return String(ct.problem_ids || '').split(',').map(s => s.trim()).filter(Boolean); }
+// 赛题列表：按比赛里的题号顺序返回可见题目（题目名称/难度/标签），
+// 前端题目列表与重测/编辑下拉都按题名展示，不再直接显示题目编号。
+export function contestProblems(user, ct) {
+  const out = [];
+  for (const pid of contestPids(ct)) {
+    const p = db.prepare('SELECT id,title,difficulty,tags,domain,owner_uid,time_limit,memory_limit FROM problems WHERE id=?').get(intOr(pid));
+    if (!p || !canViewProblem(user, p)) continue;
+    out.push(p);
+  }
+  return out;
+}
 export function contestScores(ct) {
   const pids = contestPids(ct); const raw = String(ct.problem_scores || '').split(',');
   const out = {};
@@ -393,11 +405,11 @@ export function updateContest(user, cid, patch) {
   const ct = getContest(user, cid);
   if (!(hasPerm(user, 'contest') || Number(user.uid) === Number(ct.owner_uid))) throw new ValueError('只有出题人或比赛管理员可以修改');
   assertNoSensitive(user, patch.title, patch.description);
-  const fields = ['title', 'description', 'start_time', 'end_time', 'problem_ids', 'domain', 'rule', 'problem_scores', 'freeze_time', 'penalty_min', 'hack_enabled', 'hack_success_score', 'hack_fail_penalty', 'judge_paused', 'hack_open', 'invite_only', 'require_signup'];
+  const fields = ['title', 'description', 'start_time', 'end_time', 'problem_ids', 'domain', 'rule', 'problem_scores', 'rated', 'freeze_time', 'penalty_min', 'hack_enabled', 'hack_success_score', 'hack_fail_penalty', 'judge_paused', 'hack_open', 'invite_only', 'require_signup'];
   const sets = [], vals = [];
   for (const k of fields) if (patch[k] !== undefined) {
     sets.push(`${k}=?`);
-    vals.push(['start_time', 'end_time', 'freeze_time'].includes(k) ? normalizeTime(patch[k]) : ['penalty_min', 'hack_success_score', 'hack_fail_penalty'].includes(k) ? intOr(patch[k]) : ['hack_enabled', 'judge_paused', 'hack_open', 'invite_only', 'require_signup'].includes(k) ? (patch[k] ? 1 : 0) : k === 'rule' ? normalizeRule(patch[k]) : Array.isArray(patch[k]) ? patch[k].join(',') : String(patch[k]));
+    vals.push(['start_time', 'end_time', 'freeze_time'].includes(k) ? normalizeTime(patch[k]) : ['penalty_min', 'hack_success_score', 'hack_fail_penalty'].includes(k) ? intOr(patch[k]) : ['rated', 'hack_enabled', 'judge_paused', 'hack_open', 'invite_only', 'require_signup'].includes(k) ? (patch[k] ? 1 : 0) : k === 'rule' ? normalizeRule(patch[k]) : Array.isArray(patch[k]) ? patch[k].join(',') : String(patch[k]));
   }
   // Turning on invite-only implies signup is required and guarantees a code exists.
   if (patch.invite_only) {
