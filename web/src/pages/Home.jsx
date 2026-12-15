@@ -190,7 +190,7 @@ export default function Home() {
           {posts.length ? <div className="home-feed">
             {posts.map(p => <div key={p.id} className="home-post">
               <Link to={`/user/${p.uid}`} className="home-post-avatar">
-                <UserAvatar uid={p.uid} name={p.username} size={46} />
+                <UserAvatar uid={p.uid} name={p.username} size={36} />
               </Link>
               <div className="home-post-main">
                 <Link to={`/discussion/${p.id}`} className="home-post-title">{p.title}</Link>
