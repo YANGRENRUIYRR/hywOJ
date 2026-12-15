@@ -20,17 +20,21 @@ export function DocPage({ kind = 'help' }) {
   </Card>;
 }
 
+const STAFF_LEVEL = { super: '超级管理员', senior: '高级管理', admin: '管理员' };
+const STAFF_TAG = { super: 'red', senior: 'blue', admin: 'green' };
+
 export function StaffPage() {
   const [rows, setRows] = useState(null);
   useEffect(() => { get('/staff').then(d => setRows(d.rows || [])).catch(() => setRows([])); }, []);
   return <Card title="管理名单">
-    <p className="meta" style={{ marginTop: 0 }}>按身份排列：高级管理 → 管理员 → 超级管理员。职责与权限范围以「权限分配」为准。</p>
+    <p className="meta" style={{ marginTop: 0 }}>按身份排列：超级管理员 → 高级管理 → 管理员。「权限」列列出身份之外具体持有的管理项，职责与权限范围以「权限分配」为准。</p>
     {!rows ? <Loading /> : rows.length ? <div className="table-wrap"><table className="tbl">
-      <thead><tr><th style={{ width: 80 }}>UID</th><th>用户名</th><th style={{ width: 130 }}>身份</th><th style={{ width: 90 }}>Rating</th></tr></thead>
+      <thead><tr><th style={{ width: 70 }}>UID</th><th style={{ width: 180 }}>用户名</th><th style={{ width: 110 }}>身份</th><th>权限</th><th style={{ width: 80 }}>Rating</th></tr></thead>
       <tbody>{rows.map(u => <tr key={u.uid}>
         <td className="num">{u.uid}</td>
         <td><UserLink uid={u.uid} name={u.username} avatar={u.avatar} /></td>
-        <td className="meta">{u.uid === 1 || u.is_senior ? '高级管理' : '管理员'}</td>
+        <td><span className={`tag ${STAFF_TAG[u.level] || ''}`}>{STAFF_LEVEL[u.level] || u.level || '管理员'}</span></td>
+        <td className="meta">{u.level === 'super' ? '全部权限' : (u.perm_names?.length ? u.perm_names.join('、') : '—')}</td>
         <td className="num">{u.rating}</td>
       </tr>)}</tbody>
     </table></div> : <Empty text="暂无管理成员" />}

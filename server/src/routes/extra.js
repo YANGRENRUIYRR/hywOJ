@@ -4,7 +4,10 @@ import { ok, fail, needLogin, needPerm, parseId } from './router.js';
 import { db, setting } from '../db.js';
 import { SNAPSHOT_DIR } from '../config.js';
 import { nowStr, intOr, ValueError } from '../util.js';
-import { hasPerm, isSuperUser, userRow, userNameClass } from '../auth.js';
+import { hasPerm, isSuperUser, userRow, userNameClass, userLevel, getPermInfo, PERMISSIONS } from '../auth.js';
+
+// 权限 key → 中文名，管理名单展示用。
+const PERM_NAME = Object.fromEntries(PERMISSIONS.map(p => [p.key, p.name]));
 import { publicUser } from '../core/users.js';
 import {
   renameSelf, adminRenameUser, deactivate, punishments, usersWithIp, uidBulk,
@@ -66,12 +69,29 @@ export function registerExtraRoutes(r) {
     privacy: setting('doc_privacy', ''),
   }));
 
-  // 管理名单：管理员与高级管理（公开信息，底栏入口）。
-  r.get('/api/staff', ctx => ok({
-    rows: db.prepare(`SELECT uid,username,nickname,avatar,rating,is_admin,is_senior,is_cheater,perm_mask,guzhi
-      FROM users WHERE is_admin=1 OR is_senior=1 OR uid=1 ORDER BY is_senior DESC, is_admin DESC, uid`).all()
-      .map(u => ({ ...u, name_class: userNameClass(u) })),
-  }));
+  // 管理名单：所有持管理权限的成员（超管 / 高级管理 / 管理员），带身份与权限项。
+  r.get('/api/staff', ctx => {
+    const rows = db.prepare(`SELECT uid,username,nickname,avatar,rating,is_admin,is_senior,is_cheater,perm_mask,guzhi,
+        perm_problem,perm_contest,perm_discuss,perm_user,perm_ticket,perm_solution,perm_rejudge,perm_submit,perm_backup,perm_grant
+      FROM users
+      WHERE uid=1 OR is_admin=1 OR is_senior=1 OR COALESCE(perm_mask,0)<>0
+         OR COALESCE(perm_problem,0)=1 OR COALESCE(perm_contest,0)=1 OR COALESCE(perm_discuss,0)=1
+         OR COALESCE(perm_user,0)=1 OR COALESCE(perm_ticket,0)=1 OR COALESCE(perm_solution,0)=1
+         OR COALESCE(perm_rejudge,0)=1 OR COALESCE(perm_submit,0)=1 OR COALESCE(perm_backup,0)=1 OR COALESCE(perm_grant,0)=1`).all();
+    const rank = { super: 0, senior: 1, admin: 2 };
+    const list = rows.map(u => {
+      const level = userLevel(u);
+      // 身份列已体现 superadmin / senior，权限列只列具体管理项。
+      const keys = getPermInfo(u).names.filter(k => k !== 'superadmin' && k !== 'senior');
+      return {
+        uid: u.uid, username: u.username, nickname: u.nickname, avatar: u.avatar, rating: u.rating,
+        level, name_class: userNameClass(u),
+        perm_names: level === 'super' ? [] : keys.map(k => PERM_NAME[k] || k),
+      };
+    }).filter(u => u.level !== 'user')
+      .sort((a, b) => (rank[a.level] ?? 9) - (rank[b.level] ?? 9) || a.uid - b.uid);
+    return ok({ rows: list });
+  });
 
   // 陶片（处罚公示）：只给已生效的处罚，备注列取处罚原因 reason。
   r.get('/api/punishments/public', ctx => ok({
