@@ -13,6 +13,9 @@
           if (localStorage.getItem('hywoj_sidebar_collapsed') === 'true') {
             document.documentElement.setAttribute('data-sidebar-collapsed', 'true');
           }
+          if (localStorage.getItem('hywoj_theme_radius') === '0') {
+            document.documentElement.setAttribute('data-radius', 'sharp');
+          }
         } catch (e) {}
       })();
     </script>

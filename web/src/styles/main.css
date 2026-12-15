@@ -1118,3 +1118,9 @@ pre { tab-size: 4; -moz-tab-size: 4; }
 .contest-problem-title { font-weight: 600; }
 .contest-problem-title:hover { text-decoration: underline; }
 .contest-problem-table .tag { margin: 0; }
+
+/* ---------- 主题圆角开关：关闭后组件统一直角，头像/状态圆点保持正圆 ---------- */
+html[data-radius="sharp"] *,
+html[data-radius="sharp"] *::before,
+html[data-radius="sharp"] *::after { border-radius: 0 !important; }
+html[data-radius="sharp"] :is(.avatar, .avatar img, .pv, .notif-dot) { border-radius: 50% !important; }

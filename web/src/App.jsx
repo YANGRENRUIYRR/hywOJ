@@ -35,11 +35,18 @@ const ROUTE_LOADERS = {
   '/contest-edit': () => import('./pages/ContestEdit.jsx'),
   '/ranking': () => import('./pages/Ranking.jsx'),
   '/discuss': () => import('./pages/Discuss.jsx'),
+  '/discuss-new': () => import('./pages/DiscussNew.jsx'),
   '/discussion': () => import('./pages/Discussion.jsx'),
+  '/discussion-edit': () => import('./pages/DiscussionEdit.jsx'),
   '/articles': () => import('./pages/Articles.jsx'),
   '/article': () => import('./pages/Article.jsx'),
+  '/article-new': () => import('./pages/ArticleEdit.jsx'),
   '/tickets': () => import('./pages/Tickets.jsx'),
   '/ticket': () => import('./pages/Ticket.jsx'),
+  '/ticket-edit': () => import('./pages/TicketEdit.jsx'),
+  '/list-new': () => import('./pages/ListEdit.jsx'),
+  '/list-edit': () => import('./pages/ListEdit.jsx'),
+  '/team-edit': () => import('./pages/TeamEdit.jsx'),
   '/help': () => import('./pages/Help.jsx'),
   '/messages': () => import('./pages/Messages.jsx'),
   '/notifications': () => import('./pages/Notifications.jsx'),
@@ -67,11 +74,17 @@ const Contest = lazy(ROUTE_LOADERS['/contest']);
 const ContestEdit = lazy(ROUTE_LOADERS['/contest-edit']);
 const Ranking = lazy(ROUTE_LOADERS['/ranking']);
 const Discuss = lazy(ROUTE_LOADERS['/discuss']);
+const DiscussNew = lazy(ROUTE_LOADERS['/discuss-new']);
 const Discussion = lazy(ROUTE_LOADERS['/discussion']);
+const DiscussionEdit = lazy(ROUTE_LOADERS['/discussion-edit']);
 const Articles = lazy(ROUTE_LOADERS['/articles']);
 const Article = lazy(ROUTE_LOADERS['/article']);
+const ArticleEdit = lazy(ROUTE_LOADERS['/article-new']);
 const Tickets = lazy(ROUTE_LOADERS['/tickets']);
 const Ticket = lazy(ROUTE_LOADERS['/ticket']);
+const TicketEdit = lazy(ROUTE_LOADERS['/ticket-edit']);
+const ListEdit = lazy(ROUTE_LOADERS['/list-edit']);
+const TeamEdit = lazy(ROUTE_LOADERS['/team-edit']);
 const Help = lazy(ROUTE_LOADERS['/help']);
 const Messages = lazy(ROUTE_LOADERS['/messages']);
 const Notifications = lazy(ROUTE_LOADERS['/notifications']);
@@ -101,6 +114,13 @@ function loaderKeyForPath(pathname) {
   if (pathname.startsWith('/register')) return '/login';
   if (pathname === '/submit' || pathname.startsWith('/submit/')) return '/problem';
   if (pathname.startsWith('/settings')) return '/user';
+  if (pathname === '/discuss/new') return '/discuss-new';
+  if (/^\/discussion\/\d+\/edit$/.test(pathname)) return '/discussion-edit';
+  if (pathname === '/article/new') return '/article-new';
+  if (pathname === '/lists/new' || /^\/list\/\d+\/edit$/.test(pathname)) return '/list-edit';
+  if (pathname === '/teams/new' || /^\/team\/\d+\/edit$/.test(pathname)) return '/team-edit';
+  if (pathname === '/tickets/new' || /^\/ticket\/\d+\/edit$/.test(pathname)) return '/ticket-edit';
+  if (pathname === '/contests/new') return '/contest-edit';
   return Object.keys(ROUTE_LOADERS)
     .filter(k => pathname === k || pathname.startsWith(k + '/'))
     .sort((a, b) => b.length - a.length)[0] || null;
@@ -523,7 +543,9 @@ export default function App() {
                     <Route path="/register" element={<Auth mode="register" />} />
                     <Route path="/problems" element={<Problems />} />
                     <Route path="/lists" element={<Lists />} />
+                    <Route path="/lists/new" element={<ListEdit />} />
                     <Route path="/list/:id" element={<ListPage />} />
+                    <Route path="/list/:id/edit" element={<ListEdit />} />
                     <Route path="/problem/:pid" element={<Problem />} />
                     <Route path="/problem/:pid/edit" element={<ProblemEdit />} />
                     <Route path="/problem/:pid/cases" element={<ProblemCases />} />
@@ -533,20 +555,27 @@ export default function App() {
                     <Route path="/submissions" element={<Submissions />} />
                     <Route path="/submission/:sid" element={<Submission />} />
                     <Route path="/contests" element={<Contests />} />
+                    <Route path="/contests/new" element={<ContestEdit />} />
                     <Route path="/contest/:cid" element={<Contest />} />
                     <Route path="/contest/:cid/edit" element={<ContestEdit />} />
                     <Route path="/ranking" element={<Ranking />} />
                     <Route path="/discuss" element={<Discuss />} />
+                    <Route path="/discuss/new" element={<DiscussNew />} />
                     <Route path="/discussion/:id" element={<Discussion />} />
+                    <Route path="/discussion/:id/edit" element={<DiscussionEdit />} />
                     <Route path="/articles" element={<Articles />} />
+                    <Route path="/article/new" element={<ArticleEdit />} />
                     <Route path="/article/:id" element={<Article />} />
                     <Route path="/tickets" element={<Tickets />} />
+                    <Route path="/tickets/new" element={<TicketEdit />} />
                     <Route path="/ticket/:id" element={<Ticket />} />
+                    <Route path="/ticket/:id/edit" element={<TicketEdit />} />
                     <Route path="/help" element={<Help />} />
                     <Route path="/search" element={<Search />} />
                     <Route path="/teams" element={<Teams />} />
-                    <Route path="/teams/new" element={<Teams />} />
+                    <Route path="/teams/new" element={<TeamEdit />} />
                     <Route path="/team/:id" element={<Team />} />
+                    <Route path="/team/:id/edit" element={<TeamEdit />} />
                     <Route path="/team/:id/:tab" element={<Team />} />
                     <Route path="/messages" element={<Messages />} />
                     <Route path="/notifications" element={<Notifications />} />

@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { get, post, put } from '../api.js';
+import { get, post } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, UserLink, Modal, MdEditor, Pager, LoadError } from '../components/Common.jsx';
+import { Card, UserLink, MdEditor, Pager, LoadError } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 import { ticketKindLabel, ticketStatusInfo, isTicketClosed } from '../tickets.js';
 import { appConfirm } from '../alert.js';
@@ -15,8 +15,6 @@ export default function Ticket() {
   const [content, setContent] = useState('');
   const [childId, setChildId] = useState('');
   const [page, setPage] = useState(1);
-  const [editOpen, setEditOpen] = useState(false);
-  const [editForm, setEditForm] = useState({ title: '', content: '' });
 
   const load = () => {
     setLoadError(null);
@@ -44,10 +42,6 @@ export default function Ticket() {
       if (last === page) load();
     } catch (e) { toast(e.message, 'error'); }
   }
-  async function saveEdit() {
-    try { await put(`/tickets/${id}`, editForm); setEditOpen(false); toast('工单已修改', 'success'); load(); }
-    catch (e) { toast(e.message, 'error'); }
-  }
   async function setStatus(status) {
     try { await post(`/tickets/${id}/status`, { status }); toast('已更新', 'success'); load(); }
     catch (e) { toast(e.message, 'error'); }
@@ -59,7 +53,7 @@ export default function Ticket() {
   return <div>
     <Card title={`工单 #${t.id} · ${t.title}`} extra={<div className="row">
       <span className={`tag ${ticketStatusInfo(t.status).cls}`}>{ticketStatusInfo(t.status).label}</span>
-      {data.can_author_edit && <button className="btn sm" onClick={() => { setEditForm({ title: t.title, content: t.content }); setEditOpen(true); }}>修改工单</button>}
+      {data.can_author_edit && <a className="btn sm" href={`/ticket/${id}/edit`} target="_blank" rel="noreferrer">修改工单</a>}
       {['admin', 'senior', 'super'].includes(me?.level) && (isTicketClosed(t.status)
         ? <button className="btn sm" onClick={() => setStatus('open')}>重新打开</button>
         : <>
@@ -121,13 +115,5 @@ export default function Ticket() {
       </>}
     </Card>
 
-    {editOpen && <Modal title="修改工单" onClose={() => setEditOpen(false)} width={720}>
-      <p className="meta">每张工单每天只能修改一次；这里只修改标题和正文，类型与关联项保持不变。</p>
-      <label className="field"><span>标题</span>
-        <input className="input" maxLength={200} value={editForm.title} onChange={e => setEditForm(f => ({ ...f, title: e.target.value }))} /></label>
-      <label className="field"><span>正文</span>
-        <MdEditor value={editForm.content} onChange={v => setEditForm(f => ({ ...f, content: v }))} minHeight={220} /></label>
-      <div className="text-right"><button className="btn primary" onClick={saveEdit}>保存修改</button></div>
-    </Modal>}
   </div>;
 }

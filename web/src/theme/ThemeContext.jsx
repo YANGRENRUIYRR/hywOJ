@@ -4,6 +4,7 @@ import { THEME_PRESETS, PRESET_NAMES } from './presets.js';
 // Theme mode follows the system by default; persisted choices live in localStorage.
 const PRESET_KEY = 'hywoj_theme_preset';
 const MODE_KEY = 'hywoj_theme_mode';
+const RADIUS_KEY = 'hywoj_theme_radius';
 
 const ThemeContext = createContext(null);
 export const useTheme = () => useContext(ThemeContext);
@@ -19,9 +20,10 @@ function readStored() {
     return {
       preset: normalizePreset(localStorage.getItem(PRESET_KEY)),
       mode: normalizeMode(localStorage.getItem(MODE_KEY)),
+      radius: localStorage.getItem(RADIUS_KEY) !== '0',
     };
   } catch {
-    return { preset: 'default', mode: 'auto' };
+    return { preset: 'default', mode: 'auto', radius: true };
   }
 }
 
@@ -96,7 +98,7 @@ function applyPalette(vars) {
 }
 
 export function ThemeProvider({ children }) {
-  const [{ preset, mode }, setSelection] = useState(readStored);
+  const [{ preset, mode, radius }, setSelection] = useState(readStored);
   const [systemDark, setSystemDark] = useState(() =>
     typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches);
 
@@ -117,20 +119,23 @@ export function ThemeProvider({ children }) {
     root.dataset.uiCodeTheme = vars.codeTheme;
     root.dataset.theme = scheme;
     root.style.colorScheme = scheme;
+    root.dataset.radius = radius ? 'round' : 'sharp';
     try {
       localStorage.setItem(PRESET_KEY, preset);
       localStorage.setItem(MODE_KEY, mode);
+      localStorage.setItem(RADIUS_KEY, radius ? '1' : '0');
     } catch { /* storage may be unavailable */ }
-  }, [preset, mode, scheme]);
+  }, [preset, mode, scheme, radius]);
 
   const value = useMemo(() => ({
-    preset, mode, scheme, systemDark,
+    preset, mode, scheme, systemDark, radius,
     // 当前预设的代码高亮主题（'light' | 'dark'），IDE 编辑器据此选择配色。
     codeTheme: THEME_PRESETS[preset][scheme]?.codeTheme || 'dark',
     setPreset: (name) => setSelection(s => ({ ...s, preset: normalizePreset(name) })),
     setMode: (m) => setSelection(s => ({ ...s, mode: normalizeMode(m) })),
+    setRadius: (on) => setSelection(s => ({ ...s, radius: !!on })),
     presets: THEME_PRESETS,
-  }), [preset, mode, scheme, systemDark]);
+  }), [preset, mode, scheme, systemDark, radius]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

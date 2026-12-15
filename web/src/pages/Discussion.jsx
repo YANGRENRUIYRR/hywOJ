@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { get, post, put, del } from '../api.js';
+import { get, post, del } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, UserLink, Modal, MdEditor, Pager, LoadError } from '../components/Common.jsx';
+import { Card, UserLink, MdEditor, Pager, LoadError } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 import PollWidget from '../components/Poll.jsx';
 import { appConfirm } from '../alert.js';
@@ -14,8 +14,6 @@ export default function Discussion() {
   const [loadError, setLoadError] = useState(null);
   const [content, setContent] = useState('');
   const [page, setPage] = useState(1);
-  const [editOpen, setEditOpen] = useState(false);
-  const [editForm, setEditForm] = useState({ title: '', content: '' });
 
   const load = () => {
     setLoadError(null);
@@ -23,10 +21,6 @@ export default function Discussion() {
   };
   useEffect(() => { load(); }, [id, page]);
 
-  async function saveEdit() {
-    try { await put(`/discussions/${id}`, editForm); setEditOpen(false); toast('已保存', 'success'); load(); }
-    catch (e) { toast(e.message, 'error'); }
-  }
   async function reply() {
     try {
       await post(`/discussions/${id}/reply`, { content });
@@ -50,7 +44,7 @@ export default function Discussion() {
       {p.kind === 'poll' ? <span className="tag blue">投票</span> : null}
       {p.pinned ? <span className="tag green">置顶</span> : null}
       <span className="meta"><UserLink uid={p.uid} name={p.username} /> · {p.created_at}</span>
-      {canEditNotice && <button className="btn sm" onClick={() => { setEditForm({ title: p.title, content: p.content }); setEditOpen(true); }}>编辑</button>}
+      {canEditNotice && <a className="btn sm" href={`/discussion/${id}/edit`} target="_blank" rel="noreferrer">编辑</a>}
       {canDel && <button className="btn sm danger" onClick={async () => { if (await appConfirm('确定删除？', { title: '删除讨论', danger: true, confirmText: '删除' })) { await del(`/discussions/${id}`); location.href = '/discuss'; } }}>删除</button>}
     </div>}>
       <Markdown text={p.content} mentions quickLinks />
@@ -72,12 +66,5 @@ export default function Discussion() {
         <div className="text-right" style={{ marginTop: 10 }}><button className="btn primary" onClick={reply} disabled={!content.trim()}>发表回复</button></div>
       </> : <div className="meta" style={{ marginTop: 12 }}>登录后可以回复</div>}
     </Card>
-    {editOpen && <Modal title="编辑站务帖" onClose={() => setEditOpen(false)} width={720}>
-      <label className="field"><span>标题</span>
-        <input className="input" maxLength={200} value={editForm.title} onChange={e => setEditForm(f => ({ ...f, title: e.target.value }))} /></label>
-      <label className="field"><span>内容</span>
-        <MdEditor value={editForm.content} onChange={v => setEditForm(f => ({ ...f, content: v }))} minHeight={240} /></label>
-      <div className="text-right"><button className="btn primary" onClick={saveEdit}>保存修改</button></div>
-    </Modal>}
   </div>;
 }

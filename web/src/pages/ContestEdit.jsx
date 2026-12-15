@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { get, put, del } from '../api.js';
+import { get, post, put, del } from '../api.js';
 import { useApp } from '../context.jsx';
 import { appConfirm } from '../alert.js';
 import { Card, MdEditor, DifficultyTag, LoadError, Empty } from '../components/Common.jsx';
@@ -16,12 +16,19 @@ function toServerTime(s) {
 }
 const DOMAINS = [['public', '公开'], ['link', '仅链接可见'], ['private', '隐藏']];
 
+const BLANK_FORM = {
+  title: '', description: '', start_time: '', end_time: '', rule: 'ioi', domain: 'public',
+  rated: false, hack_enabled: false, require_signup: false, invite_only: false,
+};
+
+// 独立页面：/contests/new 创建比赛，/contest/:cid/edit 编辑比赛（新标签页打开）。
 export default function ContestEdit() {
   const { cid } = useParams();
+  const isNew = !cid;
   const nav = useNavigate();
   const { me, toast } = useApp();
   const [rules, setRules] = useState([]);
-  const [form, setForm] = useState(null);
+  const [form, setForm] = useState(isNew ? BLANK_FORM : null);
   const [problems, setProblems] = useState([]);
   const [addPid, setAddPid] = useState('');
   const [loadError, setLoadError] = useState(null);
@@ -31,6 +38,7 @@ export default function ContestEdit() {
   useEffect(() => { get('/contests/rules').then(r => setRules(r.rules || [])).catch(() => {}); }, []);
 
   const load = () => {
+    if (isNew) return;
     setLoadError(null);
     get(`/contests/${cid}`).then(r => {
       if (!r.editable) { setForm(null); setLoadError(new Error('没有权限编辑该比赛（仅举办者或比赛管理员可以编辑）')); return; }
@@ -99,6 +107,12 @@ export default function ContestEdit() {
     if (isContestAdmin) body.domain = form.domain;
     setBusy(true);
     try {
+      if (isNew) {
+        const r = await post('/contests', body);
+        toast('比赛已创建', 'success');
+        nav(`/contest/${r.id}?tab=problems`);
+        return;
+      }
       await put(`/contests/${cid}`, body);
       toast('比赛已保存', 'success');
       nav(`/contest/${cid}?tab=problems`);
@@ -120,12 +134,12 @@ export default function ContestEdit() {
   return <div className="wide-page">
     <div className="page-head">
       <div>
-        <h1>编辑比赛 #{cid}</h1>
-        <p className="meta">修改时间、赛制、简介与赛题后保存。<Link to={`/contest/${cid}`}>返回比赛</Link></p>
+        <h1>{isNew ? '创建比赛' : `编辑比赛 #${cid}`}</h1>
+        <p className="meta">{isNew ? '填写时间、赛制与简介，创建后继续添加赛题。' : <>修改时间、赛制、简介与赛题后保存。<Link to={`/contest/${cid}`}>返回比赛</Link></>}</p>
       </div>
       <div className="row wrap">
-        <button className="btn" onClick={() => nav(`/contest/${cid}`)}>取消</button>
-        <button className="btn primary" onClick={save} disabled={busy}>{busy ? '保存中…' : '保存修改'}</button>
+        <button className="btn" onClick={() => nav(isNew ? '/contests' : `/contest/${cid}`)}>取消</button>
+        <button className="btn primary" onClick={save} disabled={busy}>{busy ? '保存中…' : isNew ? '创建比赛' : '保存修改'}</button>
       </div>
     </div>
 
@@ -184,11 +198,11 @@ export default function ContestEdit() {
       </div>
     </Card>
 
-    <Card title="危险操作">
+    {!isNew && <Card title="危险操作">
       <div className="row wrap">
         <button className="btn danger" onClick={removeContest} disabled={deleting}>{deleting ? '删除中…' : '删除比赛'}</button>
         <span className="meta">删除后比赛不再展示，提交与榜单数据会保留。</span>
       </div>
-    </Card>
+    </Card>}
   </div>;
 }

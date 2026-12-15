@@ -113,7 +113,7 @@ export default function Contest() {
         {phase === 'running' ? '进行中' : phase === 'before' ? '未开始' : '已结束'}</span>
       <span className="tag orange">{ruleLabel}</span>
       {!!data.settings?.rated && <span className="tag green">Rated</span>}
-      {data.editable && <Link className="btn sm primary" to={`/contest/${cid}/edit`}>编辑比赛</Link>}
+      {data.editable && <a className="btn sm primary" href={`/contest/${cid}/edit`} target="_blank" rel="noreferrer">编辑比赛</a>}
     </div>}>
       <div className="contest-head-meta meta">
         <span><i className="fa-regular fa-clock" aria-hidden="true" /> {ct.start_time} ~ {ct.end_time}</span>
@@ -212,7 +212,7 @@ export default function Contest() {
     {tab === 'manage' && canManage && <Card title="比赛管理">
       <div className="meta" style={{ marginBottom: 10 }}>管理组成员<b>不能报名参赛</b>，但可查看选手提交与完整排行榜、按赛题重测，并把作弊选手本场总分改为 <b>-1</b>（自动棕名、排到最底）。</div>
       {data.editable && <div className="row wrap" style={{ marginBottom: 12 }}>
-        <Link className="btn sm primary" to={`/contest/${cid}/edit`}>编辑比赛</Link>
+        <a className="btn sm primary" href={`/contest/${cid}/edit`} target="_blank" rel="noreferrer">编辑比赛</a>
       </div>}
       <table className="tbl"><thead><tr><th>成员</th><th>加入时间</th><th>操作</th></tr></thead><tbody>
         {(mgrData?.managers || []).map(m => <tr key={m.uid}>

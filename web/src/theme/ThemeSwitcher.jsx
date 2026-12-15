@@ -9,7 +9,7 @@ const MODES = [
 ];
 
 export default function ThemeSwitcher() {
-  const { preset, mode, scheme, setPreset, setMode, presets } = useTheme();
+  const { preset, mode, scheme, radius, setPreset, setMode, setRadius, presets } = useTheme();
   const [open, setOpen] = useState(false);
   const previewScheme = scheme;
   // 顶栏只露图标，当前配色 / 显示模式通过 title 与弹层里的选中态呈现。
@@ -60,6 +60,16 @@ export default function ThemeSwitcher() {
                   <i className={m.icon} /> {m.label}
                 </button>
               ))}
+            </div>
+
+            <div className="theme-section-title">组件圆角</div>
+            <div className="theme-mode-row">
+              <button className={`theme-mode-btn${radius ? ' active' : ''}`} onClick={() => setRadius(true)}>
+                <i className="fa-solid fa-circle" /> 启用圆角
+              </button>
+              <button className={`theme-mode-btn${!radius ? ' active' : ''}`} onClick={() => setRadius(false)}>
+                <i className="fa-regular fa-square" /> 直角
+              </button>
             </div>
             <p className="muted theme-note">主题偏好会保存在本机浏览器中，下次访问自动生效。</p>
           </div>

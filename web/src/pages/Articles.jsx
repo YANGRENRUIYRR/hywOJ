@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { get, post } from '../api.js';
+import { get } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, MdEditor, Pager, Empty, Loading, UserLink } from '../components/Common.jsx';
+import { Card, Pager, Empty, Loading, UserLink } from '../components/Common.jsx';
 import { ArticleExcerpt } from '../components/Markdown.jsx';
 
 const CATS = [['', '全部'], ['solution', '题解'], ['travel', '游记'], ['other', '其他']];
@@ -12,17 +12,10 @@ export default function Articles() {
   const [cat, setCat] = useState('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ title: '', content: '', category: 'solution', problem_id: '' });
 
   useEffect(() => { setData(null); get(`/articles?category=${cat}&page=${page}`).then(setData).catch(() => setData({ articles: [], total: 0 })); }, [cat, page]);
 
-  async function create() {
-    try { const r = await post('/articles', { ...form, problem_id: Number(form.problem_id) || 0 }); setOpen(false); toast('文章已提交', 'success'); location.href = `/article/${r.id}`; }
-    catch (e) { toast(e.message, 'error'); }
-  }
-
-  return <Card title="专栏" extra={me && <button className="btn primary sm" onClick={() => setOpen(true)}>写文章</button>}>
+  return <Card title="专栏" extra={me && <a className="btn primary sm" href="/article/new" target="_blank" rel="noreferrer">写文章</a>}>
     <div className="row wrap" style={{ marginBottom: 14 }}>
       {CATS.map(([k, l]) => <button key={k} className={`btn sm ${cat === k ? 'primary' : ''}`} onClick={() => { setCat(k); setPage(1); }}>{l}</button>)}
     </div>
@@ -40,16 +33,5 @@ export default function Articles() {
       <Pager page={page} size={20} total={data.total} onChange={setPage} />
     </> : <Empty text="还没有文章" />}
 
-    {open && <Modal title="写文章" onClose={() => setOpen(false)} width={720}>
-      <div className="form-row">
-        <label className="field"><span>标题</span><input className="input" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} /></label>
-        <label className="field"><span>分类</span><select className="select" value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))}>{CATS.filter(x => x[0]).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-        <label className="field"><span>关联题目（题解必填）</span><input className="input" type="number" value={form.problem_id} onChange={e => setForm(f => ({ ...f, problem_id: e.target.value }))} /></label>
-      </div>
-      <label className="field"><span>正文</span>
-        <MdEditor value={form.content} onChange={v => setForm(f => ({ ...f, content: v }))} minHeight={320} /></label>
-      <div className="meta">题解需要管理员审核后才会对其他用户可见。</div>
-      <div className="text-right" style={{ marginTop: 12 }}><button className="btn primary" onClick={create}>发布</button></div>
-    </Modal>}
   </Card>;
 }

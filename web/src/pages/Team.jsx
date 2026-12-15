@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { get, post, put } from '../api.js';
+import { get, post } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Empty, UserLink, MdEditor, LoadError } from '../components/Common.jsx';
+import { Card, Empty, UserLink, LoadError } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 import { appConfirm } from '../alert.js';
 
@@ -21,8 +21,6 @@ export default function Team() {
   const [items, setItems] = useState([]);
   const [canManage, setCanManage] = useState(false);
   const [pending, setPending] = useState({});
-  const [editOpen, setEditOpen] = useState(false);
-  const [form, setForm] = useState({ name: '', description: '', join_mode: 'open' });
   const [addValue, setAddValue] = useState('');
 
   const load = useCallback(async () => {
@@ -30,7 +28,6 @@ export default function Team() {
     try {
       const base = await get(`/teams/${id}`);
       setTeam(base.team); setCanManage(!!base.team?.can_manage); setLoadError(null);
-      setForm({ name: base.team?.name || '', description: base.team?.description || '', join_mode: base.team?.join_mode || 'open' });
       const suffix = tab ? `/${tab}` : '';
       if (tab === 'members') {
         const d = await get(`/teams/${id}/members`); setMembers(d.members || []);
@@ -57,11 +54,6 @@ export default function Team() {
     } catch (e) { toast(e.message, 'error'); }
   }
 
-  async function saveTeam() {
-    try { await put(`/teams/${id}`, form); setEditOpen(false); toast('团队资料已保存', 'success'); load(); }
-    catch (e) { toast(e.message, 'error'); }
-  }
-
   if (loadError) return <Card title="团队"><LoadError error={loadError} onRetry={load} /></Card>;
   if (!team) return <Card title="团队"><div className="empty">加载中…</div></Card>;
 
@@ -81,7 +73,7 @@ export default function Team() {
         <div className="row wrap" style={{ gap: 8 }}>
           {me && !team.my_role && team.join_mode === 'open' && <button className="btn sm primary" onClick={() => act('/join', {}, '已加入团队')}><i className="fa-solid fa-user-plus" aria-hidden="true" /> 加入团队</button>}
           {me && team.my_role && !team.is_owner && <button className="btn grey sm" onClick={() => act('/leave', {}, '已退出团队')}><i className="fa-solid fa-right-from-bracket" aria-hidden="true" /> 退出团队</button>}
-          {canManage && <button className="btn sm" onClick={() => setEditOpen(true)}><i className="fa-solid fa-gear" aria-hidden="true" /> 团队设置</button>}
+          {canManage && <a className="btn sm" href={`/team/${id}/edit`} target="_blank" rel="noreferrer"><i className="fa-solid fa-gear" aria-hidden="true" /> 团队设置</a>}
         </div>
       }>
         <p className="meta">团长 <UserLink uid={team.owner_uid} name={team.owner_name} /> · 创建于 {team.created_at} · 加入方式：{team.join_mode === 'open' ? '开放加入' : '仅限邀请'}</p>
@@ -195,16 +187,5 @@ export default function Team() {
       </Card>}
     </>}
 
-    {editOpen && <Modal title="团队设置" onClose={() => setEditOpen(false)} width={640}>
-      <label className="field"><span>团队名称</span>
-        <input className="input" maxLength={30} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></label>
-      <label className="field"><span>团队简介</span>
-        <MdEditor value={form.description || ''} onChange={v => setForm(f => ({ ...f, description: v }))} minHeight={160} /></label>
-      <label className="field"><span>加入方式</span>
-        <select className="select" value={form.join_mode} onChange={e => setForm(f => ({ ...f, join_mode: e.target.value }))}>
-          <option value="open">开放加入</option><option value="closed">仅限邀请 / 管理员添加</option>
-        </select></label>
-      <div className="text-right"><button className="btn primary" onClick={saveTeam}><i className="fa-solid fa-floppy-disk" aria-hidden="true" /> 保存团队设置</button></div>
-    </Modal>}
   </div>;
 }

@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { get, post, put, del } from '../api.js';
+import { get, post, del } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Empty, LoadError, DifficultyTag, TagPill, UserLink } from '../components/Common.jsx';
+import { Card, Empty, LoadError, DifficultyTag, TagPill, UserLink } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 import { appConfirm } from '../alert.js';
 
@@ -17,14 +17,11 @@ export default function List() {
   const [tagColors, setTagColors] = useState({});
   const [newPid, setNewPid] = useState('');
   const [busy, setBusy] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
-  const [form, setForm] = useState({ title: '', description: '', domain: 'public' });
 
   const load = () => {
     setLoadError(null);
     return get(`/problem-lists/${id}`).then(r => {
       setData(r); setLoadError(null);
-      setForm({ title: r.list.title || '', description: r.list.description || '', domain: r.list.domain || 'public' });
     }).catch(e => { setData(null); setLoadError(e); });
   };
 
@@ -66,13 +63,6 @@ export default function List() {
     catch (e) { toast(e.message, 'error'); }
   }
 
-  async function saveEdit() {
-    try {
-      await put(`/problem-lists/${list.id}`, form);
-      toast('已保存', 'success'); setEditOpen(false); load();
-    } catch (e) { toast(e.message, 'error'); }
-  }
-
   async function removeList() {
     if (!(await appConfirm(`删除题单「${list.title}」？题单内的题目不会被删除。`, { title: '删除题单', danger: true, confirmText: '删除' }))) return;
     try { await del(`/problem-lists/${list.id}`); toast('题单已删除', 'success'); nav('/lists'); }
@@ -83,7 +73,7 @@ export default function List() {
     <Card title={`L${list.id} ${list.title || '无标题题单'}`} extra={<div className="row wrap">
       <span className={`tag ${list.domain === 'public' ? 'green' : 'grey'}`}>{list.domain === 'public' ? '公开' : '私有'}</span>
       {canManage && <>
-        <button className="btn sm" onClick={() => setEditOpen(true)}>编辑题单</button>
+        <a className="btn sm" href={`/list/${list.id}/edit`} target="_blank" rel="noreferrer">编辑题单</a>
         <button className="btn sm danger" onClick={removeList}>删除</button>
       </>}
     </div>}>
@@ -125,20 +115,5 @@ export default function List() {
       </table></div> : <Empty text="题单里还没有题目" />}
     </Card>
 
-    {editOpen && <Modal title="编辑题单" onClose={() => setEditOpen(false)} width={620}>
-      <label className="field"><span>标题</span>
-        <input className="input" maxLength={200} value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} /></label>
-      <label className="field"><span>简介</span>
-        <textarea className="textarea" rows={4} maxLength={5000} value={form.description}
-          onChange={e => setForm(f => ({ ...f, description: e.target.value }))} /></label>
-      <label className="field"><span>可见性</span>
-        <select className="select" value={form.domain} onChange={e => setForm(f => ({ ...f, domain: e.target.value }))}>
-          <option value="public">公开</option><option value="private">私有</option>
-        </select></label>
-      <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-        <button className="btn ghost" onClick={() => setEditOpen(false)}>取消</button>
-        <button className="btn primary" onClick={saveEdit}>保存</button>
-      </div>
-    </Modal>}
   </div>;
 }
