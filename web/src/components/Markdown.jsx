@@ -28,13 +28,66 @@ marked.use({
   },
 });
 
-function renderMath(html) {
-  return html.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => {
-    try { return `<span class="katex-block">${katex.renderToString(tex, { displayMode: true, throwOnError: false })}</span>`; }
-    catch { return tex; }
-  }).replace(/\$([^$\n]+?)\$/g, (_, tex) => {
-    try { return katex.renderToString(tex, { throwOnError: false }); } catch { return tex; }
-  });
+// 统计某个位置前面的连续反斜杠：奇数表示该字符被转义（例如 \$ 不是公式边界）。
+function isEscaped(str, index) {
+  let n = 0;
+  for (let i = index - 1; i >= 0 && str[i] === '\\'; i--) n++;
+  return n % 2 === 1;
+}
+
+// 公式必须在 marked 解析之前抽出来：marked 会把 & 转成 &amp;、把 \\ 折成 \，
+// 先解析再渲染公式会导致 $&$ 报 &amp;、$\\$ 报 \ 等错乱。
+function extractMathSegment(seg, store, prefix, render) {
+  let out = '';
+  let i = 0;
+  const stash = (tex, display) => {
+    let html;
+    try {
+      html = display
+        ? `<span class="katex-block">${katex.renderToString(tex, { displayMode: true, throwOnError: false })}</span>`
+        : katex.renderToString(tex, { throwOnError: false });
+    } catch { html = escapeHtml(tex); }
+    const idx = store.push(html) - 1;
+    return `${prefix}Z${String(idx).padStart(6, '0')}Z`;
+  };
+  while (i < seg.length) {
+    if (seg[i] !== '$' || isEscaped(seg, i)) { out += seg[i]; i++; continue; }
+    if (seg[i + 1] === '$') {
+      const end = seg.indexOf('$$', i + 2);
+      if (end > i + 2) {
+        out += stash(seg.slice(i + 2, end), true);
+        i = end + 2;
+        continue;
+      }
+      out += '$$'; i += 2; continue;
+    }
+    let j = i + 1;
+    let close = -1;
+    while (j < seg.length) {
+      const c = seg[j];
+      if (c === '\n') break;
+      if (c === '$' && !isEscaped(seg, j)) { close = j; break; }
+      j++;
+    }
+    if (close > i + 1) {
+      out += stash(seg.slice(i + 1, close), false);
+      i = close + 1;
+      continue;
+    }
+    out += seg[i]; i++;
+  }
+  return out;
+}
+
+// 在 marked 前保护公式，解析后再把占位符换回 KaTeX HTML。
+function parseWithMath(src) {
+  let prefix = 'HYWOMATH';
+  do { prefix += Math.random().toString(36).slice(2, 4).toUpperCase(); } while (src.includes(prefix));
+  const store = [];
+  const body = mapOutsideCode(src, seg => extractMathSegment(seg, store, prefix));
+  let html = marked.parse(body);
+  html = html.replace(new RegExp(`${prefix}Z(\\d{6})Z`, 'g'), (_, n) => store[Number(n)] ?? '');
+  return html;
 }
 
 // @mention: cache of username -> display info, shared across all Markdown blocks.
@@ -211,7 +264,7 @@ export function Markdown({ text = '', className = '', mentions = false, quickLin
         return `[${info.text}](${info.url})`;
       }));
     }
-    let out = DOMPurify.sanitize(renderMath(marked.parse(src)));
+    let out = DOMPurify.sanitize(parseWithMath(src));
     if (mentions && users && users.size) {
       // marked renders "@[name](/user/12)" as '@<a href="/user/12">name</a>'.
       out = out.replace(/@?<a href="\/user\/(\d+)">([^<]*)<\/a>/g, (full, uid, label) => {
