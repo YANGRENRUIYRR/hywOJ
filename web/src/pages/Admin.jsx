@@ -758,7 +758,7 @@ export default function Admin() {
       </>}
     </div>
 
-    {permUser && permInfo && <Modal title={`权限分配 · ${permUser.username}`} onClose={() => { setPermUser(null); setPermInfo(null); }} width={640}>
+    {permUser && permInfo && <Modal title={<span>权限分配 · <span className={`uc-${permUser.name_class || 'gray'}`}>{permUser.username}</span></span>} onClose={() => { setPermUser(null); setPermInfo(null); }} width={640}>
       <div className="meta" style={{ marginBottom: 10 }}>勾选即授予对应管理权限；带锁的项目只有超管能改。超级管理员拥有全部权限。</div>
       <div className="grid cols-2">
         {permDefs.sort((a, b) => a.bit - b.bit).map(p => <label key={p.key} className="row" title={p.desc} style={{ opacity: p.super_only && !permInfo.superuser && me?.level !== 'super' ? .55 : 1 }}>
