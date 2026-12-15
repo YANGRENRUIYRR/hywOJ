@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, put, post } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, StatusTag, LoadError, Avatar, unameClassOf } from '../components/Common.jsx';
+import { Card, StatusTag, LoadError, Avatar } from '../components/Common.jsx';
 
 export default function UserPage({ settings = false }) {
   const { uid } = useParams();

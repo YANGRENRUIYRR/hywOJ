@@ -1,6 +1,6 @@
 import { db } from '../db.js';
 import { nowStr, intOr, ValueError } from '../util.js';
-import { hasAnyPerm, isSuperUser, userNameClass } from '../auth.js';
+import { hasAnyPerm, isSuperUser } from '../auth.js';
 import { wsHub } from '../ws.js';
 
 export const ERR_PM_OFF = '对方已关闭私信接收（设置为「不接收私信」），消息未写入、未送达';
@@ -71,7 +71,7 @@ export function searchUsersForConversation(selfUid, query, limit = 10) {
   const uidQuery = /^\d+$/.test(q) ? q : '';
   // Only lightweight columns are read; cap the scan so a huge user table
   // cannot make the picker slow. OJ instances are normally far below this.
-  const rows = db.prepare('SELECT uid, username, nickname, avatar, guzhi, is_cheater, is_admin, is_senior, perm_mask FROM users WHERE uid<>? LIMIT 50000').all(me);
+  const rows = db.prepare('SELECT uid, username, nickname, avatar FROM users WHERE uid<>? LIMIT 50000').all(me);
   const scored = [];
   for (const u of rows) {
     const username = String(u.username || '').toLowerCase();
@@ -97,7 +97,6 @@ export function searchUsersForConversation(selfUid, query, limit = 10) {
   const cap = Math.max(1, Math.min(Number(limit) || 10, 50));
   return scored.slice(0, cap).map(({ u }) => ({
     uid: Number(u.uid), username: u.username, nickname: u.nickname || '', avatar: u.avatar || '',
-    guzhi: Number(u.guzhi) || 0, name_class: userNameClass(u),
   }));
 }
 
@@ -145,13 +144,11 @@ export function sendMessage(fromUid, toUid, content, fromName = '') {
 
 export function conversations(uid) {
   const rows = db.prepare(`SELECT c.*, CASE WHEN c.user_a=? THEN c.user_b ELSE c.user_a END peer_uid,
-    u.username peer_name,u.nickname peer_nick,u.avatar peer_avatar,u.guzhi peer_guzhi,
-    u.is_cheater,u.is_admin,u.is_senior,u.perm_mask
+    u.username peer_name,u.nickname peer_nick,u.avatar peer_avatar
     FROM private_conversations c JOIN users u ON u.uid=CASE WHEN c.user_a=? THEN c.user_b ELSE c.user_a END
     WHERE c.user_a=? OR c.user_b=? ORDER BY c.updated_at DESC`).all(uid, uid, uid, uid);
   return rows.map(r => ({
     ...r,
-    peer_name_class: userNameClass({ ...r, guzhi: r.peer_guzhi }),
     unread: db.prepare('SELECT COUNT(*) n FROM private_messages WHERE conversation_id=? AND receiver_uid=? AND is_read=0').get(r.id, uid).n,
   }));
 }
