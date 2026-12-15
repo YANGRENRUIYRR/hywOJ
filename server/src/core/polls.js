@@ -1,6 +1,7 @@
 import { db } from '../db.js';
 import { nowStr, intOr, ValueError } from '../util.js';
 import { hasAnyPerm, isSuperUser } from '../auth.js';
+import { assertNoSensitive } from './sensitive.js';
 
 const MAX_OPTIONS = 20;
 const TITLE_MAX = 120;
@@ -69,6 +70,7 @@ export function getPoll(id, viewer = 0) {
 export function createPoll(user, data = {}) {
   const title = String(data.title || '').trim().slice(0, TITLE_MAX);
   if (!title) throw new ValueError('请填写投票主题');
+  assertNoSensitive(user, title, data.content || '', Array.isArray(data.options) ? data.options : []);
   // 去空、去重（完全相同的文本算同一项），最多 20 项。
   const seen = new Set();
   const options = [];

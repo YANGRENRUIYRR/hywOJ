@@ -65,6 +65,10 @@ CREATE TABLE IF NOT EXISTS punishments (
 );
 CREATE TABLE IF NOT EXISTS uid_reserved (uid INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS sensitive_words (
+  word TEXT PRIMARY KEY,
+  created_at TEXT DEFAULT (datetime('now','localtime'))
+);
 CREATE TABLE IF NOT EXISTS ip_bans (
   ip TEXT PRIMARY KEY, reason TEXT DEFAULT '', by_uid INTEGER DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now','localtime'))
@@ -416,6 +420,19 @@ export function initDb() {
       })();
     }
   } catch { /* polls 表在旧库首次初始化时可能尚未创建，忽略 */ }
+  // 敏感词默认词库仅首次初始化时种子（之后清空/增删以管理面板为准）。
+  const sensitiveMarker = path.join(DATA, '.sensitive_words_seeded');
+  if (!fs.existsSync(sensitiveMarker)) {
+    const defaults = [
+      'sex', 'sexy', 'gay', 'lesbian', 'penis', 'vagina', 'pussy', 'porn', 'cock', 'dick',
+      'fuck', 'shit', 'bitch', 'whore', 'slut', 'nude', 'naked', 'hentai', 'boobs',
+      'nigger', 'faggot', 'cocaine', 'heroin',
+      '色情', '约炮', '裸聊', '卖淫', '嫖娼', '迷药', '黄片', '做爱',
+    ];
+    const insWord = db.prepare('INSERT OR IGNORE INTO sensitive_words(word) VALUES(?)');
+    db.transaction(() => { for (const w of defaults) insWord.run(w); })();
+    fs.writeFileSync(sensitiveMarker, '1');
+  }
 }
 
 export function now() {

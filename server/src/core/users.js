@@ -6,6 +6,7 @@ import { USERS_DIR } from '../config.js';
 import { userRow, hasPerm, uidBanned, notify, manageGuard, isPrivateIp, permMask, userLevel, getPermInfo, userNameClass } from '../auth.js';
 import { permsObject, SUPERADMIN_BIT, ALL_PERM_MASK } from '../permissions.js';
 import { setting } from '../db.js';
+import { assertNoSensitive } from './sensitive.js';
 
 export const USERNAME_RE = /^[A-Za-z0-9_.\-]{2,24}$/;
 export const PASSWORD_RE = /^[\x21-\x7e]{6,64}$/;
@@ -37,6 +38,7 @@ export function register(username, password, nickname = '', ip = '') {
   const name = validateUsername(username);
   const pw = validatePassword(password);
   if (db.prepare('SELECT 1 FROM users WHERE username=?').get(name)) throw new ValueError('用户名已存在');
+  assertNoSensitive(null, name, nickname);
   const [salt, hashed] = hashPassword(pw);
   const info = db.prepare('INSERT INTO users(username,nickname,salt,password_hash,last_ip,last_ip_lan,last_login_at) VALUES(?,?,?,?,?,?,?)')
     .run(name, nickname || name, salt, hashed, String(ip || ''), isPrivateIp(ip) ? 1 : 0, nowStr());
@@ -117,6 +119,7 @@ export function updateProfile(uid, patch) {
   const nickname = String(patch.nickname ?? u.nickname).trim().slice(0, 50);
   const homeText = String(patch.home_text ?? u.home_text ?? '').slice(0, 5000);
   const avatar = patch.avatar === undefined ? (u.avatar || '') : normalizeAvatar(patch.avatar);
+  assertNoSensitive(u, nickname, homeText, avatar);
   db.prepare('UPDATE users SET nickname=?,home_text=?,avatar=? WHERE uid=?').run(nickname, homeText, avatar, uid);
   return publicUser(userRow(uid));
 }

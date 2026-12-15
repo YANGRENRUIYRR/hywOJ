@@ -11,7 +11,7 @@ const TABS = [
   ['tickets', '工单管理'], ['users', '用户管理'], ['ip', '登录 IP'], ['perms', '权限分配'], ['submissions', '提交与重测'],
   ['discuss', '讨论管理'], ['audits', '题解审核'], ['sandbox', '评测与沙箱'], ['security', '安全'],
   ['snapshots', '数据快照'], ['update', '更新服务'], ['paint', '冬日绘版'], ['links', '友情链接'],
-  ['site', '站点文案'], ['settings', '站点设置'],
+  ['site', '站点文案'], ['sensitive', '敏感词过滤'], ['settings', '站点设置'],
 ];
 
 // Page size is fixed by the server for all paged lists.
@@ -56,6 +56,8 @@ export default function Admin() {
   const [sandbox, setSandbox] = useState(null);
   const [snapshots, setSnapshots] = useState([]);
   const [settings, setSettings] = useState({});
+  const [sensitiveWords, setSensitiveWords] = useState([]);
+  const [sensitiveInput, setSensitiveInput] = useState('');
   const [permDefs, setPermDefs] = useState([]);
   const [permUser, setPermUser] = useState(null);
   const [permInfo, setPermInfo] = useState(null);
@@ -98,6 +100,7 @@ export default function Admin() {
       if (t === 'contests') setCtList(await get('/contests?page=1&size=100'));
       if (t === 'tickets') setTkList(await get(`/tickets?status=${encodeURIComponent(tkStatus)}&page=${tkPage}&size=30`));
       if (t === 'perms') setPermUsers(await get(`/admin/users?q=${encodeURIComponent(permQ)}&page=1&size=50`));
+      if (t === 'sensitive') setSensitiveWords((await get('/admin/sensitive-words')).words || []);
       if (t === 'security') {
         setIpBans((await get('/admin/ip-bans')).bans || []);
         setUidBans((await get('/admin/uid-bans')).bans || []);
@@ -726,6 +729,30 @@ export default function Admin() {
           {loaded.links && !links.length && <Empty text="暂无友情链接" />}
         </Card>
       </>}
+      {tab === 'sensitive' && <Card title="敏感词过滤" extra={<button className="btn sm" onClick={() => loadTab('sensitive')}>刷新</button>}>
+        <p className="meta" style={{ marginTop: 0 }}>
+          用于所有<strong>公开内容</strong>：题目题面、题解/专栏、讨论与回复、题单与备注、比赛、团队、投票选项、昵称/个人简介、附件备注等；
+          私信、工单不在过滤范围内。<strong>管理员不受敏感词限制。</strong>英文不区分大小写，按子串匹配（如 <code>sex</code> 也会命中 <code>sexy</code>）。
+        </p>
+        <div className="row wrap" style={{ alignItems: 'flex-start', marginBottom: 12 }}>
+          <textarea className="input" rows={3} style={{ flex: 1, minWidth: 260 }} placeholder="输入敏感词，支持每行一个或逗号分隔，可一次添加多个"
+            value={sensitiveInput} onChange={e => setSensitiveInput(e.target.value)} />
+          <button className="btn primary" disabled={!sensitiveInput.trim()} onClick={() => call(async () => {
+            await post('/admin/sensitive-words', { words: sensitiveInput });
+            setSensitiveInput('');
+          }, '敏感词已添加')}>添加</button>
+        </div>
+        <div className="row wrap" style={{ gap: 6 }}>
+          {sensitiveWords.map(w => <span key={w.word} className="tag grey" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            {w.word}
+            <button className="btn sm" style={{ padding: '0 4px', lineHeight: 1.3 }} title="删除该敏感词"
+              onClick={() => call(() => del(`/admin/sensitive-words/${encodeURIComponent(w.word)}`), '已删除')}>×</button>
+          </span>)}
+        </div>
+        {!sensitiveWords.length && <div className="empty">敏感词库为空，当前不过滤任何内容</div>}
+        <div className="meta" style={{ marginTop: 10 }}>共 {sensitiveWords.length} 个敏感词</div>
+      </Card>}
+
       {tab === 'settings' && <Card title="站点设置">
         <label className="field"><span>注册开关</span>
           <select className="select" value={settings.registration || '1'} onChange={e => setSettings(s => ({ ...s, registration: e.target.value }))}>

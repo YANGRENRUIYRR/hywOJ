@@ -1,6 +1,7 @@
 import { db } from '../db.js';
 import { nowStr, intOr, ValueError } from '../util.js';
 import { hasPerm, hasAnyPerm, isSuperUser, userRow, notify } from '../auth.js';
+import { assertNoSensitive } from './sensitive.js';
 
 export const CONTEST_RULES = [
   ['ioi', 'IOI', '实时出分、实时排行榜；每题取历史最高分，按总分排名。'],
@@ -373,6 +374,7 @@ export function createContest(user, data) {
   const pids = Array.isArray(data.problem_ids) ? data.problem_ids.join(',') : String(data.problem_ids || '').replace(/\s+/g, '');
   const start = normalizeTime(data.start_time); const end = normalizeTime(data.end_time);
   if (!start || !end || !parseDt(start) || !parseDt(end)) throw new ValueError('请填写有效的开始与结束时间');
+  assertNoSensitive(user, data.title || '', data.description || '');
   const inviteOnly = data.invite_only ? 1 : 0;
   // Invite-only contests always require signup; a 4-letter code is generated up front.
   const requireSignup = inviteOnly || (data.require_signup ? 1 : 0);
@@ -390,6 +392,7 @@ export function createContest(user, data) {
 export function updateContest(user, cid, patch) {
   const ct = getContest(user, cid);
   if (!(hasPerm(user, 'contest') || Number(user.uid) === Number(ct.owner_uid))) throw new ValueError('只有出题人或比赛管理员可以修改');
+  assertNoSensitive(user, patch.title, patch.description);
   const fields = ['title', 'description', 'start_time', 'end_time', 'problem_ids', 'domain', 'rule', 'problem_scores', 'freeze_time', 'penalty_min', 'hack_enabled', 'hack_success_score', 'hack_fail_penalty', 'judge_paused', 'hack_open', 'invite_only', 'require_signup'];
   const sets = [], vals = [];
   for (const k of fields) if (patch[k] !== undefined) {

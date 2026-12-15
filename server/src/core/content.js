@@ -2,6 +2,7 @@ import { db } from '../db.js';
 import { nowStr, intOr, ValueError } from '../util.js';
 import { hasPerm, canManage, notify, userRow, manageGuard, userLevel, isSuperUser } from '../auth.js';
 import { getPoll, createPoll } from './polls.js';
+import { assertNoSensitive } from './sensitive.js';
 
 const MENTION_RE = /@([A-Za-z0-9_\-\u4e00-\u9fa5]{2,24})/g;
 
@@ -42,6 +43,8 @@ export function createDiscussion(user, data) {
   const content = String(data.content || '').trim().slice(0, 100000);
   if (!title) throw new ValueError('标题不能为空');
   if (kind !== 'poll' && !content) throw new ValueError('标题和内容不能为空');
+  const pollSpec = kind === 'poll' ? (data.poll && typeof data.poll === 'object' ? data.poll : data) : null;
+  assertNoSensitive(user, title, content, pollSpec && Array.isArray(pollSpec.options) ? pollSpec.options : []);
   if (board === 'notice' && !hasPerm(user, 'discuss')) throw new ValueError('只有管理员可以在站务版发帖');
   if (board === 'problem' && !intOr(data.problem_id)) throw new ValueError('题目版必须选择题目');
   const id = db.transaction(() => {
@@ -64,6 +67,7 @@ export function createDiscussion(user, data) {
 export function replyDiscussion(user, id, content) {
   const text = String(content || '').trim().slice(0, 100000);
   if (!text) throw new ValueError('回复内容不能为空');
+  assertNoSensitive(user, text);
   const post = db.prepare('SELECT * FROM discussions WHERE id=?').get(intOr(id));
   if (!post) throw new ValueError('帖子不存在');
   if (post.board === 'notice' && !hasPerm(user, 'discuss')) throw new ValueError('站务帖只有管理员可以回复');
@@ -140,6 +144,7 @@ export function updatePost(user, id, data) {
   const title = String(data.title || '').trim().slice(0, 200);
   const content = String(data.content || '').trim().slice(0, 100000);
   if (!title || !content) throw new ValueError('标题和内容不能为空');
+  assertNoSensitive(user, title, content);
   db.prepare('UPDATE discussions SET title=?,content=? WHERE id=?').run(title, content, post.id);
   return true;
 }
@@ -171,6 +176,7 @@ export function createArticle(user, data) {
   const title = String(data.title || '').trim().slice(0, 200);
   const content = String(data.content || '').trim().slice(0, 500000);
   if (!title || !content) throw new ValueError('标题和内容不能为空');
+  assertNoSensitive(user, title, content);
   const category = ['solution', 'travel', 'other'].includes(data.category) ? data.category : 'other';
   const solution = category === 'solution' && intOr(data.problem_id);
   const status = solution && !hasPerm(user, 'solution') ? 'pending' : 'approved';
@@ -187,6 +193,7 @@ export function updateArticle(user, id, patch) {
   const title = patch.title !== undefined ? String(patch.title).trim().slice(0, 200) : a.title;
   const content = patch.content !== undefined ? String(patch.content).trim().slice(0, 500000) : a.content;
   if (!title || !content) throw new ValueError('标题和内容不能为空');
+  assertNoSensitive(user, title, content);
   db.prepare('UPDATE articles SET title=?,content=?,updated_at=?,domain=? WHERE id=?')
     .run(title, content, nowStr(), patch.domain !== undefined ? (patch.domain === 'private' ? 'private' : 'public') : a.domain, a.id);
   return true;
@@ -436,7 +443,10 @@ export function getProblemList(user, id) {
 }
 
 export function createProblemList(user, data) {
+  const title = String(data.title || '').trim().slice(0, 200);
+  const description = String(data.description || '');
+  assertNoSensitive(user, title, description);
   const info = db.prepare('INSERT INTO problem_lists(owner_uid,owner_name,title,description,domain,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
-    .run(user.uid, user.username, String(data.title || '').trim().slice(0, 200), String(data.description || ''), data.domain === 'private' ? 'private' : 'public', nowStr(), nowStr());
+    .run(user.uid, user.username, title, description, data.domain === 'private' ? 'private' : 'public', nowStr(), nowStr());
   return Number(info.lastInsertRowid);
 }
