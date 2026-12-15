@@ -267,14 +267,24 @@ function Topbar({ collapsed, onToggleNav }) {
             </Link>
             <div className="topbar-user-wrap" ref={menuRef}>
               <button type="button" className={`topbar-user${menuOpen ? ' open' : ''}`}
-                onClick={() => setMenuOpen(o => !o)} aria-haspopup="menu" aria-expanded={menuOpen}>
-                <Avatar src={me.avatar} name={me.username} size={22} />
-                <span className={`topbar-username uc-${me.name_class || 'gray'}`}>{me.username || '我的账号'}</span>
-                <UserTag value={me.tag} />
+                onClick={() => setMenuOpen(o => !o)} aria-haspopup="menu" aria-expanded={menuOpen}
+                title={me.username ? `${me.username}${me.tag ? ` · ${me.tag}` : ''}` : '我的账号'}
+                aria-label={me.username ? `账号菜单：${me.username}` : '账号菜单'}>
+                <Avatar src={me.avatar} name={me.username} size={26} />
                 <i className="fa-solid fa-caret-down" aria-hidden="true" />
               </button>
               {menuOpen && (
                 <div className="user-menu" role="menu">
+                  <Link className="user-menu-head" role="menuitem" to={`/user/${me.uid}`} onClick={() => setMenuOpen(false)}>
+                    <Avatar src={me.avatar} name={me.username} size={36} />
+                    <span className="user-menu-head-info">
+                      <span className={`user-menu-name uc-${me.name_class || 'gray'}`}>
+                        {me.username || '我的账号'}<UserTag value={me.tag} />
+                      </span>
+                      <span className="user-menu-uid meta">UID {me.uid}</span>
+                    </span>
+                  </Link>
+                  <div className="user-menu-divider" />
                   <Link className="user-menu-item" role="menuitem" to={`/user/${me.uid}`}>
                     <i className="fa-solid fa-user" aria-hidden="true" />我的主页
                   </Link>

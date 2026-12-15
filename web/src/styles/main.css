@@ -141,8 +141,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .tb-label { display: none; }  /* 顶栏按图标呈现，文字留给下拉菜单 */
 .topbar-user-wrap { position: relative; }
 .topbar-user {
-  display: inline-flex; align-items: center; gap: 7px; height: 34px; max-width: 200px;
-  padding: 0 10px 0 4px; border: 0; border-radius: 8px; background: transparent;
+  display: inline-flex; align-items: center; gap: 4px; height: 34px;
+  padding: 0 6px 0 4px; border: 0; border-radius: 8px; background: transparent;
   color: var(--text-2); font-size: 13px; cursor: pointer;
   transition: background .15s, color .15s;
 }
@@ -167,11 +167,25 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 
 .user-menu {
-  position: absolute; top: calc(100% + 6px); right: 0; z-index: 210; min-width: 190px;
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 210; min-width: 220px;
   display: flex; flex-direction: column; gap: 2px; padding: 6px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
   box-shadow: var(--shadow);
 }
+/* 下拉栏顶部：头像 + 完整用户名（按估值上色）+ 标签，顶栏按钮只留头像，避免被截断 */
+.user-menu-head {
+  display: flex; align-items: center; gap: 10px; padding: 8px; margin-bottom: 2px;
+  border-radius: 8px; color: var(--text) !important; min-width: 0;
+  transition: background .15s;
+}
+.user-menu-head:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.user-menu-head-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.user-menu-name {
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px;
+  font-size: 14px; font-weight: 700; line-height: 1.35; word-break: break-all;
+}
+.user-menu-name .uc-tag { margin-left: 0; }
+.user-menu-uid { font-size: 11.5px; }
 .user-menu-item {
   display: flex; align-items: center; gap: 9px; width: 100%;
   padding: 9px 12px; border: 0; border-radius: 8px; background: transparent;
@@ -951,7 +965,6 @@ pre { tab-size: 4; -moz-tab-size: 4; }
   .main-area { padding: 14px 12px 40px; }
   .topbar { gap: 4px; }
   .topbar-brand-name { display: none; }
-  .topbar-username, .topbar-user .fa-caret-down { display: none; }
   .topbar-user { padding: 0 4px; }
   .topbar-back { padding: 4px 8px; font-size: 12px; }
   .page-head h1 { font-size: 20px; }
