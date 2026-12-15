@@ -38,7 +38,8 @@ export default function PollWidget({ poll: initial, onReload }) {
   async function toggleClose() {
     setBusy(true);
     try {
-      await post(`/polls/${poll.id}/close`, { reopen: !!poll.open });
+      // 服务端 reopen=true 表示重新开启；当前进行中时要结束，应传 reopen:false。
+      await post(`/polls/${poll.id}/close`, { reopen: !poll.open });
       toast(poll.open ? '已结束投票' : '已重新开启投票', 'success');
       onReload?.();
     } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
