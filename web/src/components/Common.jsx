@@ -98,40 +98,44 @@ export function TicketStatusTag({ value }) {
 // 全站统一用用户名渲染；昵称只在个人资料里作为附加信息出现。
 export const DEFAULT_AVATAR = defaultAvatarUrl;
 
-// 头像按 uid 批量拉取并缓存：UserLink 遍布全站，逐个请求会打爆后端，
-// 这里把同一帧里出现的 uid 合成一次 /api/users/avatars。
-const avatarCache = new Map();
-const avatarWaiters = new Set();
-const avatarPending = new Set();
-let avatarTimer = null;
+// 用户展示信息（头像 + 用户名颜色）按 uid 批量拉取并缓存：UserLink 遍布全站，
+// 逐个请求会打爆后端，这里把同一帧里出现的 uid 合成一次 /api/avatars。
+// 颜色统一按估值渲染：gray/blue/green/orange/red，作弊者 brown，管理员 purple。
+const userMetaCache = new Map();
+const userMetaWaiters = new Set();
+const userMetaPending = new Set();
+let userMetaTimer = null;
 
-function flushAvatars() {
-  avatarTimer = null;
-  const ids = [...avatarPending];
-  avatarPending.clear();
+function flushUserMeta() {
+  userMetaTimer = null;
+  const ids = [...userMetaPending];
+  userMetaPending.clear();
   if (!ids.length) return;
+  const fill = (id, meta) => { if (!userMetaCache.has(id)) userMetaCache.set(id, meta); };
   fetch(`/api/avatars?uids=${ids.slice(0, 200).join(',')}`, { credentials: 'same-origin' })
     .then(r => r.ok ? r.json() : { users: [] })
     .then(d => {
-      for (const u of d.users || []) avatarCache.set(Number(u.uid), u.avatar || '');
-      for (const id of ids) if (!avatarCache.has(id)) avatarCache.set(id, '');
+      for (const u of d.users || []) {
+        userMetaCache.set(Number(u.uid), { avatar: u.avatar || '', name_class: u.name_class || 'gray' });
+      }
+      for (const id of ids) fill(id, { avatar: '', name_class: 'gray' });
     })
-    .catch(() => { for (const id of ids) if (!avatarCache.has(id)) avatarCache.set(id, ''); })
-    .finally(() => { for (const fn of avatarWaiters) fn(); });
+    .catch(() => { for (const id of ids) fill(id, { avatar: '', name_class: 'gray' }); })
+    .finally(() => { for (const fn of userMetaWaiters) fn(); });
 }
 
-function useAvatarOf(uid) {
+function useUserMeta(uid) {
   const [, force] = useState(0);
   const id = Number(uid) || 0;
   useEffect(() => {
-    if (!id || avatarCache.has(id)) return undefined;
+    if (!id || userMetaCache.has(id)) return undefined;
     const fn = () => force(v => v + 1);
-    avatarWaiters.add(fn);
-    avatarPending.add(id);
-    if (!avatarTimer) avatarTimer = setTimeout(flushAvatars, 0);
-    return () => { avatarWaiters.delete(fn); };
+    userMetaWaiters.add(fn);
+    userMetaPending.add(id);
+    if (!userMetaTimer) userMetaTimer = setTimeout(flushUserMeta, 0);
+    return () => { userMetaWaiters.delete(fn); };
   }, [id]);
-  return id ? avatarCache.get(id) : '';
+  return id ? userMetaCache.get(id) : null;
 }
 
 export function Avatar({ src = '', name = '', size = 32, className = '' }) {
@@ -149,15 +153,24 @@ export function Avatar({ src = '', name = '', size = 32, className = '' }) {
   );
 }
 
+// 只渲染带估值颜色的用户名（不带头像、不带链接），用于会话标题/列表等自定义布局。
+export function UserName({ uid, name, className = '', style }) {
+  const meta = useUserMeta(uid);
+  return <span className={`uc-${meta?.name_class || 'gray'}${className ? ` ${className}` : ''}`} style={style}>
+    {name || (uid ? `UID ${uid}` : '—')}
+  </span>;
+}
+
 export function UserLink({ uid, name, nickname, avatar = '', className = '', size = 18, plain = false }) {
   const label = name || nickname || (uid ? `UID ${uid}` : '—');
-  const loaded = useAvatarOf(uid);
-  if (!uid) return <span className={className}>{label}</span>;
-  if (plain) return <Link className={className} to={`/user/${uid}`}>{label}</Link>;
+  const meta = useUserMeta(uid);
+  if (!uid) return <span className={`uc-${meta?.name_class || 'gray'}${className ? ` ${className}` : ''}`}>{label}</span>;
+  const cls = `uc-${meta?.name_class || 'gray'}`;
+  if (plain) return <Link className={className} to={`/user/${uid}`}><span className={cls}>{label}</span></Link>;
   return (
     <Link className={`ulink${className ? ` ${className}` : ''}`} to={`/user/${uid}`}>
-      <Avatar src={avatar || loaded || ''} name={label} size={size} />
-      <span>{label}</span>
+      <Avatar src={avatar || meta?.avatar || ''} name={label} size={size} />
+      <span className={cls}>{label}</span>
     </Link>
   );
 }

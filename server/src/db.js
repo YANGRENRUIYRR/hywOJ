@@ -65,6 +65,10 @@ CREATE TABLE IF NOT EXISTS punishments (
 );
 CREATE TABLE IF NOT EXISTS uid_reserved (uid INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS sensitive_words (
+  word TEXT PRIMARY KEY,
+  created_at TEXT DEFAULT (datetime('now','localtime'))
+);
 CREATE TABLE IF NOT EXISTS ip_bans (
   ip TEXT PRIMARY KEY, reason TEXT DEFAULT '', by_uid INTEGER DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now','localtime'))
@@ -186,6 +190,7 @@ CREATE TABLE IF NOT EXISTS discussions (
   uid INTEGER NOT NULL, username TEXT NOT NULL,
   board TEXT NOT NULL DEFAULT 'academic', problem_id INTEGER DEFAULT 0,
   title TEXT NOT NULL, content TEXT NOT NULL,
+  kind TEXT DEFAULT 'text', poll_id INTEGER DEFAULT 0,
   pinned INTEGER DEFAULT 0, pinned_at TEXT DEFAULT '',
   created_at TEXT DEFAULT (datetime('now','localtime'))
 );
@@ -329,7 +334,7 @@ const MIGRATIONS = {
   users: [['perm_mask', 'INTEGER DEFAULT 0'], ['is_banned', 'INTEGER DEFAULT 0'], ['banned_at', "TEXT DEFAULT ''"], ['self_banned', 'INTEGER DEFAULT 0'], ['home_text', "TEXT DEFAULT ''"], ['avatar', "TEXT DEFAULT ''"], ['perm_problem', 'INTEGER DEFAULT 0'], ['perm_contest', 'INTEGER DEFAULT 0'], ['perm_discuss', 'INTEGER DEFAULT 0'], ['perm_user', 'INTEGER DEFAULT 0'], ['perm_submit', 'INTEGER DEFAULT 0'], ['perm_ticket', 'INTEGER DEFAULT 0'], ['perm_solution', 'INTEGER DEFAULT 0'], ['perm_rejudge', 'INTEGER DEFAULT 0'], ['perm_backup', 'INTEGER DEFAULT 0'], ['perm_grant', 'INTEGER DEFAULT 0'], ['is_muted', 'INTEGER DEFAULT 0'], ['muted_at', "TEXT DEFAULT ''"], ['mute_until', "TEXT DEFAULT ''"], ['mute_reason', "TEXT DEFAULT ''"], ['rating', 'INTEGER DEFAULT 1500'], ['rating_max', 'INTEGER DEFAULT 1500'], ['guzhi', 'INTEGER DEFAULT 0'], ['guzhi_detail', "TEXT DEFAULT ''"], ['guzhi_updated', "TEXT DEFAULT ''"], ['credit', 'INTEGER DEFAULT 100'], ['is_cheater', 'INTEGER DEFAULT 0'], ['cheat_reason', "TEXT DEFAULT ''"], ['cheated_at', "TEXT DEFAULT ''"], ['cheat_count', 'INTEGER DEFAULT 0'], ['last_ip', "TEXT DEFAULT ''"], ['last_ip_lan', 'INTEGER DEFAULT 0'], ['last_login_at', "TEXT DEFAULT ''"], ['last_ua', "TEXT DEFAULT ''"], ['is_senior', 'INTEGER DEFAULT 0'], ['username_changed_at', "TEXT DEFAULT ''"], ['pm_off', 'INTEGER DEFAULT 0']],
   articles: [['views', 'INTEGER DEFAULT 0'], ['audit_status', "TEXT DEFAULT ''"], ['audit_uid', 'INTEGER DEFAULT 0'], ['audit_note', "TEXT DEFAULT ''"], ['audited_at', "TEXT DEFAULT ''"], ['domain', "TEXT DEFAULT 'public'"]],
   tickets: [['perm_target', "TEXT DEFAULT ''"], ['perm_action', "TEXT DEFAULT ''"], ['perm_items', "TEXT DEFAULT ''"], ['improve_item', "TEXT DEFAULT ''"], ['article_id', 'INTEGER DEFAULT 0'], ['mute_days', 'INTEGER DEFAULT 0'], ['parent_id', 'INTEGER DEFAULT 0'], ['author_edited_at', "TEXT DEFAULT ''"]],
-  discussions: [['pinned', 'INTEGER DEFAULT 0'], ['pinned_at', "TEXT DEFAULT ''"]],
+  discussions: [['pinned', 'INTEGER DEFAULT 0'], ['pinned_at', "TEXT DEFAULT ''"], ['kind', "TEXT DEFAULT 'text'"], ['poll_id', 'INTEGER DEFAULT 0']],
   sessions: [['expires_at', "TEXT DEFAULT ''"]],
 };
 
@@ -402,6 +407,32 @@ export function initDb() {
   const ins = db.prepare('INSERT OR IGNORE INTO tags(name,color,sort_order) VALUES(?,?,?)');
   tags.forEach((name, i) => ins.run(name, '#3498db', i));
   db.prepare("UPDATE users SET is_admin=1 WHERE uid=1").run();
+  // 独立投票页已并入讨论区：把还没挂到帖子上的旧投票补成一条投票帖（幂等）。
+  try {
+    const orphans = db.prepare(`SELECT * FROM polls WHERE id NOT IN (SELECT poll_id FROM discussions WHERE poll_id > 0)`).all();
+    if (orphans.length) {
+      const ins = db.prepare(`INSERT INTO discussions(uid,username,board,problem_id,title,content,kind,poll_id,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?)`);
+      db.transaction(() => {
+        for (const p of orphans) {
+          ins.run(p.uid, p.username || '', 'academic', 0, p.title || '投票', p.content || '', 'poll', p.id, p.created_at || now());
+        }
+      })();
+    }
+  } catch { /* polls 表在旧库首次初始化时可能尚未创建，忽略 */ }
+  // 敏感词默认词库仅首次初始化时种子（之后清空/增删以管理面板为准）。
+  const sensitiveMarker = path.join(DATA, '.sensitive_words_seeded');
+  if (!fs.existsSync(sensitiveMarker)) {
+    const defaults = [
+      'sex', 'sexy', 'gay', 'lesbian', 'penis', 'vagina', 'pussy', 'porn', 'cock', 'dick',
+      'fuck', 'shit', 'bitch', 'whore', 'slut', 'nude', 'naked', 'hentai', 'boobs',
+      'nigger', 'faggot', 'cocaine', 'heroin',
+      '色情', '约炮', '裸聊', '卖淫', '嫖娼', '迷药', '黄片', '做爱',
+    ];
+    const insWord = db.prepare('INSERT OR IGNORE INTO sensitive_words(word) VALUES(?)');
+    db.transaction(() => { for (const w of defaults) insWord.run(w); })();
+    fs.writeFileSync(sensitiveMarker, '1');
+  }
 }
 
 export function now() {

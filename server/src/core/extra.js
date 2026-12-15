@@ -8,6 +8,7 @@ import { userRow, hasPerm, manageGuard, notify, permMask, isSuperUser, canManage
 import { PERM_BITS, ALL_PERM_MASK } from '../permissions.js';
 import { validateUsername, validatePassword, banUser, muteUser } from './users.js';
 import { createTicket } from './content.js';
+import { assertNoSensitive } from './sensitive.js';
 
 const USERNAME_COOLDOWN_DAYS = 30;
 
@@ -54,6 +55,8 @@ export function adminRenameUser(actorUid, uid, newUsername, loose = true) {
   }
   const name = loose ? String(newUsername || '').trim().slice(0, 24) : validateUsername(newUsername);
   if (!name || name === u.username) return [false, '新用户名无效或与旧名相同'];
+  try { assertNoSensitive(actorUid ? userRow(actorUid) : null, name); }
+  catch (e) { return [false, e.message]; }
   if (userRowByNameSafe(name)) return [false, '用户名已被占用'];
   const old = u.username;
   const renames = [
@@ -382,6 +385,7 @@ export function updateProblemList(actor, id, patch) {
   const l = db.prepare('SELECT * FROM problem_lists WHERE id=?').get(intOr(id));
   if (!l) throw new ValueError('题单不存在');
   if (Number(l.owner_uid) !== Number(actor.uid) && !hasPerm(actor, 'problem') && !isSuperUser(actor)) throw new ValueError('没有权限');
+  assertNoSensitive(actor, patch.title ?? l.title, patch.description ?? l.description);
   db.prepare('UPDATE problem_lists SET title=?,description=?,domain=?,updated_at=? WHERE id=?')
     .run(String(patch.title ?? l.title).trim().slice(0, 200) || l.title, String(patch.description ?? l.description).slice(0, 5000),
       patch.domain === 'private' ? 'private' : 'public', nowStr(), l.id);
@@ -405,6 +409,7 @@ export function addListItem(actor, id, pid, note = '') {
   if (Number(l.owner_uid) !== Number(actor.uid) && !hasPerm(actor, 'problem') && !isSuperUser(actor)) throw new ValueError('没有权限');
   const pidN = intOr(pid);
   if (!db.prepare('SELECT 1 FROM problems WHERE id=?').get(pidN)) throw new ValueError('题目不存在');
+  assertNoSensitive(actor, note);
   const max = db.prepare('SELECT COALESCE(MAX(sort_order),0) n FROM problem_list_items WHERE list_id=?').get(l.id).n;
   db.prepare('INSERT OR IGNORE INTO problem_list_items(list_id,problem_id,note,sort_order) VALUES(?,?,?,?)').run(l.id, pidN, String(note).slice(0, 500), max + 1);
   return true;

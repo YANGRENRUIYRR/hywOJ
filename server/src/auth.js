@@ -48,6 +48,25 @@ export function userLevel(user) {
   return hasAnyPerm(user) ? 'admin' : 'user';
 }
 
+// 用户名颜色统一按「估值（咕值）」渲染（洛谷风格）：
+// 灰 0~99 / 蓝 100~119 / 绿 120~169 / 橙 170~229 / 红 230+；
+// 作弊者固定棕名，管理员（超管/高管/任一管理权限）固定紫名。
+export function guzhiColorClass(guzhi) {
+  const n = Number(guzhi) || 0;
+  if (n >= 230) return 'red';
+  if (n >= 170) return 'orange';
+  if (n >= 120) return 'green';
+  if (n >= 100) return 'blue';
+  return 'gray';
+}
+
+export function userNameClass(user) {
+  if (!user) return 'gray';
+  if (user.is_cheater) return 'brown';
+  if (userLevel(user) !== 'user') return 'purple';
+  return guzhiColorClass(user.guzhi);
+}
+
 export function permCount(user) { return popcount(permMask(user) & GRANTABLE_MASK); }
 
 export function getPermInfo(user) {
@@ -190,7 +209,7 @@ export function notify(uid, kind, title, body = '', link = '', actorUid = 0, act
     .run(n, kind, title, body, link, actorUid || 0, actorName || '', ts);
   const id = Number(info.lastInsertRowid);
   if (notifySink) {
-    const unread = db.prepare('SELECT COUNT(*) n FROM notifications WHERE uid=? AND is_read=0').get(n).n;
+    const unread = db.prepare("SELECT COUNT(*) n FROM notifications WHERE uid=? AND is_read=0 AND kind<>'message'").get(n).n;
     try {
       notifySink(n, 'notification', {
         id, kind, title, body: String(body || '').slice(0, 200), link,

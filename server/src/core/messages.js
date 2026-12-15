@@ -1,6 +1,6 @@
 import { db } from '../db.js';
 import { nowStr, intOr, ValueError } from '../util.js';
-import { notify, hasAnyPerm, isSuperUser } from '../auth.js';
+import { hasAnyPerm, isSuperUser } from '../auth.js';
 import { wsHub } from '../ws.js';
 
 export const ERR_PM_OFF = '对方已关闭私信接收（设置为「不接收私信」），消息未写入、未送达';
@@ -138,7 +138,7 @@ export function sendMessage(fromUid, toUid, content, fromName = '') {
     id, conversation_id: c.id, sender_uid: a, receiver_uid: b,
     content: text, created_at: ts, unread,
   });
-  notify(b, 'message', `私信来自 ${fromName || `UID ${a}`}`, text.slice(0, 200), `/messages/${a}`, a, fromName);
+  // 私信只通过 message 事件与 /messages 未读计数提醒，不再写入通知中心。
   return id;
 }
 

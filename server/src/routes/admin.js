@@ -4,11 +4,19 @@ import { db, setting, setSetting } from '../db.js';
 import { DATA, SNAPSHOT_DIR, BASE } from '../config.js';
 import { nowStr, intOr, ValueError, hashPassword } from '../util.js';
 import { ok, fail, needLogin, needPerm, parseId } from './router.js';
-import { hasPerm, userRow, manageGuard, PERMISSIONS, SUPER_ONLY_PERMS, setPermMask, permMask, getPermInfo, isSuperUser } from '../auth.js';
+import { hasPerm, userRow, manageGuard, PERMISSIONS, SUPER_ONLY_PERMS, setPermMask, permMask, getPermInfo, isSuperUser, userLevel } from '../auth.js';
 import { maskFromInput, ALL_PERM_MASK, SUPER_ONLY_MASK } from '../permissions.js';
 import { listUsers, publicUser, banUser, muteUser, punish, revokePunish } from '../core/users.js';
 import { autoSettleRatings } from '../core/contests.js';
 import { ipStats } from '../core/extra.js';
+import { listSensitiveWords, addSensitiveWords, removeSensitiveWord } from '../core/sensitive.js';
+
+// 敏感词管理：任何管理成员（含仅持单项权限的管理员）可用。
+function needAdminUser(ctx) {
+  const u = needLogin(ctx);
+  if (userLevel(u) === 'user') fail('没有权限执行此操作', 403);
+  return u;
+}
 
 function childProc(cmd, args, cwd) {
   return new Promise(resolve => {
@@ -258,6 +266,18 @@ export function registerAdminRoutes(r) {
     if (!isSuperUser(ctx.user)) fail('只有超级管理员可以清空数据', 403);
     if (ctx.body.password !== '清空数据') fail('口令不正确', 403);
     return ok({ ok: true, message: '请停止服务后删除 data/oj.db 并重启' });
+  });
+
+  r.get('/api/admin/sensitive-words', ctx => { needAdminUser(ctx); return ok({ words: listSensitiveWords() }); });
+  r.post('/api/admin/sensitive-words', ctx => {
+    needAdminUser(ctx);
+    const added = addSensitiveWords(ctx.body?.words ?? ctx.body?.word ?? '');
+    return ok({ added, words: listSensitiveWords() });
+  });
+  r.del('/api/admin/sensitive-words/:word', ctx => {
+    needAdminUser(ctx);
+    removeSensitiveWord(ctx.params.word);
+    return ok({ words: listSensitiveWords() });
   });
 
   r.get('/api/admin/system', ctx => {

@@ -3,9 +3,10 @@ import path from 'node:path';
 import { db, now } from '../db.js';
 import { hashPassword, verifyPassword, nowStr, isLanIp, ValueError, intOr } from '../util.js';
 import { USERS_DIR } from '../config.js';
-import { userRow, hasPerm, uidBanned, notify, manageGuard, isPrivateIp, permMask, userLevel, getPermInfo } from '../auth.js';
+import { userRow, hasPerm, uidBanned, notify, manageGuard, isPrivateIp, permMask, userLevel, getPermInfo, userNameClass } from '../auth.js';
 import { permsObject, SUPERADMIN_BIT, ALL_PERM_MASK } from '../permissions.js';
 import { setting } from '../db.js';
+import { assertNoSensitive } from './sensitive.js';
 
 export const USERNAME_RE = /^[A-Za-z0-9_.\-]{2,24}$/;
 export const PASSWORD_RE = /^[\x21-\x7e]{6,64}$/;
@@ -37,6 +38,7 @@ export function register(username, password, nickname = '', ip = '') {
   const name = validateUsername(username);
   const pw = validatePassword(password);
   if (db.prepare('SELECT 1 FROM users WHERE username=?').get(name)) throw new ValueError('用户名已存在');
+  assertNoSensitive(null, name, nickname);
   const [salt, hashed] = hashPassword(pw);
   const info = db.prepare('INSERT INTO users(username,nickname,salt,password_hash,last_ip,last_ip_lan,last_login_at) VALUES(?,?,?,?,?,?,?)')
     .run(name, nickname || name, salt, hashed, String(ip || ''), isPrivateIp(ip) ? 1 : 0, nowStr());
@@ -75,6 +77,7 @@ export function publicUser(u) {
     is_muted: !!u.is_muted, credit: u.credit ?? 100, is_cheater: !!u.is_cheater,
     pm_off: !!Number(u.pm_off || 0),
     rating: u.rating ?? 1500, rating_max: u.rating_max ?? 1500,
+    guzhi: u.guzhi ?? 0, name_class: userNameClass(u),
     created_at: u.created_at, home_text: u.home_text || '',
     level: userLevel(u),
     perm_mask: permMask(u),
@@ -116,6 +119,7 @@ export function updateProfile(uid, patch) {
   const nickname = String(patch.nickname ?? u.nickname).trim().slice(0, 50);
   const homeText = String(patch.home_text ?? u.home_text ?? '').slice(0, 5000);
   const avatar = patch.avatar === undefined ? (u.avatar || '') : normalizeAvatar(patch.avatar);
+  assertNoSensitive(u, nickname, homeText, avatar);
   db.prepare('UPDATE users SET nickname=?,home_text=?,avatar=? WHERE uid=?').run(nickname, homeText, avatar, uid);
   return publicUser(userRow(uid));
 }
@@ -193,17 +197,21 @@ export function isMuted(u) {
   return new Date(String(u.mute_until).replace(' ', 'T')).getTime() > Date.now();
 }
 
+// 私信只走私信信封与 /messages，不再作为通知出现在通知中心；
+// 历史遗留的 kind='message' 行也在查询层过滤，保持计数与列表一致。
+export const NOTIF_EXCLUDE_SQL = "kind<>'message'";
+
 export function notifications(uid, { page = 1, size = 30, unreadOnly = false } = {}) {
   const p = Math.max(1, intOr(page, 1)); const s = Math.min(100, Math.max(1, intOr(size, 30)));
-  const where = unreadOnly ? 'uid=? AND is_read=0' : 'uid=?';
+  const where = `uid=? AND ${NOTIF_EXCLUDE_SQL}` + (unreadOnly ? ' AND is_read=0' : '');
   const total = db.prepare(`SELECT COUNT(*) n FROM notifications WHERE ${where}`).get(uid).n;
-  const unread = db.prepare('SELECT COUNT(*) n FROM notifications WHERE uid=? AND is_read=0').get(uid).n;
+  const unread = unreadNotifications(uid);
   const rows = db.prepare(`SELECT * FROM notifications WHERE ${where} ORDER BY id DESC LIMIT ? OFFSET ?`).all(uid, s, (p - 1) * s);
   return { total, unread, items: rows };
 }
 
 export function unreadNotifications(uid) {
-  return db.prepare('SELECT COUNT(*) n FROM notifications WHERE uid=? AND is_read=0').get(uid).n;
+  return db.prepare(`SELECT COUNT(*) n FROM notifications WHERE uid=? AND is_read=0 AND ${NOTIF_EXCLUDE_SQL}`).get(uid).n;
 }
 
 export function markNotificationsRead(uid, id = 0) {

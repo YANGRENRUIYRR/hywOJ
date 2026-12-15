@@ -10,6 +10,7 @@ import {
   caseTotalTime, caseCount,
 } from '../core/problems.js';
 import { hasPerm } from '../auth.js';
+import { assertNoSensitive } from '../core/sensitive.js';
 
 function requireEdit(ctx, pid) {
   const p = db.prepare('SELECT * FROM problems WHERE id=?').get(pid);
@@ -85,6 +86,7 @@ export function registerProblemRoutes(r) {
     const pid = parseId(ctx, 'pid'); requireEdit(ctx, pid);
     const file = ctx.file;
     if (!file) fail('请选择文件', 400);
+    assertNoSensitive(ctx.user, ctx.body.note, file.originalname);
     return ok({ id: addAttachment(pid, file, ctx.user.uid, ctx.body.note) }, { status: 201 });
   });
   r.del('/api/problems/:pid/files/:fid', ctx => {

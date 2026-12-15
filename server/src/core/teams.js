@@ -2,6 +2,7 @@ import { db } from '../db.js';
 import { nowStr, intOr, ValueError } from '../util.js';
 import { isSuperUser, hasPerm, notify } from '../auth.js';
 import { canViewProblem } from './problems.js';
+import { assertNoSensitive } from './sensitive.js';
 
 export const TEAM_NAME_MIN = 2;
 export const TEAM_NAME_MAX = 30;
@@ -84,6 +85,7 @@ export function createTeam(user, data) {
   const name = cleanName(data.name);
   const description = String(data.description || '').trim();
   if (description.length > TEAM_DESC_MAX) throw new ValueError(`团队简介不能超过 ${TEAM_DESC_MAX} 个字符`);
+  assertNoSensitive(user, name, description);
   const joinMode = TEAM_JOIN_MODES.some(([k]) => k === data.join_mode) ? data.join_mode : 'open';
   if (teamOfOwner(uid)) throw new ValueError('每个用户只能创建一个团队');
   try {
@@ -108,6 +110,7 @@ export function updateTeam(teamId, actor, data) {
   const name = cleanName(data.name);
   const description = String(data.description || '').trim();
   if (description.length > TEAM_DESC_MAX) throw new ValueError(`团队简介不能超过 ${TEAM_DESC_MAX} 个字符`);
+  assertNoSensitive(actor, name, description);
   const joinMode = TEAM_JOIN_MODES.some(([k]) => k === data.join_mode) ? data.join_mode : team.join_mode;
   try {
     db.prepare('UPDATE teams SET name=?,description=?,join_mode=? WHERE id=?')

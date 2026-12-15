@@ -5,6 +5,7 @@ import { normalizeDifficulty, DIFFICULTY_SQL_CASE } from '../difficulty.js';
 import { PROBLEMS_DIR, MB, CASE_MAX_FILE, CASE_MAX_TOTAL } from '../config.js';
 import { nowStr, intOr, ValueError, humanSize } from '../util.js';
 import { hasPerm, userRow, canManage, isSuperUser } from '../auth.js';
+import { assertNoSensitive } from './sensitive.js';
 
 const ST_ORDER = [
   ['题目背景', 'background'], ['题目描述', 'description'], ['输入格式', 'input_desc'],
@@ -126,6 +127,7 @@ export function createProblem(user, data) {
   if (!title) throw new ValueError('标题不能为空');
   const description = String(data.description || '').trim();
   if (!description && !data.allowEmpty) throw new ValueError('题目描述不能为空');
+  assertNoSensitive(user, title, description, data.background || '', data.input_desc || '', data.output_desc || '', data.data_range || '', data.hint || '', data.tags || '');
   const isAdmin = hasPerm(user, 'problem');
   const domain = isAdmin && data.domain ? String(data.domain) : 'private';
   const info = db.prepare(`INSERT INTO problems(owner_uid,title,description,input_desc,output_desc,data_range,hint,sample_in,sample_out,time_limit,memory_limit,difficulty,tags,scoring,domain,allow_solution,created_at)
@@ -172,6 +174,8 @@ export function updateProblem(user, pid, patch) {
   if (!row) throw new ValueError('题目不存在');
   const [ok, msg] = canEditProblem(user, pid, row.owner_uid);
   if (!ok) throw new ValueError(msg);
+  assertNoSensitive(user, ['title', 'background', 'description', 'input_desc', 'output_desc', 'data_range', 'hint', 'tags']
+    .map(k => patch[k]).filter(v => v !== undefined));
   const allowed = ['title', 'difficulty', 'tags', 'time_limit', 'memory_limit', 'scoring', 'domain', 'allow_solution', 'judge_paused'];
   const sets = []; const vals = [];
   if (patch.difficulty !== undefined) patch = { ...patch, difficulty: normalizeDifficulty(patch.difficulty) };
