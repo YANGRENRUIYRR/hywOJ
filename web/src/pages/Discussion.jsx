@@ -4,6 +4,7 @@ import { get, post, put, del } from '../api.js';
 import { useApp } from '../context.jsx';
 import { Card, UserLink, Modal, MdEditor, Pager, LoadError } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
+import PollWidget from '../components/Poll.jsx';
 
 export default function Discussion() {
   const { id } = useParams();
@@ -45,12 +46,14 @@ export default function Discussion() {
   return <div>
     <Card title={p.title} extra={<div className="row">
       <span className="tag">{p.board === 'problem' ? `题目 #${p.problem_id}` : (boardLabels[p.board] || '学术版')}</span>
+      {p.kind === 'poll' ? <span className="tag blue">投票</span> : null}
       {p.pinned ? <span className="tag green">置顶</span> : null}
       <span className="meta"><UserLink uid={p.uid} name={p.username} /> · {p.created_at}</span>
       {canEditNotice && <button className="btn sm" onClick={() => { setEditForm({ title: p.title, content: p.content }); setEditOpen(true); }}>编辑</button>}
       {canDel && <button className="btn sm danger" onClick={async () => { if (confirm('确定删除？')) { await del(`/discussions/${id}`); location.href = '/discuss'; } }}>删除</button>}
     </div>}>
       <Markdown text={p.content} mentions quickLinks />
+      {data.poll ? <PollWidget poll={data.poll} onReload={load} /> : null}
     </Card>
     <Card title={`回复（${data.total || data.replies.length}）`}>
       {data.replies.map(r => <div key={r.id} style={{ padding: '12px 0', borderBottom: '1px solid var(--border)' }}>

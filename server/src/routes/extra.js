@@ -4,7 +4,7 @@ import { ok, fail, needLogin, needPerm, parseId } from './router.js';
 import { db, setting } from '../db.js';
 import { SNAPSHOT_DIR } from '../config.js';
 import { nowStr, intOr, ValueError } from '../util.js';
-import { hasPerm, isSuperUser, userRow } from '../auth.js';
+import { hasPerm, isSuperUser, userRow, userNameClass } from '../auth.js';
 import { publicUser } from '../core/users.js';
 import {
   renameSelf, adminRenameUser, deactivate, punishments, usersWithIp, uidBulk,
@@ -49,13 +49,14 @@ export function registerExtraRoutes(r) {
   r.get('/api/users/:uid/rating-history', ctx => ok({ rows: ratingHistory(parseId(ctx, 'uid'), intOr(ctx.query.limit, 200)) }));
   r.get('/api/users/:uid/punishments', ctx => { ticketPerm(ctx); return ok({ rows: punishments(parseId(ctx, 'uid'), ctx.query.limit) }); });
   r.get('/api/users/with-ip', ctx => { needPerm(ctx, 'ticket'); return ok({ rows: usersWithIp() }); });
-  // 批量取头像：UserLink 全站复用，前端把同一帧里的 uid 合成一次请求。
+  // 批量取用户展示信息：头像 + 用户名颜色（按估值渲染），
+  // UserLink 全站复用，前端把同一帧里的 uid 合成一次请求。
   r.get('/api/avatars', ctx => {
     const ids = String(ctx.query.uids || '').split(',')
       .map(x => Number(x)).filter(n => Number.isInteger(n) && n > 0).slice(0, 200);
     if (!ids.length) return ok({ users: [] });
-    const rows = db.prepare(`SELECT uid,avatar FROM users WHERE uid IN (${ids.map(() => '?').join(',')})`).all(...ids);
-    return ok({ users: rows.map(r => ({ uid: r.uid, avatar: r.avatar || '' })) });
+    const rows = db.prepare(`SELECT uid,avatar,is_cheater,is_admin,is_senior,perm_mask,guzhi FROM users WHERE uid IN (${ids.map(() => '?').join(',')})`).all(...ids);
+    return ok({ users: rows.map(r => ({ uid: r.uid, avatar: r.avatar || '', name_class: userNameClass(r) })) });
   });
 
   // 底栏静态页文案（帮助中心 / 用户协议 / 隐私政策），超管在站点设置里维护。
@@ -67,13 +68,14 @@ export function registerExtraRoutes(r) {
 
   // 管理名单：管理员与高级管理（公开信息，底栏入口）。
   r.get('/api/staff', ctx => ok({
-    rows: db.prepare(`SELECT uid,username,nickname,avatar,rating,is_admin,is_senior
-      FROM users WHERE is_admin=1 OR is_senior=1 OR uid=1 ORDER BY is_senior DESC, is_admin DESC, uid`).all(),
+    rows: db.prepare(`SELECT uid,username,nickname,avatar,rating,is_admin,is_senior,is_cheater,perm_mask,guzhi
+      FROM users WHERE is_admin=1 OR is_senior=1 OR uid=1 ORDER BY is_senior DESC, is_admin DESC, uid`).all()
+      .map(u => ({ ...u, name_class: userNameClass(u) })),
   }));
 
-  // 陶片（处罚公示）：只给已生效的处罚，管理员可据此公示。
+  // 陶片（处罚公示）：只给已生效的处罚，备注列取处罚原因 reason。
   r.get('/api/punishments/public', ctx => ok({
-    rows: db.prepare(`SELECT p.id,p.action,p.created_at,u.uid,u.username,u.nickname,u.avatar
+    rows: db.prepare(`SELECT p.id,p.action,p.reason,p.created_at,u.uid,u.username,u.nickname,u.avatar
       FROM punishments p JOIN users u ON u.uid=p.uid
       ORDER BY p.id DESC LIMIT 100`).all(),
   }));

@@ -14,7 +14,7 @@ export function defaultSnapshot(uid) {
   const n = Number(uid) || 0;
   if (!n) return { unread_messages: 0, unread_notifications: 0 };
   const unreadMessages = db.prepare('SELECT COUNT(*) n FROM private_messages WHERE receiver_uid=? AND is_read=0').get(n).n;
-  const unreadNotifications = db.prepare('SELECT COUNT(*) n FROM notifications WHERE uid=? AND is_read=0').get(n).n;
+  const unreadNotifications = db.prepare("SELECT COUNT(*) n FROM notifications WHERE uid=? AND is_read=0 AND kind<>'message'").get(n).n;
   return { unread_messages: unreadMessages, unread_notifications: unreadNotifications };
 }
 

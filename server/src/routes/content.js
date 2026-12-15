@@ -18,7 +18,7 @@ export function registerContentRoutes(r) {
     board: ctx.query.board, problemId: ctx.query.problem_id, page: ctx.query.page,
     size: ctx.query.preview === '1' ? 5 : 20,
   })));
-  r.get('/api/discussions/:id', ctx => ok(getDiscussion(parseId(ctx, 'id'), { page: ctx.query.page, size: 50 })));
+  r.get('/api/discussions/:id', ctx => ok(getDiscussion(parseId(ctx, 'id'), { page: ctx.query.page, size: 50, viewer: ctx.user ? ctx.user.uid : 0 })));
   r.post('/api/discussions', ctx => { const u = needLogin(ctx); return ok({ id: createDiscussion(u, ctx.body) }, { status: 201 }); });
   r.post('/api/discussions/:id/reply', ctx => { const u = needLogin(ctx); return ok({ id: replyDiscussion(u, parseId(ctx, 'id'), ctx.body.content) }, { status: 201 }); });
   r.post('/api/discussions/:id/pin', ctx => { needPerm(ctx, 'discuss'); pinDiscussion(ctx.user, parseId(ctx, 'id'), ctx.body.pinned !== false); return ok({ ok: true }); });

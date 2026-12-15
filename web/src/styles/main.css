@@ -545,13 +545,22 @@ table.tbl .num { font-variant-numeric: tabular-nums; }
 .md th, .md td { border: 1px solid var(--border); padding: 6px 10px; }
 .md img { max-width: 100%; }
 .md a.mention { font-weight: 600; text-decoration: none; padding: 0 2px; border-radius: 3px; }
-.md a.mention-super { color: var(--ui-user-red-color, #c0392b); }
-.md a.mention-senior { color: var(--ui-user-orange-color, #b8860b); }
-.md a.mention-admin { color: var(--primary); }
-.md a.mention-red { color: var(--ui-user-red-color, #d64545); }
-.md a.mention-orange { color: var(--ui-user-orange-color, #d98324); }
-.md a.mention-blue { color: var(--ui-user-blue-color, #2f6fe8); }
-.md a.mention-plain { color: var(--ui-user-gray-color, var(--text-2)); }
+/* 用户名颜色统一按估值（咕值）渲染：灰 / 蓝 / 绿 / 橙 / 红，另加作弊者棕名、管理员紫名 */
+.uc-gray { color: var(--ui-user-gray-color, #90a4ae); }
+.uc-blue { color: var(--ui-user-blue-color, #2f6db5); }
+.uc-green { color: var(--ui-user-green-color, #27ae60); }
+.uc-orange { color: var(--ui-user-orange-color, #e67e22); font-weight: 600; }
+.uc-red { color: var(--ui-user-red-color, #d32f2f); font-weight: 700; }
+.uc-brown { color: var(--ui-user-cheater-color, #8d5524); font-weight: 700; }
+.uc-purple { color: var(--ui-user-purple-color, #8e24aa); font-weight: 700; }
+.md a.mention { color: var(--link); }
+.md a.mention.uc-gray { color: var(--ui-user-gray-color, #90a4ae); }
+.md a.mention.uc-blue { color: var(--ui-user-blue-color, #2f6db5); }
+.md a.mention.uc-green { color: var(--ui-user-green-color, #27ae60); }
+.md a.mention.uc-orange { color: var(--ui-user-orange-color, #e67e22); }
+.md a.mention.uc-red { color: var(--ui-user-red-color, #d32f2f); }
+.md a.mention.uc-brown { color: var(--ui-user-cheater-color, #8d5524); }
+.md a.mention.uc-purple { color: var(--ui-user-purple-color, #8e24aa); }
 /* Markdown 内的速写徽章：难度 ?[difficult](n) 与 预设标签 ?[tag](文本) */
 .md .diff, .md .tag { margin: 0 3px 0 0; vertical-align: 1px; }
 
@@ -924,3 +933,7 @@ pre { tab-size: 4; -moz-tab-size: 4; }
 .help-entry a { font-weight: 600; }
 .help-entry .meta { margin-top: 2px; }
 
+
+/* 讨论区投票器（投票帖内嵌） */
+.poll-box { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.poll-meta { margin-bottom: 10px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }

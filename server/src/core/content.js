@@ -1,6 +1,7 @@
 import { db } from '../db.js';
 import { nowStr, intOr, ValueError } from '../util.js';
 import { hasPerm, canManage, notify, userRow, manageGuard, userLevel, isSuperUser } from '../auth.js';
+import { getPoll, createPoll } from './polls.js';
 
 const MENTION_RE = /@([A-Za-z0-9_\-\u4e00-\u9fa5]{2,24})/g;
 
@@ -23,25 +24,39 @@ export function listDiscussions({ board = '', problemId = 0, page = 1, size = 20
   return { total, page: p, size: s, posts: rows };
 }
 
-export function getDiscussion(id, { page = 1, size = 50 } = {}) {
+export function getDiscussion(id, { page = 1, size = 50, viewer = 0 } = {}) {
   const post = db.prepare('SELECT * FROM discussions WHERE id=?').get(intOr(id));
   if (!post) throw new ValueError('帖子不存在');
   const p = Math.max(1, intOr(page, 1)); const s = Math.min(100, Math.max(1, intOr(size, 50)));
   const total = db.prepare('SELECT COUNT(*) n FROM discussion_replies WHERE post_id=?').get(post.id).n;
   const replies = db.prepare('SELECT * FROM discussion_replies WHERE post_id=? ORDER BY id LIMIT ? OFFSET ?').all(post.id, s, (p - 1) * s);
-  return { post, replies, total, page: p, size: s };
+  // 投票帖带上投票器数据（选项/票数/我投了什么）。
+  const poll = post.poll_id ? getPoll(post.poll_id, viewer) : null;
+  return { post, replies, total, page: p, size: s, poll };
 }
 
 export function createDiscussion(user, data) {
   const board = ['academic', 'problem', 'notice'].includes(data.board) ? data.board : 'academic';
+  const kind = data.kind === 'poll' ? 'poll' : 'text';
   const title = String(data.title || '').trim().slice(0, 200);
   const content = String(data.content || '').trim().slice(0, 100000);
-  if (!title || !content) throw new ValueError('标题和内容不能为空');
+  if (!title) throw new ValueError('标题不能为空');
+  if (kind !== 'poll' && !content) throw new ValueError('标题和内容不能为空');
   if (board === 'notice' && !hasPerm(user, 'discuss')) throw new ValueError('只有管理员可以在站务版发帖');
   if (board === 'problem' && !intOr(data.problem_id)) throw new ValueError('题目版必须选择题目');
-  const info = db.prepare('INSERT INTO discussions(uid,username,board,problem_id,title,content,created_at) VALUES(?,?,?,?,?,?,?)')
-    .run(user.uid, user.username, board, intOr(data.problem_id), title, content, nowStr());
-  const id = Number(info.lastInsertRowid);
+  const id = db.transaction(() => {
+    let pollId = 0;
+    if (kind === 'poll') {
+      const spec = data.poll && typeof data.poll === 'object' ? data.poll : data;
+      pollId = createPoll(user, {
+        title: title.slice(0, 120), content: content.slice(0, 5000),
+        options: spec.options, multi: spec.multi, ends_at: spec.ends_at,
+      });
+    }
+    const info = db.prepare('INSERT INTO discussions(uid,username,board,problem_id,title,content,kind,poll_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
+      .run(user.uid, user.username, board, intOr(data.problem_id), title, content, kind, pollId, nowStr());
+    return Number(info.lastInsertRowid);
+  })();
   notifyMentions(content, 'discussion', `讨论区提及：${title}`, `/discussion/${id}`, user);
   return id;
 }
@@ -79,8 +94,15 @@ export function deleteDiscussion(user, id) {
   const ok = Number(post.uid) === Number(user.uid) || hasPerm(user, 'discuss');
   if (!ok) throw new ValueError('没有权限删除该帖');
   if (post.board === 'notice' && Number(post.uid) !== Number(user.uid) && !canManage(user, post.uid) && Number(user.uid) !== 1) throw new ValueError('站务帖受管理链约束');
-  db.prepare('DELETE FROM discussion_replies WHERE post_id=?').run(post.id);
-  db.prepare('DELETE FROM discussions WHERE id=?').run(post.id);
+  db.transaction(() => {
+    if (post.poll_id) {
+      db.prepare('DELETE FROM poll_votes WHERE poll_id=?').run(post.poll_id);
+      db.prepare('DELETE FROM poll_options WHERE poll_id=?').run(post.poll_id);
+      db.prepare('DELETE FROM polls WHERE id=?').run(post.poll_id);
+    }
+    db.prepare('DELETE FROM discussion_replies WHERE post_id=?').run(post.id);
+    db.prepare('DELETE FROM discussions WHERE id=?').run(post.id);
+  })();
   return true;
 }
 

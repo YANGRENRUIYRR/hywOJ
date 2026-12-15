@@ -60,7 +60,7 @@ export default function Problems() {
   const tabs = [
     ['', '主题库'],
     ...(me ? [['mine', '我的题目']] : []),
-    ...(isAdmin ? [['all', '全部（含隐藏 / 仅链接）']] : []),
+    ...(isAdmin ? [['all', '全部']] : []),
   ];
 
   return <Card title="题库" extra={<span className="meta prob-count">共 {data.total || 0} 道题</span>}>

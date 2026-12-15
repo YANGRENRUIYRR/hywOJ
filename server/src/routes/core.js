@@ -1,7 +1,7 @@
 import { db, setting } from '../db.js';
 import { nowStr } from '../util.js';
-import { register, login as doLogin, publicUser, listUsers, updateProfile, changePassword, notifications, unreadNotifications, markNotificationsRead, registrationOpen, banUser, muteUser, punish, revokePunish } from '../core/users.js';
-import { createSession, deleteSession, cookieHeader, clientIp, ipBanned, currentUser, hasPerm, manageGuard, userLevel } from '../auth.js';
+import { register, login as doLogin, publicUser, listUsers, updateProfile, changePassword, notifications, unreadNotifications, markNotificationsRead, registrationOpen, banUser, muteUser, punish, revokePunish, NOTIF_EXCLUDE_SQL } from '../core/users.js';
+import { createSession, deleteSession, cookieHeader, clientIp, ipBanned, currentUser, hasPerm, manageGuard, userLevel, userNameClass } from '../auth.js';
 import { listTags, listTagsWithCount, addTag, updateTag, deleteTag } from '../core/problems.js';
 import { ratingRanking } from '../core/contests.js';
 import { autoSettleRatings } from '../core/contests.js';
@@ -24,7 +24,7 @@ export function registerCoreRoutes(r) {
     const links = db.prepare('SELECT title,url FROM links ORDER BY sort_order,id').all();
     return ok({ counts, quote, links, registration_open: registrationOpen(), paint_enabled: setting('paint_enabled', '0') === '1', me: ctx.user ? publicUser(ctx.user) : null,
       unread_messages: ctx.user ? unreadCount(ctx.user.uid) : 0,
-      unread_notifications: ctx.user ? db.prepare('SELECT COUNT(*) n FROM notifications WHERE uid=? AND is_read=0').get(ctx.user.uid).n : 0 });
+      unread_notifications: ctx.user ? db.prepare(`SELECT COUNT(*) n FROM notifications WHERE uid=? AND is_read=0 AND ${NOTIF_EXCLUDE_SQL}`).get(ctx.user.uid).n : 0 });
   });
 
   r.post('/api/auth/register', ctx => {
@@ -59,8 +59,8 @@ export function registerCoreRoutes(r) {
     const names = [...new Set(String(ctx.query.names || '').split(',').map(s => s.trim()).filter(Boolean))].slice(0, 50);
     if (!names.length) return ok({ users: [] });
     const ph = names.map(() => '?').join(',');
-    const rows = db.prepare(`SELECT uid,username,nickname,rating,is_admin,is_senior,perm_mask FROM users WHERE username IN (${ph})`).all(...names);
-    return ok({ users: rows.map(u => ({ uid: u.uid, username: u.username, nickname: u.nickname || u.username, rating: u.rating ?? 1500, level: userLevel(u) })) });
+    const rows = db.prepare(`SELECT uid,username,nickname,rating,guzhi,is_admin,is_senior,is_cheater,perm_mask FROM users WHERE username IN (${ph})`).all(...names);
+    return ok({ users: rows.map(u => ({ uid: u.uid, username: u.username, nickname: u.nickname || u.username, rating: u.rating ?? 1500, level: userLevel(u), name_class: userNameClass(u) })) });
   });
   r.get('/api/users/:uid', ctx => {
     const u = db.prepare('SELECT * FROM users WHERE uid=?').get(parseId(ctx, 'uid'));

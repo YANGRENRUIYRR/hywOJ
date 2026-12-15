@@ -33,10 +33,11 @@ test('sendMessage pushes a message event carrying the recipient unread count', t
   assert.equal(typeof msgEvent.data.unread, 'number');
   assert.ok(msgEvent.data.unread >= 1);
 
-  // The notification mirror also goes out and carries its own unread count.
+  // 私信不再写入通知中心：既没有 notification 推送，也没有 notification 行。
   const notifEvent = pushed.find(p => p.type === 'notification');
-  assert.ok(notifEvent, 'a notification event must be pushed');
-  assert.equal(typeof notifEvent.data.unread, 'number');
+  assert.equal(notifEvent, undefined, 'private messages must not push a notification event');
+  const rows = db.prepare("SELECT COUNT(*) n FROM notifications WHERE uid=? AND kind='message'").get(receiver).n;
+  assert.equal(rows, 0, 'private messages must not create notification rows');
 });
 
 test('searchUsersForConversation matches nickname and ranks by best match', () => {

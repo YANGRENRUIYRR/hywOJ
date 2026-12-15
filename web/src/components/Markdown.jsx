@@ -47,15 +47,9 @@ export function preloadTags() {
   return tagsPromise;
 }
 
+// 用户名颜色统一按估值（咕值）渲染，而不是按管理权限/ Rating。
 function levelClass(u) {
-  if (u.level === 'super') return 'mention-super';
-  if (u.level === 'senior') return 'mention-senior';
-  if (u.level === 'admin') return 'mention-admin';
-  const r = Number(u.rating) || 1500;
-  if (r >= 2000) return 'mention-red';
-  if (r >= 1600) return 'mention-orange';
-  if (r >= 1200) return 'mention-blue';
-  return 'mention-plain';
+  return `uc-${u?.name_class || 'gray'}`;
 }
 
 function quickKey(type, id) { return `${type}:${id}`; }
@@ -198,7 +192,7 @@ export function Markdown({ text = '', className = '', mentions = false, quickLin
       // marked renders "@[name](/user/12)" as '@<a href="/user/12">name</a>'.
       out = out.replace(/@?<a href="\/user\/(\d+)">([^<]*)<\/a>/g, (full, uid, label) => {
         const hit = [...users.values()].find(u => String(u.uid) === uid);
-        const cls = hit ? levelClass(hit) : 'mention-plain';
+        const cls = hit ? levelClass(hit) : 'uc-gray';
         return `<a class="mention ${cls}" href="/user/${uid}">@${label}</a>`;
       });
     }

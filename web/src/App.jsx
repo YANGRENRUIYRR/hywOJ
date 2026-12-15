@@ -81,8 +81,6 @@ const Team = lazy(ROUTE_LOADERS['/team']);
 const Search = lazy(ROUTE_LOADERS['/search']);
 // 底栏静态页（帮助中心 / 协议 / 管理名单 / 陶片 / 关于）共用一个按需 chunk。
 const DocsLazy = lazy(() => import('./pages/Docs.jsx'));
-const PollsPageLazy = lazy(() => import('./pages/Polls.jsx').then(m => ({ default: m.PollsPage })));
-const PollPageLazy = lazy(() => import('./pages/Polls.jsx').then(m => ({ default: m.PollPage })));
 
 // Warm a chunk only while the pointer rests on a link, keeping route-level
 // lazy loading intact. Store the promise so navigation can await it.
@@ -113,11 +111,8 @@ const NAV = [
   ['/problems', '题库', 'fa-solid fa-list-ul'],
   ['/contests', '比赛', 'fa-regular fa-calendar-days'],
   ['/submissions', '评测', 'fa-solid fa-tasks'],
-  ['/ranking', '排名', 'fa-solid fa-signal'],
   ['/discuss', '讨论', 'fa-regular fa-comments'],
-  ['/tags', '标签', 'fa-solid fa-tags'],
   ['/tickets', '工单', 'fa-solid fa-ticket'],
-  ['/help', '帮助', 'fa-regular fa-circle-question'],
 ];
 
 // 当前站点独有的板块放在主入口之后的「更多」分组，保证既有页面入口不丢失。
@@ -126,6 +121,8 @@ const MORE_NAV = [
   ['/teams', '团队', 'fa-solid fa-users'],
   ['/articles', '专栏', 'fa-regular fa-newspaper'],
   ['/paintboard', '冬日绘版', 'fa-regular fa-snowflake'],
+  ['/ranking', '排名', 'fa-solid fa-signal'],
+  ['/help', '帮助', 'fa-regular fa-circle-question'],
 ];
 
 // Detail pages use singular paths (/problem/1), while the sidebar links are
@@ -271,8 +268,8 @@ function Topbar({ collapsed, onToggleNav }) {
             <div className="topbar-user-wrap" ref={menuRef}>
               <button type="button" className={`topbar-user${menuOpen ? ' open' : ''}`}
                 onClick={() => setMenuOpen(o => !o)} aria-haspopup="menu" aria-expanded={menuOpen}>
-                <span className="avatar" aria-hidden="true">{(me.username || 'U').slice(0, 1).toUpperCase()}</span>
-                <span className="topbar-username">{me.username || '我的账号'}</span>
+                <Avatar src={me.avatar} name={me.username} size={22} />
+                <span className={`topbar-username uc-${me.name_class || 'gray'}`}>{me.username || '我的账号'}</span>
                 <i className="fa-solid fa-caret-down" aria-hidden="true" />
               </button>
               {menuOpen && (
@@ -569,8 +566,6 @@ export default function App() {
                     <Route path="/staff" element={<DocsLazy />} />
                     <Route path="/taopian" element={<DocsLazy />} />
                     <Route path="/about" element={<DocsLazy />} />
-                    <Route path="/polls" element={<PollsPageLazy />} />
-                    <Route path="/poll/:id" element={<PollPageLazy />} />
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                 </Suspense>
@@ -586,7 +581,6 @@ export default function App() {
               <div className="footer-col">
                 <h4>社区</h4>
                 <Link to="/discuss">讨论区</Link>
-                <Link to="/polls">投票</Link>
                 <Link to="/ranking">排行榜</Link>
                 <Link to="/taopian">陶片</Link>
               </div>
