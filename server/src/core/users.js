@@ -78,6 +78,7 @@ export function publicUser(u) {
     pm_off: !!Number(u.pm_off || 0),
     rating: u.rating ?? 1500, rating_max: u.rating_max ?? 1500,
     guzhi: u.guzhi ?? 0, name_class: userNameClass(u),
+    tag: userLevel(u) !== 'user' ? (u.tag || '') : '',
     created_at: u.created_at, home_text: u.home_text || '',
     level: userLevel(u),
     perm_mask: permMask(u),
@@ -113,14 +114,32 @@ function normalizeAvatar(value) {
   return url.href;
 }
 
+// 管理员专属标签：仅中英文，按显示宽度限制（4 个汉字或 6 个英文字母）。
+export function normalizeUserTag(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (!/^[A-Za-z\u4e00-\u9fff]+$/.test(s)) throw new ValueError('标签仅支持中文和英文字母');
+  let units = 0;
+  for (const ch of s) units += /[\u4e00-\u9fff]/.test(ch) ? 3 : 2;
+  if (units > 12) throw new ValueError('标签最多 4 个汉字或 6 个英文字母');
+  return s;
+}
+
 export function updateProfile(uid, patch) {
   const u = userRow(uid);
   if (!u) throw new ValueError('用户不存在');
   const nickname = String(patch.nickname ?? u.nickname).trim().slice(0, 50);
   const homeText = String(patch.home_text ?? u.home_text ?? '').slice(0, 5000);
   const avatar = patch.avatar === undefined ? (u.avatar || '') : normalizeAvatar(patch.avatar);
+  const manager = userLevel(u) !== 'user';
+  let tag = u.tag || '';
+  if (manager) {
+    if (patch.tag !== undefined) tag = normalizeUserTag(patch.tag);
+  } else if (patch.tag !== undefined && String(patch.tag || '').trim()) {
+    throw new ValueError('只有管理成员可以设置专属标签');
+  }
   assertNoSensitive(u, nickname, homeText, avatar);
-  db.prepare('UPDATE users SET nickname=?,home_text=?,avatar=? WHERE uid=?').run(nickname, homeText, avatar, uid);
+  db.prepare('UPDATE users SET nickname=?,home_text=?,avatar=?,tag=? WHERE uid=?').run(nickname, homeText, avatar, tag, uid);
   return publicUser(userRow(uid));
 }
 

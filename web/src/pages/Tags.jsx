@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { get, post, put, del } from '../api.js';
 import { useApp } from '../context.jsx';
 import { Card, Empty } from '../components/Common.jsx';
+import { appConfirm } from '../alert.js';
 
 // 预设标签库（v2 的 /tags）：按颜色分组展示、可增删改，创建/编辑题目时从同一份库里勾选。
 const PALETTE = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#00acc1',
@@ -58,7 +59,7 @@ export default function Tags() {
   }
 
   async function remove(t) {
-    if (!window.confirm(`删除标签「${t.name}」？已有题目上的文字标记会保留。`)) return;
+    if (!(await appConfirm(`删除标签「${t.name}」？已有题目上的文字标记会保留。`, { title: '删除标签', danger: true, confirmText: '删除' }))) return;
     try { await del(`/tags/${t.id}`); toast('已删除', 'success'); load(); }
     catch (e) { toast(e.message, 'error'); }
   }

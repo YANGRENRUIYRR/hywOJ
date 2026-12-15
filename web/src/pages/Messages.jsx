@@ -255,7 +255,7 @@ export default function Messages() {
       {chat ? <>
         <div ref={listRef} className="msg-list">
           {chatLoading ? <Loading /> : chat.messages?.length ? chat.messages.map(m => <div key={m.id} style={{ display: 'flex', justifyContent: Number(m.sender_uid) === Number(me.uid) ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
-            <div className={`msg-bubble${Number(m.sender_uid) === Number(me.uid) ? ' mine' : ''}`} style={{ maxWidth: '72%', padding: '8px 13px', borderRadius: 12 }}>
+            <div className={`msg-bubble${Number(m.sender_uid) === Number(me.uid) ? ' mine' : ''}`} style={{ maxWidth: '72%', padding: '8px 13px' }}>
               <div>{m.content}</div><div className="msg-time">{m.created_at}</div>
             </div>
           </div>) : <Empty text="还没有消息，发一条打个招呼吧" />}

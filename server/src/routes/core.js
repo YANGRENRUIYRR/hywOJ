@@ -9,6 +9,7 @@ import { ok, fail, needLogin, needPerm, parseId } from './router.js';
 import { unreadCount, conversations, setPmOff } from '../core/messages.js';
 import { globalSearch } from '../core/search.js';
 import { resolveQuickLink } from '../core/links.js';
+import { getCheckin, doCheckin } from '../core/checkins.js';
 
 export function registerCoreRoutes(r) {
   r.get('/api/search', ctx => ok(globalSearch(ctx.user, ctx.query.q)));
@@ -22,7 +23,11 @@ export function registerCoreRoutes(r) {
     const quotes = db.prepare('SELECT text,author FROM quotes').all();
     const quote = quotes.length ? quotes[Math.floor(Math.random() * quotes.length)] : { text: '路漫漫其修远兮，吾将上下而求索。', author: '屈原' };
     const links = db.prepare('SELECT title,url FROM links ORDER BY sort_order,id').all();
-    return ok({ counts, quote, links, registration_open: registrationOpen(), paint_enabled: setting('paint_enabled', '0') === '1', me: ctx.user ? publicUser(ctx.user) : null,
+    let announcements = [];
+    try { announcements = JSON.parse(setting('site_announcements', '[]') || '[]'); } catch { announcements = []; }
+    if (!Array.isArray(announcements)) announcements = [];
+    announcements = announcements.filter(a => a && a.text).slice(0, 50).map(a => ({ text: String(a.text), url: String(a.url || '') }));
+    return ok({ counts, quote, links, announcements, registration_open: registrationOpen(), paint_enabled: setting('paint_enabled', '0') === '1', me: ctx.user ? publicUser(ctx.user) : null,
       unread_messages: ctx.user ? unreadCount(ctx.user.uid) : 0,
       unread_notifications: ctx.user ? db.prepare(`SELECT COUNT(*) n FROM notifications WHERE uid=? AND is_read=0 AND ${NOTIF_EXCLUDE_SQL}`).get(ctx.user.uid).n : 0 });
   });
@@ -49,6 +54,8 @@ export function registerCoreRoutes(r) {
   });
 
   r.get('/api/me', ctx => ok({ me: ctx.user ? publicUser(ctx.user) : null }));
+  r.get('/api/checkin', ctx => ctx.user ? ok(getCheckin(ctx.user.uid)) : ok({ checked_in: false, streak: 0, max_streak: 0, total: 0, last_date: '' }));
+  r.post('/api/checkin', ctx => ok(doCheckin(needLogin(ctx).uid)));
   r.put('/api/me', ctx => { const u = needLogin(ctx); return ok({ me: updateProfile(u.uid, ctx.body) }); });
   r.post('/api/me/password', ctx => { const u = needLogin(ctx); changePassword(u.uid, ctx.body.old_password, ctx.body.new_password); return ok({ ok: true }); });
   r.post('/api/me/pm', ctx => { const u = needLogin(ctx); const message = setPmOff(u.uid, ctx.body.pm_off === true || ctx.body.pm_off === 1 || ctx.body.pm_off === '1'); return ok({ ok: true, message, me: publicUser({ ...u, pm_off: ctx.body.pm_off ? 1 : 0 }) }); });
@@ -59,8 +66,8 @@ export function registerCoreRoutes(r) {
     const names = [...new Set(String(ctx.query.names || '').split(',').map(s => s.trim()).filter(Boolean))].slice(0, 50);
     if (!names.length) return ok({ users: [] });
     const ph = names.map(() => '?').join(',');
-    const rows = db.prepare(`SELECT uid,username,nickname,rating,guzhi,is_admin,is_senior,is_cheater,perm_mask FROM users WHERE username IN (${ph})`).all(...names);
-    return ok({ users: rows.map(u => ({ uid: u.uid, username: u.username, nickname: u.nickname || u.username, rating: u.rating ?? 1500, level: userLevel(u), name_class: userNameClass(u) })) });
+    const rows = db.prepare(`SELECT uid,username,nickname,rating,guzhi,is_admin,is_senior,is_cheater,perm_mask,tag FROM users WHERE username IN (${ph})`).all(...names);
+    return ok({ users: rows.map(u => ({ uid: u.uid, username: u.username, nickname: u.nickname || u.username, rating: u.rating ?? 1500, level: userLevel(u), name_class: userNameClass(u), tag: userLevel(u) !== 'user' ? (u.tag || '') : '' })) });
   });
   r.get('/api/users/:uid', ctx => {
     const u = db.prepare('SELECT * FROM users WHERE uid=?').get(parseId(ctx, 'uid'));

@@ -358,7 +358,7 @@ export function standings(ct, user, { forceFull = false, vpMode = false } = {}) 
 
 export function listContests(user, { page = 1, size = 20 } = {}) {
   const p = Math.max(1, intOr(page, 1)); const s = Math.min(100, Math.max(1, intOr(size, 20)));
-  let rows = db.prepare('SELECT * FROM contests ORDER BY start_time DESC,id DESC').all();
+  let rows = db.prepare(`SELECT c.*, u.username AS owner_name FROM contests c LEFT JOIN users u ON u.uid=c.owner_uid ORDER BY c.start_time DESC,c.id DESC`).all();
   if (!user || !hasPerm(user, 'contest')) rows = rows.filter(c => (c.domain || 'public') === 'public');
   return { total: rows.length, page: p, size: s, contests: rows.slice((p - 1) * s, p * s).map(c => ({ ...c, phase: contestPhase(c) })) };
 }

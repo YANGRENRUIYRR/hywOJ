@@ -2,14 +2,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, put, post } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, StatusTag, LoadError, Avatar } from '../components/Common.jsx';
+import { Card, StatusTag, LoadError, Avatar, UserTag, updateUserMeta } from '../components/Common.jsx';
 
 export default function UserPage({ settings = false }) {
   const { uid } = useParams();
   const { me, toast, refresh } = useApp();
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState(null);
-  const [form, setForm] = useState({ nickname: '', home_text: '', avatar: '', old_password: '', new_password: '', new_username: '', username_password: '', confirm_name: '', pm_off: false });
+  const [form, setForm] = useState({ nickname: '', home_text: '', avatar: '', tag: '', old_password: '', new_password: '', new_username: '', username_password: '', confirm_name: '', pm_off: false });
 
   const loadUser = useCallback(() => {
     if (!uid) return;
@@ -17,12 +17,19 @@ export default function UserPage({ settings = false }) {
     get(`/users/${uid}`).then(r => { setData(r); setLoadError(null); }).catch(e => { setData(null); setLoadError(e); });
   }, [uid]);
   useEffect(() => {
-    if (settings && me) { setForm(f => ({ ...f, nickname: me.nickname || '', home_text: me.home_text || '', avatar: me.avatar || '', pm_off: !!me.pm_off })); return; }
+    if (settings && me) { setForm(f => ({ ...f, nickname: me.nickname || '', home_text: me.home_text || '', avatar: me.avatar || '', tag: me.tag || '', pm_off: !!me.pm_off })); return; }
     loadUser();
   }, [uid, settings, me, loadUser]);
 
   async function saveProfile() {
-    try { await put('/me', { nickname: form.nickname, home_text: form.home_text, avatar: form.avatar }); toast('已保存', 'success'); refresh(); }
+    try {
+      const r = await put('/me', { nickname: form.nickname, home_text: form.home_text, avatar: form.avatar, tag: form.tag });
+      if (r?.me) {
+        updateUserMeta(r.me.uid, { avatar: r.me.avatar || '', name_class: r.me.name_class || 'gray', tag: r.me.tag || '' });
+        setForm(f => ({ ...f, tag: r.me.tag || '' }));
+      }
+      toast('已保存', 'success'); refresh();
+    }
     catch (e) { toast(e.message, 'error'); }
   }
   async function savePassword() {
@@ -52,6 +59,14 @@ export default function UserPage({ settings = false }) {
         </label>
       </div>
       <label className="field"><span>昵称</span><input className="input" value={form.nickname} onChange={e => setForm(f => ({ ...f, nickname: e.target.value }))} /></label>
+      {me && me.level && me.level !== 'user' && (
+        <label className="field">
+          <span>专属标签</span>
+          <input className="input" maxLength={6} placeholder="例如：吉祥物" value={form.tag}
+            onChange={e => setForm(f => ({ ...f, tag: e.target.value }))} />
+          <small className="meta">全站显示在用户名旁，仅支持中英文，最多 4 个汉字或 6 个英文字母；留空不显示。</small>
+        </label>
+      )}
       <label className="field"><span>个人简介</span><textarea className="textarea" value={form.home_text} onChange={e => setForm(f => ({ ...f, home_text: e.target.value }))} /></label>
       <button className="btn primary" onClick={saveProfile}>保存资料</button>
     </Card>
@@ -96,7 +111,7 @@ export default function UserPage({ settings = false }) {
   if (!data) return <Card>加载中…</Card>;
   const u = data.user;
   return <div className="grid cols-2">
-    <Card title={<span className="profile-title"><Avatar src={u.avatar} name={u.username} size={44} /><span className={`uc-${u.name_class || 'gray'}`}>{u.username}</span></span>} extra={<div className="row" style={{ gap: 8 }}>
+    <Card title={<span className="profile-title"><Avatar src={u.avatar} name={u.username} size={44} /><span className={`uc-${u.name_class || 'gray'}`}>{u.username}<UserTag value={u.tag} /></span></span>} extra={<div className="row" style={{ gap: 8 }}>
       <span className="meta">UID {u.uid}</span>
       {Number(me?.uid) === Number(u.uid) && <Link className="btn sm" to="/settings"><i className="fa-solid fa-gear" aria-hidden="true" /> 个人设置</Link>}
     </div>}>

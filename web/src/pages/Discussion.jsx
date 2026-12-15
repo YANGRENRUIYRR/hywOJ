@@ -5,6 +5,7 @@ import { useApp } from '../context.jsx';
 import { Card, UserLink, Modal, MdEditor, Pager, LoadError } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 import PollWidget from '../components/Poll.jsx';
+import { appConfirm } from '../alert.js';
 
 export default function Discussion() {
   const { id } = useParams();
@@ -50,7 +51,7 @@ export default function Discussion() {
       {p.pinned ? <span className="tag green">置顶</span> : null}
       <span className="meta"><UserLink uid={p.uid} name={p.username} /> · {p.created_at}</span>
       {canEditNotice && <button className="btn sm" onClick={() => { setEditForm({ title: p.title, content: p.content }); setEditOpen(true); }}>编辑</button>}
-      {canDel && <button className="btn sm danger" onClick={async () => { if (confirm('确定删除？')) { await del(`/discussions/${id}`); location.href = '/discuss'; } }}>删除</button>}
+      {canDel && <button className="btn sm danger" onClick={async () => { if (await appConfirm('确定删除？', { title: '删除讨论', danger: true, confirmText: '删除' })) { await del(`/discussions/${id}`); location.href = '/discuss'; } }}>删除</button>}
     </div>}>
       <Markdown text={p.content} mentions quickLinks />
       {data.poll ? <PollWidget poll={data.poll} onReload={load} /> : null}
@@ -60,7 +61,7 @@ export default function Discussion() {
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <span><UserLink uid={r.uid} name={r.username} /> <span className="meta">{r.created_at}</span></span>
           {me && (Number(me.uid) === r.uid || ['admin', 'senior', 'super'].includes(me.level)) &&
-            <button className="btn sm ghost" onClick={async () => { if (confirm('删除该回复？')) { await del(`/replies/${r.id}`); load(); } }}>删除</button>}
+            <button className="btn sm ghost" onClick={async () => { if (await appConfirm('删除该回复？', { title: '删除回复', danger: true, confirmText: '删除' })) { await del(`/replies/${r.id}`); load(); } }}>删除</button>}
         </div>
         <Markdown text={r.content} mentions quickLinks />
       </div>)}

@@ -2,16 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, get, post, put, del } from '../api.js';
 import { useApp } from '../context.jsx';
-import { Card, Modal, Pager, Empty, Loading, LoadError, StatusTag, UserLink, DifficultyTag } from '../components/Common.jsx';
+import { Card, Modal, Pager, Empty, Loading, LoadError, StatusTag, UserLink, UserTag, DifficultyTag } from '../components/Common.jsx';
 import { ticketKindLabel, ticketStatusInfo } from '../tickets.js';
 import PaintAdminTools from './PaintAdmin.jsx';
+import { appConfirm, appPrompt } from '../alert.js';
 
 const TABS = [
   ['overview', '概览'], ['problems', '题目管理'], ['lists', '题单管理'], ['contests', '比赛管理'],
   ['tickets', '工单管理'], ['users', '用户管理'], ['ip', '登录 IP'], ['perms', '权限分配'], ['submissions', '提交与重测'],
   ['discuss', '讨论管理'], ['audits', '题解审核'], ['sandbox', '评测与沙箱'], ['security', '安全'],
   ['snapshots', '数据快照'], ['update', '更新服务'], ['paint', '冬日绘版'], ['links', '友情链接'],
-  ['site', '站点文案'], ['sensitive', '敏感词过滤'], ['settings', '站点设置'],
+  ['docs', '文档管理'], ['site', '站点文案'], ['sensitive', '敏感词过滤'], ['settings', '站点设置'],
 ];
 
 // Page size is fixed by the server for all paged lists.
@@ -75,6 +76,8 @@ export default function Admin() {
   const [paintStatus, setPaintStatus] = useState(null);
   const [links, setLinks] = useState([]);
   const [linkForm, setLinkForm] = useState(null);
+  const [docsContent, setDocsContent] = useState(null);
+  const [annForm, setAnnForm] = useState(null);
 
   const isAdmin = me && ['admin', 'senior', 'super'].includes(me.level);
   useEffect(() => { if (isAdmin) loadTab(tab); }, [tab, isAdmin]);
@@ -108,6 +111,7 @@ export default function Admin() {
       if (t === 'ip') setIpStats(await get('/admin/ip-stats'));
       if (t === 'site') setQuotes((await get('/quotes')).quotes || []);
       if (t === 'links') setLinks((await get('/admin/links')).links || []);
+      if (t === 'docs') setDocsContent(await get('/admin/docs-content'));
       if (t === 'settings') setSettings((await get('/admin/settings')).settings || {});
       setLoaded(prev => ({ ...prev, [t]: true }));
     } catch (e) {
@@ -153,7 +157,8 @@ export default function Admin() {
 
   return <div className="admin-layout">
     <Card className="admin-tabs" tight>
-      {TABS.filter(([k]) => k !== 'paint' || me?.perms?.paint || me?.level === 'super')
+      {TABS.filter(([k]) => (k !== 'paint' || me?.perms?.paint || me?.level === 'super')
+        && (k !== 'docs' || me?.perms?.docs || me?.level === 'super'))
         .map(([k, label]) => <button key={k} className={`btn ${tab === k ? 'primary' : 'ghost'}`} style={{ width: '100%', marginBottom: 5, textAlign: 'left' }} onClick={() => setTab(k)}>{label}</button>)}
     </Card>
 
@@ -204,8 +209,8 @@ export default function Admin() {
               </select>
               <button className="btn sm" onClick={() => call(() => post(`/problems/${p.id}/lock`, { locked: !p.locked }), p.locked ? '已解锁' : '已加锁')}>
                 {p.locked ? '解锁' : '加锁'}</button>
-              <button className="btn sm danger" onClick={() => {
-                if (!window.confirm(`删除题目 P${p.id}「${p.title}」？题面与测试数据都会删除。`)) return;
+              <button className="btn sm danger" onClick={async () => {
+                if (!(await appConfirm(`删除题目 P${p.id}「${p.title}」？题面与测试数据都会删除。`, { title: '删除题目', danger: true, confirmText: '删除' }))) return;
                 call(() => del(`/problems/${p.id}`), '已删除');
               }}>删除</button>
             </div></td>
@@ -233,8 +238,8 @@ export default function Admin() {
             <td className="meta">{l.updated_at || l.created_at}</td>
             <td><div className="row wrap">
               <a className="btn sm" href={`/list/${l.id}`} target="_blank" rel="noreferrer">打开</a>
-              <button className="btn sm danger" onClick={() => {
-                if (!window.confirm(`删除题单「${l.title}」？题单里的题目不会被删除。`)) return;
+              <button className="btn sm danger" onClick={async () => {
+                if (!(await appConfirm(`删除题单「${l.title}」？题单里的题目不会被删除。`, { title: '删除题单', danger: true, confirmText: '删除' }))) return;
                 call(() => del(`/problem-lists/${l.id}`), '题单已删除');
               }}>删除</button>
             </div></td>
@@ -270,8 +275,8 @@ export default function Admin() {
                   toast(`已排队 ${r.count} 条`, 'success'); pollJob('rejudge', r.job);
                 } catch (e) { toast(e.message, 'error'); }
               }}>重测本场</button>
-              <button className="btn sm danger" onClick={() => {
-                if (!window.confirm(`删除比赛「${c.title}」？提交与榜单数据会保留但不再展示该比赛。`)) return;
+              <button className="btn sm danger" onClick={async () => {
+                if (!(await appConfirm(`删除比赛「${c.title}」？提交与榜单数据会保留但不再展示该比赛。`, { title: '删除比赛', danger: true, confirmText: '删除' }))) return;
                 call(() => del(`/contests/${c.id}`), '比赛已删除');
               }}>删除</button>
             </div></td>
@@ -386,9 +391,17 @@ export default function Admin() {
                   setPermUser(u);
                   try { setPermInfo(await get(`/admin/users/${u.uid}/perms`)); } catch (e) { toast(e.message, 'error'); }
                 }}>权限</button>}
-                {u.uid !== 1 && <button className="btn sm" onClick={() => call(async () => post(`/admin/users/${u.uid}/rename`, { username: window.prompt('新用户名', u.username) }), '已改名')}>改名</button>}
+                {u.uid !== 1 && <button className="btn sm" onClick={async () => {
+                  const name = await appPrompt('修改用户名', { text: `将 ${u.username} 的新用户名`, value: u.username, confirmText: '改名' });
+                  if (!name) return;
+                  call(() => post(`/admin/users/${u.uid}/rename`, { username: name }), '已改名');
+                }}>改名</button>}
                 {u.uid !== 1 && <button className="btn sm" onClick={() => call(() => post(`/admin/users/${u.uid}/ban`, { banned: !u.is_banned }), u.is_banned ? '已解封' : '已封禁')}>{u.is_banned ? '解封' : '封禁'}</button>}
-                {u.uid !== 1 && <button className="btn sm" onClick={() => call(() => post(`/admin/users/${u.uid}/mute`, { days: window.prompt('禁言天数（0=永久）', '7') || 0, reason: '' }), '已禁言')}>禁言</button>}
+                {u.uid !== 1 && <button className="btn sm" onClick={async () => {
+                  const days = await appPrompt('禁言', { text: '禁言天数（0=永久）', value: '7', confirmText: '禁言' });
+                  if (days === null) return;
+                  call(() => post(`/admin/users/${u.uid}/mute`, { days: days || 0, reason: '' }), '已禁言');
+                }}>禁言</button>}
               </div></td>
             </tr>)}</tbody>
           </table></div>}
@@ -426,9 +439,11 @@ export default function Admin() {
                   {i > 0 && ' / '}<UserLink uid={uid} name={names[i]} />
                 </React.Fragment>)}</td>
                 <td className="meta">{r.last_at || '—'}</td>
-                <td><button className="btn sm" onClick={() => call(
-                  () => post('/admin/ip-bans', { ip: r.ip, reason: window.prompt('封禁原因（可选）', '') || '' }),
-                  '已封禁该 IP')}>封禁</button></td>
+                <td><button className="btn sm" onClick={async () => {
+                  const reason = await appPrompt('封禁 IP', { text: `封禁 ${r.ip}，填写原因（可选）`, placeholder: '原因（可选）', confirmText: '封禁' });
+                  if (reason === null) return;
+                  call(() => post('/admin/ip-bans', { ip: r.ip, reason: reason || '' }), '已封禁该 IP');
+                }}>封禁</button></td>
               </tr>;
             })}</tbody>
           </table></div>}
@@ -491,10 +506,10 @@ export default function Admin() {
           <tbody>{discuss.posts?.map(p => <tr key={p.id}>
             <td>{p.id}</td>
             <td>{me?.perms?.discuss || me?.level === 'super' ? <select className="select" style={{ padding: '3px 6px', fontSize: 13, maxWidth: 120 }}
-              value={p.board} onChange={e => {
+              value={p.board} onChange={async e => {
                 let pid = 0;
                 if (e.target.value === 'problem') {
-                  const v = window.prompt('改为题目版：输入题目编号', p.problem_id || '');
+                  const v = await appPrompt('改为题目版', { text: '输入题目编号', confirmText: '确定' });
                   if (!v || !/^\d+$/.test(v)) return;
                   pid = Number(v);
                 }
@@ -506,7 +521,7 @@ export default function Admin() {
             <td className="row" style={{ gap: 4 }}>
               {(me?.perms?.discuss || me?.level === 'super') && <>
                 <button className="btn sm" onClick={() => call(() => post(`/discussions/${p.id}/pin`, { pinned: !p.pinned }), p.pinned ? '已撤销置顶' : '已置顶')}>{p.pinned ? '撤销置顶' : '置顶'}</button>
-                <button className="btn sm danger" onClick={() => { if (confirm('删除该讨论？')) call(() => del(`/discussions/${p.id}`), '已删除'); }}>删除</button>
+                <button className="btn sm danger" onClick={async () => { if (await appConfirm('删除该讨论？', { title: '删除讨论', danger: true, confirmText: '删除' })) call(() => del(`/discussions/${p.id}`), '已删除'); }}>删除</button>
               </>}
             </td>
           </tr>)}</tbody>
@@ -519,7 +534,11 @@ export default function Admin() {
         {!loaded.audits ? <Loading /> : audits.length ? audits.map(a => <div key={a.id} className="row" style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
           <div className="col"><Link to={`/article/${a.id}`}>{a.title}</Link><div className="meta"><UserLink uid={a.uid} name={a.username} /> · {a.created_at}</div></div>
           <button className="btn sm primary" onClick={() => call(() => post(`/articles/${a.id}/audit`, { approve: true }), '已通过')}>通过</button>
-          <button className="btn sm" onClick={() => call(() => post(`/articles/${a.id}/audit`, { approve: false, note: window.prompt('驳回理由', '') || '' }), '已驳回')}>驳回</button>
+          <button className="btn sm" onClick={async () => {
+            const note = await appPrompt('驳回题解', { text: '填写驳回理由（可选）', placeholder: '理由（可选）', confirmText: '驳回' });
+            if (note === null) return;
+            call(() => post(`/articles/${a.id}/audit`, { approve: false, note: note || '' }), '已驳回');
+          }}>驳回</button>
         </div>) : <Empty text="没有待审题解" />}
       </Card>}
 
@@ -627,8 +646,8 @@ export default function Admin() {
                   })}>启用画板</button>
                 : <button className="btn" onClick={() => call(() => post('/admin/paint/disable', {}), '画板已关闭（数据已保留）')}>关闭画板</button>}
               <button className="btn sm" onClick={() => call(() => get('/admin/paint/status').then(setPaintStatus), '状态已刷新')}>刷新状态</button>
-              <button className="btn danger" onClick={() => {
-                if (!confirm('确定清零画板数据库？这会删除全部绘画与 Token 并重新初始化默认图案，此操作不可撤销！')) return;
+              <button className="btn danger" onClick={async () => {
+                if (!(await appConfirm('确定清零画板数据库？这会删除全部绘画与 Token 并重新初始化默认图案，此操作不可撤销！', { title: '清零画板数据库', danger: true, confirmText: '清零' }))) return;
                 call(async () => {
                   const r = await post('/admin/paint/reset', {});
                   toast(`数据库已清零${r.restarted ? '并重启画板' : ''}`);
@@ -679,8 +698,8 @@ export default function Admin() {
             <td>{q.text}</td>
             <td className="meta">{q.author || '—'}</td>
             <td className="meta">{q.created_at || '—'}</td>
-            <td><button className="btn sm danger" onClick={() => {
-              if (!window.confirm('删除这条名言？')) return;
+            <td><button className="btn sm danger" onClick={async () => {
+              if (!(await appConfirm('删除这条名言？', { title: '删除名言', danger: true, confirmText: '删除' }))) return;
               call(() => del(`/quotes/${q.id}`), '已删除');
             }}>删除</button></td>
           </tr>)}</tbody>
@@ -729,6 +748,37 @@ export default function Admin() {
           {loaded.links && !links.length && <Empty text="暂无友情链接" />}
         </Card>
       </>}
+
+      {tab === 'docs' && docsContent && <>
+        <Card title="本站公告" extra={<button className="btn sm primary" onClick={() => setAnnForm({ text: '', url: '' })}>新增公告</button>}>
+          <div className="meta" style={{ marginBottom: 10 }}>显示在首页卡片「本站公告」栏，按顺序一行一条；每条为一段文字加一个可选链接。</div>
+          {docsContent.announcements.length ? <div className="table-wrap"><table className="tbl">
+            <thead><tr><th style={{ width: 60 }}>顺序</th><th>文字</th><th>链接</th><th style={{ width: 160 }}>操作</th></tr></thead>
+            <tbody>{docsContent.announcements.map((a, i) => <tr key={i}>
+              <td className="num">{i + 1}</td>
+              <td>{a.text}</td>
+              <td>{a.url ? <a href={a.url} target={a.url.startsWith('/') ? undefined : '_blank'} rel="noreferrer">{a.url}</a> : <span className="meta">无链接</span>}</td>
+              <td><div className="row wrap" style={{ gap: 6 }}>
+                <button className="btn sm" onClick={() => setAnnForm({ ...a, index: i })}>编辑</button>
+                <button className="btn sm danger" onClick={() => call(async () => {
+                  await post('/admin/docs-content', { announcements: docsContent.announcements.filter((_, x) => x !== i) });
+                }, '公告已删除')}>删除</button>
+              </div></td>
+            </tr>)}</tbody>
+          </table></div> : <Empty text="暂无公告" />}
+        </Card>
+
+        <Card title="底栏静态页">
+          <p className="meta" style={{ marginTop: 0 }}>支持 Markdown。留空时该页面会提示「还没有内容」。</p>
+          {[['doc_help', '帮助中心（/help）'], ['doc_terms', '用户协议（/terms）'], ['doc_privacy', '隐私政策（/privacy）']].map(([k, label]) => (
+            <label className="field" key={k}><span>{label}</span>
+              <textarea className="input" rows={5} value={docsContent.docs[k] || ''}
+                onChange={e => setDocsContent(s => ({ ...s, docs: { ...s.docs, [k]: e.target.value } }))} />
+            </label>
+          ))}
+          <button className="btn primary" onClick={() => call(() => post('/admin/docs-content', docsContent.docs), '静态页已保存')}>保存静态页</button>
+        </Card>
+      </>}
       {tab === 'sensitive' && <Card title="敏感词过滤" extra={<button className="btn sm" onClick={() => loadTab('sensitive')}>刷新</button>}>
         <p className="meta" style={{ marginTop: 0 }}>
           用于所有<strong>公开内容</strong>：题目题面、题解/专栏、讨论与回复、题单与备注、比赛、团队、投票选项、昵称/个人简介、附件备注等；
@@ -759,16 +809,6 @@ export default function Admin() {
             <option value="1">开放注册</option><option value="0">关闭注册</option>
           </select></label>
 
-        <div className="divider" />
-        <h3 style={{ marginTop: 0 }}>底栏静态页</h3>
-        <p className="meta">支持 Markdown。留空时该页面会提示「还没有内容」。</p>
-        {[['doc_help', '帮助中心（/help）'], ['doc_terms', '用户协议（/terms）'], ['doc_privacy', '隐私政策（/privacy）']].map(([k, label]) => (
-          <label className="field" key={k}><span>{label}</span>
-            <textarea className="input" rows={5} value={settings[k] || ''}
-              onChange={e => setSettings(s => ({ ...s, [k]: e.target.value }))} />
-          </label>
-        ))}
-
         <button className="btn primary" onClick={() => call(() => post('/admin/settings', settings), '设置已保存')}>保存设置</button>
 
         <div className="divider" />
@@ -785,7 +825,7 @@ export default function Admin() {
       </>}
     </div>
 
-    {permUser && permInfo && <Modal title={<span>权限分配 · <span className={`uc-${permUser.name_class || 'gray'}`}>{permUser.username}</span></span>} onClose={() => { setPermUser(null); setPermInfo(null); }} width={640}>
+    {permUser && permInfo && <Modal title={<span>权限分配 · <span className={`uc-${permUser.name_class || 'gray'}`}>{permUser.username}<UserTag value={permUser.tag} /></span></span>} onClose={() => { setPermUser(null); setPermInfo(null); }} width={640}>
       <div className="meta" style={{ marginBottom: 10 }}>勾选即授予对应管理权限；带锁的项目只有超管能改。超级管理员拥有全部权限。</div>
       <div className="grid cols-2">
         {permDefs.sort((a, b) => a.bit - b.bit).map(p => <label key={p.key} className="row" title={p.desc} style={{ opacity: p.super_only && !permInfo.superuser && me?.level !== 'super' ? .55 : 1 }}>
@@ -829,6 +869,28 @@ export default function Admin() {
           setLinkForm(null);
           setSite(await get('/site'));
         }, '友情链接已保存')}>保存</button>
+      </div>
+    </Modal>}
+
+    {annForm && <Modal title={annForm.index !== undefined ? '编辑公告' : '新增公告'} onClose={() => setAnnForm(null)}>
+      <label className="field"><span>公告文字</span>
+        <input className="input" maxLength={120} placeholder="例如：冬季赛正在报名" value={annForm.text} onChange={e => setAnnForm(f => ({ ...f, text: e.target.value }))} />
+      </label>
+      <label className="field"><span>链接（可选，站内路径或 http/https）</span>
+        <input className="input" placeholder="https://example.com 或 /contests" maxLength={1000} value={annForm.url} onChange={e => setAnnForm(f => ({ ...f, url: e.target.value }))} />
+      </label>
+      <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
+        <button className="btn" onClick={() => setAnnForm(null)}>取消</button>
+        <button className="btn primary" disabled={!annForm.text.trim()} onClick={() => call(async () => {
+          const text = String(annForm.text || '').trim();
+          const url = String(annForm.url || '').trim();
+          if (url && !/^https?:\/\/\S+$/i.test(url) && !url.startsWith('/')) throw new Error('链接需以 http://、https:// 开头或为站内路径（/ 开头）');
+          const list = [...docsContent.announcements];
+          const item = { text, url };
+          if (annForm.index !== undefined) list[annForm.index] = item; else list.push(item);
+          await post('/admin/docs-content', { announcements: list });
+          setAnnForm(null);
+        }, '公告已保存')}>保存</button>
       </div>
     </Modal>}
   </div>;

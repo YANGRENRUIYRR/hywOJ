@@ -16,11 +16,13 @@
     "@uiw/react-codemirror": "^4.23.10",
     "dompurify": "^3.2.4",
     "framer-motion": "^12.4.7",
+    "highlight.js": "^11.13.0",
     "katex": "^0.16.21",
     "marked": "^15.0.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router-dom": "^7.3.0"
+    "react-router-dom": "^7.3.0",
+    "sweetalert2": "^11.26.28"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",

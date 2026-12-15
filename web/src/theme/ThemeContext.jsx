@@ -125,6 +125,8 @@ export function ThemeProvider({ children }) {
 
   const value = useMemo(() => ({
     preset, mode, scheme, systemDark,
+    // 当前预设的代码高亮主题（'light' | 'dark'），IDE 编辑器据此选择配色。
+    codeTheme: THEME_PRESETS[preset][scheme]?.codeTheme || 'dark',
     setPreset: (name) => setSelection(s => ({ ...s, preset: normalizePreset(name) })),
     setMode: (m) => setSelection(s => ({ ...s, mode: normalizeMode(m) })),
     presets: THEME_PRESETS,

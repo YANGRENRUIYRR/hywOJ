@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { get, post, put, del } from '../api.js';
 import { useApp } from '../context.jsx';
 import { Card, Empty, MdEditor, LoadError } from '../components/Common.jsx';
+import { appConfirm } from '../alert.js';
 
 const fmt = n => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} B`;
 
@@ -117,7 +118,7 @@ export default function ProblemCases() {
             <a className="btn sm" href={`/api/problems/${pid}/data/${c.seq}/in`}>下载 in</a>
             <a className="btn sm" href={`/api/problems/${pid}/data/${c.seq}/out`}>下载 out</a>
             <button className="btn sm danger" onClick={async () => {
-              if (!confirm(`删除测试点 #${c.seq + 1}？`)) return;
+              if (!(await appConfirm(`删除测试点 #${c.seq + 1}？`, { title: '删除测试点', danger: true, confirmText: '删除' }))) return;
               try { await del(`/problems/${pid}/cases/${c.seq}`); toast('已删除', 'success'); load(); }
               catch (e) { toast(e.message, 'error'); }
             }}>删除</button>

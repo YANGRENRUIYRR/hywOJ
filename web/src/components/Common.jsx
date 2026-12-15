@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { useApp } from '../context.jsx';
+import { appConfirm } from '../alert.js';
 import { difficultyOf } from '../difficulty.js';
 import defaultAvatarUrl from '../assets/default-avatar.png';
 
@@ -112,27 +113,39 @@ function flushUserMeta() {
   userMetaPending.clear();
   if (!ids.length) return;
   const fill = (id, meta) => { if (!userMetaCache.has(id)) userMetaCache.set(id, meta); };
+  const blank = { avatar: '', name_class: 'gray', tag: '' };
   fetch(`/api/avatars?uids=${ids.slice(0, 200).join(',')}`, { credentials: 'same-origin' })
     .then(r => r.ok ? r.json() : { users: [] })
     .then(d => {
       for (const u of d.users || []) {
-        userMetaCache.set(Number(u.uid), { avatar: u.avatar || '', name_class: u.name_class || 'gray' });
+        userMetaCache.set(Number(u.uid), { avatar: u.avatar || '', name_class: u.name_class || 'gray', tag: u.tag || '' });
       }
-      for (const id of ids) fill(id, { avatar: '', name_class: 'gray' });
+      for (const id of ids) fill(id, blank);
     })
-    .catch(() => { for (const id of ids) fill(id, { avatar: '', name_class: 'gray' }); })
+    .catch(() => { for (const id of ids) fill(id, blank); })
     .finally(() => { for (const fn of userMetaWaiters) fn(); });
+}
+
+// 修改资料后立即同步用户名/头像/标签缓存，避免当前页面显示旧值。
+export function updateUserMeta(uid, patch) {
+  const id = Number(uid) || 0;
+  if (!id) return;
+  const prev = userMetaCache.get(id) || { avatar: '', name_class: 'gray', tag: '' };
+  userMetaCache.set(id, { ...prev, ...patch });
+  for (const fn of userMetaWaiters) fn();
 }
 
 function useUserMeta(uid) {
   const [, force] = useState(0);
   const id = Number(uid) || 0;
   useEffect(() => {
-    if (!id || userMetaCache.has(id)) return undefined;
+    if (!id) return undefined;
     const fn = () => force(v => v + 1);
     userMetaWaiters.add(fn);
-    userMetaPending.add(id);
-    if (!userMetaTimer) userMetaTimer = setTimeout(flushUserMeta, 0);
+    if (!userMetaCache.has(id)) {
+      userMetaPending.add(id);
+      if (!userMetaTimer) userMetaTimer = setTimeout(flushUserMeta, 0);
+    }
     return () => { userMetaWaiters.delete(fn); };
   }, [id]);
   return id ? userMetaCache.get(id) : null;
@@ -154,10 +167,22 @@ export function Avatar({ src = '', name = '', size = 32, className = '' }) {
 }
 
 // 只渲染带估值颜色的用户名（不带头像、不带链接），用于会话标题/列表等自定义布局。
+// 仅头像版本：与 UserLink 共用同一份 uid→头像/用户名颜色缓存。
+export function UserAvatar({ uid, name = '', size = 32, className = '' }) {
+  const meta = useUserMeta(uid);
+  return <Avatar src={meta?.avatar || ''} name={name} size={size} className={className} />;
+}
+
+export function UserTag({ value, className = '' }) {
+  if (!value) return null;
+  return <span className={`uc-tag${className ? ` ${className}` : ''}`}>{value}</span>;
+}
+
 export function UserName({ uid, name, className = '', style }) {
   const meta = useUserMeta(uid);
   return <span className={`uc-${meta?.name_class || 'gray'}${className ? ` ${className}` : ''}`} style={style}>
     {name || (uid ? `UID ${uid}` : '—')}
+    <UserTag value={meta?.tag} />
   </span>;
 }
 
@@ -166,11 +191,11 @@ export function UserLink({ uid, name, nickname, avatar = '', className = '', siz
   const meta = useUserMeta(uid);
   if (!uid) return <span className={`uc-${meta?.name_class || 'gray'}${className ? ` ${className}` : ''}`}>{label}</span>;
   const cls = `uc-${meta?.name_class || 'gray'}`;
-  if (plain) return <Link className={className} to={`/user/${uid}`}><span className={cls}>{label}</span></Link>;
+  if (plain) return <Link className={className} to={`/user/${uid}`}><span className={cls}>{label}<UserTag value={meta?.tag} /></span></Link>;
   return (
     <Link className={`ulink${className ? ` ${className}` : ''}`} to={`/user/${uid}`}>
       <Avatar src={avatar || meta?.avatar || ''} name={label} size={size} />
-      <span className={cls}>{label}</span>
+      <span className={cls}>{label}<UserTag value={meta?.tag} /></span>
     </Link>
   );
 }
@@ -285,10 +310,11 @@ export function MdEditor({ value = '', onChange, rows = 8, placeholder = '支持
 
 export function useConfirm() {
   const { toast } = useApp();
-  return (msg, fn) => {
-    if (window.confirm(msg)) {
-      try { const r = fn(); if (r && typeof r.then === 'function') r.catch(e => toast(e.message, 'error')); }
-      catch (e) { toast(e.message, 'error'); }
-    }
+  // SweetAlert 确认对话框替代浏览器原生 confirm；fn 可以是同步或异步。
+  return async (msg, fn, opts) => {
+    const ok = await appConfirm(msg, opts);
+    if (!ok) return;
+    try { const r = fn(); if (r && typeof r.then === 'function') r.catch(e => toast(e.message, 'error')); }
+    catch (e) { toast(e.message, 'error'); }
   };
 }

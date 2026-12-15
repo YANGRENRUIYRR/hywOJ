@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import CodeMirror from '@uiw/react-codemirror';
 import { material } from '@uiw/codemirror-theme-material';
+import { materialLight } from '../theme/codeEditor.js';
+import { useTheme } from '../theme/ThemeContext.jsx';
 import { cpp } from '@codemirror/lang-cpp';
 import { python } from '@codemirror/lang-python';
 import { get, post, del, put } from '../api.js';
@@ -18,6 +20,7 @@ const TEMPLATES = {
 export default function Problem({ ide = false }) {
   const { pid } = useParams();
   const { me, toast } = useApp();
+  const { codeTheme } = useTheme();
   const nav = useNavigate();
   const confirm = useConfirm();
   const [p, setP] = useState(null);
@@ -193,7 +196,7 @@ export default function Problem({ ide = false }) {
         <button className="btn" onClick={runTest} disabled={busy}>用样例 1 自测</button>
         <span className="meta">括号自动配对 · 支持语法高亮</span>
       </div>
-      <CodeMirror value={code} height="440px" extensions={extensions} theme={material} onChange={setCode} basicSetup={{ foldGutter: true, autocompletion: true, bracketMatching: true, closeBrackets: true, highlightActiveLine: true, lineNumbers: true }} />
+      <CodeMirror value={code} height="440px" extensions={extensions} theme={codeTheme === 'dark' ? material : materialLight} onChange={setCode} basicSetup={{ foldGutter: true, autocompletion: true, bracketMatching: true, closeBrackets: true, highlightActiveLine: true, lineNumbers: true }} />
       {console && <div className="console">{console}</div>}
     </Card>
   </div>;

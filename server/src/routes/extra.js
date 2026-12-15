@@ -58,8 +58,8 @@ export function registerExtraRoutes(r) {
     const ids = String(ctx.query.uids || '').split(',')
       .map(x => Number(x)).filter(n => Number.isInteger(n) && n > 0).slice(0, 200);
     if (!ids.length) return ok({ users: [] });
-    const rows = db.prepare(`SELECT uid,avatar,is_cheater,is_admin,is_senior,perm_mask,guzhi FROM users WHERE uid IN (${ids.map(() => '?').join(',')})`).all(...ids);
-    return ok({ users: rows.map(r => ({ uid: r.uid, avatar: r.avatar || '', name_class: userNameClass(r) })) });
+    const rows = db.prepare(`SELECT uid,avatar,is_cheater,is_admin,is_senior,perm_mask,guzhi,tag FROM users WHERE uid IN (${ids.map(() => '?').join(',')})`).all(...ids);
+    return ok({ users: rows.map(r => ({ uid: r.uid, avatar: r.avatar || '', name_class: userNameClass(r), tag: userLevel(r) !== 'user' ? (r.tag || '') : '' })) });
   });
 
   // 底栏静态页文案（帮助中心 / 用户协议 / 隐私政策），超管在站点设置里维护。

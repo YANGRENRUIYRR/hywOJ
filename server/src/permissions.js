@@ -17,6 +17,7 @@ export const PERMISSIONS = [
   { key: 'grant', bit: 1 << 9, name: '分配权限', desc: '给用户分配普通管理权限' },
   { key: 'senior', bit: 1 << 10, name: '高级管理', desc: '管理链加权、导入数据与彻底删号（仅超管可授）' },
   { key: 'paint', bit: 1 << 11, name: '绘版管理', desc: '冬日绘版开关、无冷却绘制、清零与 Access Key 管理' },
+  { key: 'docs', bit: 1 << 12, name: '文档管理', desc: '编辑底栏静态页（帮助/协议/隐私）与本站公告' },
 ];
 
 export const PERM_BITS = Object.fromEntries(PERMISSIONS.map(p => [p.key, p.bit]));

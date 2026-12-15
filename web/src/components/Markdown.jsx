@@ -1,12 +1,32 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { marked } from 'marked';
 import katex from 'katex';
 import DOMPurify from 'dompurify';
+import hljs from 'highlight.js/lib/common';
 import 'katex/dist/katex.min.css';
+import { get } from '../api.js';
 import { DIFFICULTY_LEVELS, difficultyByLevel } from '../difficulty.js';
 
 marked.setOptions({ gfm: true, breaks: true });
+
+// 代码块高亮：marked v15 的 renderer 收到的是原始 token，hljs.highlight 的输出
+// 已转义；未识别语言的块用 highlightAuto 兜底，全部失败则退回纯转义文本。
+marked.use({
+  renderer: {
+    code(token) {
+      const text = String(token?.text ?? '');
+      const lang = String(token?.lang || '').trim().split(/\s+/)[0].toLowerCase();
+      let html = '';
+      try {
+        if (lang && hljs.getLanguage(lang)) html = hljs.highlight(text, { language: lang, ignoreIllegals: true }).value;
+        else if (text.length <= 20000) html = hljs.highlightAuto(text).value;
+      } catch { html = ''; }
+      if (!html) html = escapeHtml(text);
+      const cls = `hljs${lang && hljs.getLanguage(lang) ? ` language-${lang}` : ''}`;
+      return `<pre><code class="${cls}">${html}</code></pre>`;
+    },
+  },
+});
 
 function renderMath(html) {
   return html.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => {
@@ -53,6 +73,10 @@ function levelClass(u) {
 }
 
 function quickKey(type, id) { return `${type}:${id}`; }
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
 
 // 只在不处于代码块/行内代码里的片段上做替换，避免把示例代码改坏。
 function mapOutsideCode(text, fn) {
@@ -193,7 +217,8 @@ export function Markdown({ text = '', className = '', mentions = false, quickLin
       out = out.replace(/@?<a href="\/user\/(\d+)">([^<]*)<\/a>/g, (full, uid, label) => {
         const hit = [...users.values()].find(u => String(u.uid) === uid);
         const cls = hit ? levelClass(hit) : 'uc-gray';
-        return `<a class="mention ${cls}" href="/user/${uid}">@${label}</a>`;
+        const tag = hit?.tag ? `<span class="uc-tag">${escapeHtml(hit.tag)}</span>` : '';
+        return `<a class="mention ${cls}" href="/user/${uid}">@${label}${tag}</a>`;
       });
     }
     return out;
@@ -202,14 +227,64 @@ export function Markdown({ text = '', className = '', mentions = false, quickLin
   return <div className={`md ${className}`} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-// Article list preview: long text fades out at the cut and offers a "read more" link.
+// Full texts fetched for in-place expansion, shared across list items.
+const fullArticleCache = new Map();
+
+// Article list preview: long text fades out at the cut and offers a "read full
+// article" button that expands the whole content in place (no navigation).
 export function ArticleExcerpt({ id, text = '', preview = false }) {
   const raw = String(text || '');
-  const body = preview ? raw : raw.slice(0, 320);
   const truncated = raw.length > 320;
-  return <div className="desc article-excerpt">
+  const [expanded, setExpanded] = useState(false);
+  const [full, setFull] = useState(() => fullArticleCache.get(id) ?? '');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [clipped, setClipped] = useState(false);
+  const boxRef = useRef(null);
+
+  const body = expanded ? (full || raw) : (preview ? raw : raw.slice(0, 320));
+
+  // Detect whether the collapsed preview is visually folded. Plain-text length
+  // is not enough: short articles with code blocks / math still render tall.
+  useEffect(() => {
+    if (expanded) { setClipped(false); return undefined; }
+    const el = boxRef.current;
+    if (!el) return undefined;
+    const check = () => setClipped(el.scrollHeight > el.clientHeight + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    window.addEventListener('resize', check);
+    return () => { ro.disconnect(); window.removeEventListener('resize', check); };
+  }, [expanded, body, text]);
+
+  async function toggle() {
+    if (expanded) { setExpanded(false); return; }
+    if (fullArticleCache.has(id)) { setFull(fullArticleCache.get(id)); setExpanded(true); return; }
+    setLoading(true); setError('');
+    try {
+      const d = await get(`/articles/${id}?raw=1`);
+      const content = String(d.article?.content || '');
+      fullArticleCache.set(id, content);
+      setFull(content);
+      setExpanded(true);
+    } catch (e) {
+      setError(e.message || '加载失败，请稍后重试');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const showMore = truncated || clipped;
+
+  return <div ref={boxRef} className={`desc article-excerpt${expanded ? ' expanded' : ''}`}>
     <Markdown text={body} />
-    {truncated && <Link className="article-more" to={`/article/${id}`}>↓ 查看完整文章</Link>}
+    {showMore && (
+      <button type="button" className="article-more" onClick={toggle} disabled={loading}>
+        {loading ? '加载中…' : expanded ? '收起全文 ∧' : '查看完整文章 ∨'}
+      </button>
+    )}
+    {error && <div className="meta article-more-error">{error}</div>}
   </div>;
 }
 

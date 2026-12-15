@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTheme } from './ThemeContext.jsx';
 
 const MODES = [
@@ -21,7 +22,8 @@ export default function ThemeSwitcher() {
         title={`界面主题（当前：${presetLabel} · ${modeLabel}）`} aria-label={`界面主题，当前 ${presetLabel} · ${modeLabel}`}>
         <i className="fa-solid fa-palette" />
       </button>
-      {open && (
+      {/* 顶栏带 backdrop-filter 会拦截内部 fixed 元素定位，弹窗需 Portal 到 body */}
+      {open && createPortal(
         <div className="modal-mask" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
           <div className="modal theme-modal">
             <div className="card-head">
@@ -61,7 +63,8 @@ export default function ThemeSwitcher() {
             </div>
             <p className="muted theme-note">主题偏好会保存在本机浏览器中，下次访问自动生效。</p>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

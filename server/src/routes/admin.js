@@ -128,6 +128,46 @@ export function registerAdminRoutes(r) {
     return ok({ ok: true });
   });
 
+  // ---------- 文档管理：底栏静态页 + 本站公告 ----------
+  function announcementsInput(list) {
+    if (!Array.isArray(list)) fail('公告格式不正确');
+    if (list.length > 50) fail('公告最多 50 条');
+    return list.map(item => {
+      const text = String(item?.text || '').trim().slice(0, 120);
+      const url = String(item?.url || '').trim().slice(0, 1000);
+      if (!text) fail('公告文字不能为空');
+      if (url && !/^https?:\/\/\S+$/i.test(url) && !url.startsWith('/')) fail('公告链接需以 http:// 或 https:// 开头，或为站内路径（/ 开头）');
+      return { text, url };
+    });
+  }
+
+  r.get('/api/admin/docs-content', ctx => {
+    needPerm(ctx, 'docs');
+    let announcements = [];
+    try { announcements = JSON.parse(setting('site_announcements', '[]') || '[]'); } catch { announcements = []; }
+    if (!Array.isArray(announcements)) announcements = [];
+    return ok({
+      docs: {
+        doc_help: setting('doc_help', ''),
+        doc_terms: setting('doc_terms', ''),
+        doc_privacy: setting('doc_privacy', ''),
+      },
+      announcements,
+    });
+  });
+
+  r.post('/api/admin/docs-content', ctx => {
+    needPerm(ctx, 'docs');
+    const b = ctx.body || {};
+    for (const k of ['doc_help', 'doc_terms', 'doc_privacy']) {
+      if (b[k] !== undefined) setSetting(k, String(b[k]).slice(0, 20000));
+    }
+    if (b.announcements !== undefined) {
+      setSetting('site_announcements', JSON.stringify(announcementsInput(b.announcements)));
+    }
+    return ok({ ok: true });
+  });
+
   // 管理员列表额外带上「最后一次登录 IP」，方便在用户表格里直接核对。
   r.get('/api/admin/users', ctx => {
     needPerm(ctx, 'ticket');

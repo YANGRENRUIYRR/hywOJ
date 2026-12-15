@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
 import { Routes, Route, Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { toast } from './alert.js';
 import { get, post } from './api.js';
 import { startWebSocket, stopWebSocket, onSocketMessage, onSocketReady } from './ws.js';
 import { AppContext, useApp } from './context.jsx';
-import { Avatar } from './components/Common.jsx';
+import { Avatar, UserTag } from './components/Common.jsx';
 import IsolineField from './components/IsolineField.jsx';
 import { ThemeProvider } from './theme/ThemeContext.jsx';
 import ThemeSwitcher from './theme/ThemeSwitcher.jsx';
@@ -270,6 +270,7 @@ function Topbar({ collapsed, onToggleNav }) {
                 onClick={() => setMenuOpen(o => !o)} aria-haspopup="menu" aria-expanded={menuOpen}>
                 <Avatar src={me.avatar} name={me.username} size={22} />
                 <span className={`topbar-username uc-${me.name_class || 'gray'}`}>{me.username || '我的账号'}</span>
+                <UserTag value={me.tag} />
                 <i className="fa-solid fa-caret-down" aria-hidden="true" />
               </button>
               {menuOpen && (
@@ -315,21 +316,6 @@ function Topbar({ collapsed, onToggleNav }) {
   );
 }
 
-function Toasts({ toasts, remove }) {
-  return (
-    <div className="toast-wrap">
-      <AnimatePresence>
-        {toasts.map(t => (
-          <motion.div key={t.id} className={`toast ${t.type || ''}`}
-            initial={{ opacity: 0, x: 60, scale: .95 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 40, scale: .95 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-            onClick={() => remove(t.id)}>{t.text}</motion.div>
-        ))}
-      </AnimatePresence>
-    </div>
-  );
-}
-
 function PageFallback() {
   return <div className="empty"><div className="icon">◌</div>正在加载…</div>;
 }
@@ -351,7 +337,6 @@ export default function App() {
   const [me, setMe] = useState(null);
   const [site, setSite] = useState(null);
   const [ready, setReady] = useState(false);
-  const [toasts, setToasts] = useState([]);
   const [fieldIntensity, setFieldIntensity] = useState(FIELD_INTENSITY.idle);
   const loc = useLocation();
   const navigate = useNavigate();
@@ -365,21 +350,17 @@ export default function App() {
 
   // Keep callback identities stable: consumers put toast/refresh in effect
   // dependencies, and a fresh function on every render would tear down and
-  // rebuild their effects (e.g. a toast inside the paint cooldown handler
-  // would reconnect the paint socket and reload the whole board).
-  const toast = useCallback((text, type = '') => {
-    const id = Math.random().toString(36).slice(2);
-    setToasts(ts => [...ts, { id, text, type }]);
-    setTimeout(() => setToasts(ts => ts.filter(x => x.id !== id)), 3600);
-  }, []);
+  // rebuild their effects. The implementation delegates to the site-wide
+  // SweetAlert wrapper (alert.js), which renders small top-right popups.
+  const showToast = useCallback((text, type = '') => { toast(text, type); }, []);
 
   const refresh = useCallback(async () => {
     try {
       const [s, m] = await Promise.all([get('/site'), get('/me')]);
       setSite(s); setMe(m.me);
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { showToast(e.message, 'error'); }
     finally { setReady(true); }
-  }, [toast]);
+  }, [showToast]);
 
   useEffect(() => { refresh(); }, []);
 
@@ -501,9 +482,9 @@ export default function App() {
   }, [loc, displayLoc.key]);
 
   const ctx = useMemo(() => ({
-    me, setMe, site, setSite, refresh, toast, navigate,
+    me, setMe, site, setSite, refresh, toast: showToast, navigate,
     setFieldIntensity, fieldIntensity, FIELD_INTENSITY,
-  }), [me, site, refresh, toast, navigate, fieldIntensity]);
+  }), [me, site, refresh, showToast, navigate, fieldIntensity]);
 
   if (!ready) return <ThemeProvider><div className="app-shell"><div className="empty"><div className="icon">◌</div>正在加载…</div></div></ThemeProvider>;
 
@@ -598,7 +579,7 @@ export default function App() {
             <div className="footer-bottom">hywOJ v3 · Node.js + React SPA · MIT License</div>
           </footer>
         </div>
-        <Toasts toasts={toasts} remove={id => setToasts(ts => ts.filter(x => x.id !== id))} />
+
       </div>
     </AppContext.Provider>
     </ThemeProvider>

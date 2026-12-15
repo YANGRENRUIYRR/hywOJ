@@ -5,6 +5,7 @@ import { useApp } from '../context.jsx';
 import { Card, UserLink, Modal, MdEditor, Pager, LoadError } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 import { ticketKindLabel, ticketStatusInfo, isTicketClosed } from '../tickets.js';
+import { appConfirm } from '../alert.js';
 
 export default function Ticket() {
   const { id } = useParams();
@@ -29,7 +30,7 @@ export default function Ticket() {
     catch (e) { toast(e.message, 'error'); }
   }
   async function unlinkChild(cid) {
-    if (!confirm('解除该子工单关联？')) return;
+    if (!(await appConfirm('解除该子工单关联？', { title: '解除关联', confirmText: '解除' }))) return;
     try { await post(`/tickets/${id}/unlink-child`, { child_id: cid }); toast('已解除关联', 'success'); load(); }
     catch (e) { toast(e.message, 'error'); }
   }

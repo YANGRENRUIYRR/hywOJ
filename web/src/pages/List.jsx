@@ -4,6 +4,7 @@ import { get, post, put, del } from '../api.js';
 import { useApp } from '../context.jsx';
 import { Card, Modal, Empty, LoadError, DifficultyTag, TagPill, UserLink } from '../components/Common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
+import { appConfirm } from '../alert.js';
 
 // List detail (/list/<id>): the owner can add/remove problems, reorder them,
 // and edit the title, description, and visibility.
@@ -51,7 +52,7 @@ export default function List() {
   }
 
   async function removeItem(pid, title) {
-    if (!window.confirm(`从题单移除「${title || '#' + pid}」？题目本身不会被删除。`)) return;
+    if (!(await appConfirm(`从题单移除「${title || '#' + pid}」？题目本身不会被删除。`, { title: '移除题目', danger: true, confirmText: '移除' }))) return;
     try { await del(`/problem-lists/${list.id}/items/${pid}`); toast('已移除', 'success'); load(); }
     catch (e) { toast(e.message, 'error'); }
   }
@@ -73,7 +74,7 @@ export default function List() {
   }
 
   async function removeList() {
-    if (!window.confirm(`删除题单「${list.title}」？题单内的题目不会被删除。`)) return;
+    if (!(await appConfirm(`删除题单「${list.title}」？题单内的题目不会被删除。`, { title: '删除题单', danger: true, confirmText: '删除' }))) return;
     try { await del(`/problem-lists/${list.id}`); toast('题单已删除', 'success'); nav('/lists'); }
     catch (e) { toast(e.message, 'error'); }
   }

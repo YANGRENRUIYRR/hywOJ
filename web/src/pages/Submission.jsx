@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { get, del } from '../api.js';
 import { useApp } from '../context.jsx';
 import { Card, StatusTag, UserLink, Empty, LoadError } from '../components/Common.jsx';
+import { appConfirm } from '../alert.js';
 
 export default function Submission() {
   const { sid } = useParams();
@@ -31,7 +31,7 @@ export default function Submission() {
       <StatusTag value={s.status} />
       {s.hacked ? <span className="tag red">已被 Hack</span> : null}
       {me?.perms?.submit && <button className="btn sm danger" onClick={async () => {
-        if (!confirm(`删除提交 #${s.id}？记录与代码目录都会被清除，不可恢复。`)) return;
+        if (!(await appConfirm(`删除提交 #${s.id}？记录与代码目录都会被清除，不可恢复。`, { title: '删除提交', danger: true, confirmText: '删除' }))) return;
         try { await del(`/admin/submissions/${s.id}`); toast('提交已删除', 'success'); location.href = '/submissions'; }
         catch (e) { toast(e.message, 'error'); }
       }}>删除此提交</button>}
@@ -50,14 +50,14 @@ export default function Submission() {
     {results.length > 0 && <Card title={`测试点详情（${results.length} 个）`}>
       <div className="grid cols-4">
         {results.map((r, i) => (
-          <motion.div key={i} className="card tight" style={{ margin: 0 }} whileHover={{ y: -2 }}>
+          <div key={i} className="card tight" style={{ margin: 0 }}>
             <div className="row" style={{ justifyContent: 'space-between' }}>
               <b>测试点 {r.case}</b><StatusTag value={r.status} />
             </div>
             <div className="meta">{r.runtime}ms · {r.memory ? Math.round(r.memory / 1024) + ' KB' : '—'}</div>
             {r.stderr && <div className="meta" style={{ color: 'var(--danger)' }}>{r.stderr.slice(0, 100)}</div>}
             {r.got !== undefined && <div className="meta">输出不符，请检查边界条件</div>}
-          </motion.div>
+          </div>
         ))}
       </div>
     </Card>}
