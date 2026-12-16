@@ -33,6 +33,11 @@ test('gate page is Cloudflare-style, self-hosts assets and relabels ray id', () 
   assert.match(html, /\/cap-api\/site_123\//);
   assert.match(html, /\/api\/cap\/verify/);
   assert.match(html, /正在检查您的浏览器/);
+  // The challenge owns the whole viewport: full-height stage, pinned footer,
+  // and an outage auto-reloads so the server can fail open.
+  assert.match(html, /min-height:100vh/);
+  assert.match(html, /class="foot"/);
+  assert.match(html, /location\.reload\(\)/);
 });
 
 test('exempt paths never trigger the gate', () => {

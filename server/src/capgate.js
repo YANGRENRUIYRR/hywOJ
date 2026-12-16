@@ -9,12 +9,16 @@ const PASS_TTL_MS = 60 * 60 * 1000;
 const PROBE_TIMEOUT_MS = 2500;
 const PROXY_TIMEOUT_MS = 10000;
 const HEALTH_CACHE_MS = 30000;
+// Gate decisions use a much shorter cache so an outage opens the site within
+// ~2 seconds instead of the admin 30-second probe cache.
+const GATE_CACHE_MS = 2000;
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
 
 const EXEMPT_EXACT = new Set(['/health', '/healthz', '/favicon.ico', '/robots.txt']);
 const EXEMPT_PREFIX = ['/cap-api/', '/api/cap/', '/static/cap/'];
 
 let healthCache = { at: 0, ok: false, detail: '尚未检测' };
+let gateHealth = { at: 0, ok: true, detail: '尚未检测' };
 let warnedAt = 0;
 
 export function capConfig() {
@@ -79,6 +83,10 @@ export function saveCapConfig(patch = {}) {
   }
 }
 
+function resetGateHealth() {
+  gateHealth = { at: 0, ok: true, detail: '尚未检测' };
+}
+
 async function fetchCap(url, init = {}, timeout = PROBE_TIMEOUT_MS) {
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeout) });
   const text = await res.text();
@@ -126,23 +134,30 @@ export async function enableCap() {
   if (!key.ok) throw new Error(key.detail);
   if (!c.gate_secret) setSetting('cap_gate_secret', crypto.randomBytes(32).toString('base64url'));
   setSetting('cap_gate_enabled', '1');
+  resetGateHealth();
   return capPublicConfig();
 }
 
 export function disableCap() {
   setSetting('cap_gate_enabled', '0');
+  resetGateHealth();
   return capPublicConfig();
 }
 
-// If capd dies after the gate was enabled, fail open instead of locking
-// everybody (including the admin who would turn it off) out of the site.
+// Gate decisions probe capd freshly (throttled to GATE_CACHE_MS). An outage
+// always fails open: visitors are never locked out, no matter whether the gate
+// is enabled, and the site reopens within ~2 seconds of capd dying.
 export async function capdAvailable() {
-  const health = await probeCap();
-  if (!health.ok && Date.now() - warnedAt > 60000) {
-    warnedAt = Date.now();
-    console.warn(`[cap] 本机 Cap 服务不可用，验证门临时放行：${health.detail}`);
+  const now = Date.now();
+  if (now - gateHealth.at >= GATE_CACHE_MS) {
+    const health = await probeCap(capConfig().endpoint, true);
+    gateHealth = { at: now, ok: health.ok, detail: health.detail };
+    if (!health.ok && now - warnedAt > 60000) {
+      warnedAt = now;
+      console.warn(`[cap] 本机 Cap 服务不可用，验证门临时放行：${health.detail}`);
+    }
   }
-  return health.ok;
+  return gateHealth.ok;
 }
 
 function uaHash(ua) {
@@ -232,8 +247,10 @@ function escHtml(value) {
   }[ch]));
 }
 
-// A standalone Cloudflare-style page. It deliberately does not depend on the
-// SPA bundle so it still renders when the visitor has no session yet.
+// A standalone, full-viewport Cloudflare-style interstitial. It deliberately
+// does not depend on the SPA bundle so it still renders before any session.
+// The whole screen is dedicated to the challenge: no site chrome, an orange
+// cloud mark, a spinner and a pinned footer that labels the code as a Cap ID.
 export function gatePageHtml({ host = '', siteKey = '' } = {}) {
   const rayId = crypto.randomBytes(8).toString('hex').toUpperCase();
   const endpoint = `/cap-api/${encodeURIComponent(siteKey)}/`;
@@ -243,43 +260,56 @@ export function gatePageHtml({ host = '', siteKey = '' } = {}) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>人机验证 - hywOJ</title>
+<title>正在检查您的浏览器 · ${escHtml(host)}</title>
 <style>
-:root{color-scheme:light dark;--bg:#f5f6f8;--card:#fff;--fg:#1d1f23;--muted:#6b7280;--line:#e5e7eb;--accent:#f6821f;--err:#dc2626}
-@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--card:#161b22;--fg:#e6edf3;--muted:#8b949e;--line:#30363d;--err:#f85149}}
+:root{color-scheme:light;--bg:#f7f8fa;--surface:#ffffff;--fg:#1d1f23;--muted:#6b7280;--line:#e5e7eb;--orange:#f6821f;--orange-d:#e4760c}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0b0f19;--surface:#111827;--fg:#e6edf3;--muted:#9aa4b2;--line:#263041;--orange:#f6821f;--orange-d:#ff9a45}}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;display:flex;align-items:center;justify-content:center;padding:24px}
-.wrap{width:100%;max-width:420px;text-align:center}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:36px 30px 30px;box-shadow:0 8px 30px rgba(0,0,0,.07)}
-.logo{width:52px;height:52px;margin:0 auto 18px;color:var(--accent)}
-h1{font-size:19px;font-weight:600;margin:0 0 8px}
-p{margin:0 0 6px;color:var(--muted);font-size:13.5px}
-.spinner{width:42px;height:42px;margin:26px auto 18px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
+body{background:var(--bg);color:var(--fg);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;display:flex;flex-direction:column;min-height:100vh;overflow-x:hidden}
+.stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:48px 24px}
+.logo{width:80px;height:80px;margin:0 auto 26px;filter:drop-shadow(0 6px 16px rgba(246,130,31,.25))}
+h1{font-size:30px;line-height:1.25;font-weight:650;margin:0 0 10px;letter-spacing:.2px}
+.who{font-size:15px;color:var(--muted);margin:0 0 34px;max-width:560px;word-break:break-all}
+.who b{color:var(--fg);font-weight:600}
+.spinner{position:relative;width:64px;height:64px;margin:0 auto 30px}
+.spinner:before,.spinner:after{content:"";position:absolute;border-radius:50%;border:5px solid transparent}
+.spinner:before{inset:0;border-top-color:var(--orange);border-right-color:var(--orange);animation:spin .9s linear infinite}
+.spinner:after{inset:10px;border-bottom-color:var(--orange-d);border-left-color:var(--orange-d);animation:spin 1.4s linear infinite reverse}
 @keyframes spin{to{transform:rotate(360deg)}}
-.err{margin-top:18px;padding:14px;border:1px solid var(--err);border-radius:9px;color:var(--err)}
+.msg{max-width:560px;color:var(--muted);font-size:14.5px;margin:0 auto}
+.msg+.msg{margin-top:6px}
+.err{margin:26px auto 0;max-width:560px;padding:16px 18px;border:1px solid var(--orange);border-radius:12px;background:var(--surface);color:var(--fg)}
 .err-title{font-weight:600;margin-bottom:4px}
-.retry{margin-top:10px;padding:7px 16px;border:0;border-radius:7px;background:var(--accent);color:#fff;font-size:13px;cursor:pointer}
-.foot{margin-top:20px;color:var(--muted);font-size:12px;letter-spacing:.3px}
-.foot code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--fg)}
+.retry{margin-top:12px;padding:9px 20px;border:0;border-radius:8px;background:var(--orange);color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+.retry:hover{background:var(--orange-d)}
+.foot{border-top:1px solid var(--line);background:var(--surface);padding:14px 24px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:center;color:var(--muted);font-size:12.5px;letter-spacing:.3px}
+.foot .sep{opacity:.4}
+.foot code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--fg);font-size:12px}
 .widget-host{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
-noscript{display:block;margin-top:16px;color:var(--err)}
+noscript{display:block;margin:24px auto 0;max-width:560px;color:var(--orange)}
+@media(max-width:520px){h1{font-size:24px}.logo{width:62px;height:62px}.stage{padding:32px 18px}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="card">
-    <svg class="logo" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true"><path d="M43.6 44H18a12 12 0 0 1-1.4-23.9A16 16 0 0 1 47.7 23 10.5 10.5 0 0 1 43.6 44Z"/><path d="M26 35.5h17v4H26z" fill="var(--card)"/><path d="M26 28.5h17v4H26z" fill="var(--card)"/></svg>
-    <h1>正在检查您的浏览器</h1>
-    <p>正在验证您是否为真人，此过程通常只需几秒钟。</p>
-    <div class="spinner" id="spin"></div>
-    <p id="hint">验证完成后将自动继续访问 ${escHtml(host)}。</p>
-    <div class="err" id="err" hidden><div class="err-title">验证未通过</div><div id="errmsg"></div><button class="retry" id="retry" type="button">重试验证</button></div>
-    <div class="widget-host" id="widgetHost" aria-hidden="true"></div>
-    <noscript>请启用 JavaScript 后再访问本站：人机验证需要浏览器完成校验。</noscript>
-  </div>
-  <div class="foot">Cap 人机验证: <code id="rid">${rayId}</code></div>
-</div>
+<main class="stage">
+  <svg class="logo" viewBox="0 0 80 80" fill="none" aria-hidden="true">
+    <defs><linearGradient id="cf" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffb545"/><stop offset="1" stop-color="#f6821f"/></linearGradient></defs>
+    <path d="M58 59H22a14 14 0 0 1-1.7-27.9A20 20 0 0 1 62 27.5 15.8 15.8 0 0 1 58 59Z" fill="url(#cf)"/>
+    <path d="M30 43h27M30 50h20" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/>
+  </svg>
+  <h1>正在检查您的浏览器</h1>
+  <p class="who">在访问 <b>${escHtml(host)}</b> 之前，请先完成人机验证。</p>
+  <div class="spinner" id="spin"></div>
+  <p class="msg" id="hint">此过程为自动完成，验证通过后您的浏览器将自动继续访问。</p>
+  <p class="msg">通常只需几秒钟，请稍候…</p>
+  <div class="err" id="err" hidden><div class="err-title">验证暂时不可用</div><div id="errmsg"></div><button class="retry" id="retry" type="button">重试验证</button></div>
+  <div class="widget-host" id="widgetHost" aria-hidden="true"></div>
+  <noscript>请启用 JavaScript 后再访问本站：人机验证需要浏览器完成校验。</noscript>
+</main>
+<footer class="foot">
+  <span>Cap 人机验证</span><span class="sep">·</span><code id="rid">${rayId}</code><span class="sep">·</span><span>由 Cap 提供保护</span>
+</footer>
 <script>
 window.CAP_SILENT = true;
 window.CAP_LANG = 'zh-cn';
@@ -292,10 +322,20 @@ window.CAP_CUSTOM_HASHWX_URL = '/static/cap/hashwx.wasm';
   var endpoint = ${JSON.stringify(endpoint)};
   var settled = false;
   var widget = null;
+  var retries = 0;
+  // A dead Cap service must never lock visitors out. Reloading lets the
+  // server re-probe and fail open, bypassing the gate entirely.
+  function failOpen(){
+    retries++;
+    if(retries>3)return;
+    setTimeout(function(){location.reload();},2500);
+  }
   function showError(msg){
     document.getElementById('spin').style.display='none';
+    document.getElementById('hint').textContent='验证暂时不可用，正在重试…';
     document.getElementById('err').hidden=false;
-    document.getElementById('errmsg').textContent=msg||'验证失败，请重试。';
+    document.getElementById('errmsg').textContent=msg||'验证失败，请稍候重试。';
+    failOpen();
   }
   async function verify(token){
     if(settled||!token)return;
@@ -314,7 +354,7 @@ window.CAP_CUSTOM_HASHWX_URL = '/static/cap/hashwx.wasm';
     document.getElementById('widgetHost').appendChild(widget);
     widget.addEventListener('solve',function(e){verify(e.detail&&e.detail.token);});
     widget.addEventListener('error',function(e){if(!settled)showError(e.detail&&e.detail.message);});
-    widget.solve().then(function(r){if(r&&r.success)verify(r.token);else if(!settled)showError('验证失败，请重试。');}).catch(function(e){if(!settled)showError(e&&e.message);});
+    widget.solve().then(function(r){if(r&&r.success)verify(r.token);else if(!settled)showError('验证失败，请稍候重试。');}).catch(function(e){if(!settled)showError(e&&e.message);});
   }
   document.getElementById('retry').addEventListener('click',function(){
     settled=false;
@@ -323,7 +363,7 @@ window.CAP_CUSTOM_HASHWX_URL = '/static/cap/hashwx.wasm';
     if(widget){widget.reset();widget.solve().then(function(r){if(r&&r.success)verify(r.token);}).catch(function(e){showError(e&&e.message);});}
     else run();
   });
-  if(window.customElements&&customElements.whenDefined)customElements.whenDefined('cap-widget').then(run).catch(function(){showError('验证组件加载失败，请刷新页面重试。');});
+  if(window.customElements&&customElements.whenDefined)customElements.whenDefined('cap-widget').then(run).catch(function(){showError('验证组件加载失败，正在重试。');});
   else run();
 })();
 </script>
