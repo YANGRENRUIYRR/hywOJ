@@ -5,18 +5,7 @@ import { THEME_PRESETS, PRESET_NAMES } from './presets.js';
 const PRESET_KEY = 'hywoj_theme_preset';
 const MODE_KEY = 'hywoj_theme_mode';
 const RADIUS_KEY = 'hywoj_theme_radius';
-const QUOTE_KEY = 'hywoj_quote_category';
-
-// Quote preference lives with the theme so visitors can pick which category
-// of one-liner the home page shows: all / meme / golden.
-export const QUOTE_FILTERS = [
-  { value: 'all', label: '全部', icon: 'fa-solid fa-layer-group' },
-  { value: 'meme', label: '梗', icon: 'fa-solid fa-face-laugh-squint' },
-  { value: 'golden', label: '金句', icon: 'fa-solid fa-quote-right' },
-];
-function normalizeQuote(raw) {
-  return QUOTE_FILTERS.some(f => f.value === raw) ? raw : 'all';
-}
+const QUOTE_KIND_KEY = 'hywoj_theme_quote_kind';
 
 const ThemeContext = createContext(null);
 export const useTheme = () => useContext(ThemeContext);
@@ -27,16 +16,19 @@ function normalizePreset(raw) {
 function normalizeMode(raw) {
   return raw === 'light' || raw === 'dark' ? raw : 'auto';
 }
+function normalizeQuoteKind(raw) {
+  return raw === 'meme' ? 'meme' : 'saying';
+}
 function readStored() {
   try {
     return {
       preset: normalizePreset(localStorage.getItem(PRESET_KEY)),
       mode: normalizeMode(localStorage.getItem(MODE_KEY)),
       radius: localStorage.getItem(RADIUS_KEY) !== '0',
-      quoteCategory: normalizeQuote(localStorage.getItem(QUOTE_KEY)),
+      quoteKind: normalizeQuoteKind(localStorage.getItem(QUOTE_KIND_KEY)),
     };
   } catch {
-    return { preset: 'default', mode: 'auto', radius: true, quoteCategory: 'all' };
+    return { preset: 'default', mode: 'auto', radius: true, quoteKind: 'saying' };
   }
 }
 
@@ -111,7 +103,7 @@ function applyPalette(vars) {
 }
 
 export function ThemeProvider({ children }) {
-  const [{ preset, mode, radius, quoteCategory }, setSelection] = useState(readStored);
+  const [{ preset, mode, radius, quoteKind }, setSelection] = useState(readStored);
   const [systemDark, setSystemDark] = useState(() =>
     typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches);
 
@@ -137,20 +129,20 @@ export function ThemeProvider({ children }) {
       localStorage.setItem(PRESET_KEY, preset);
       localStorage.setItem(MODE_KEY, mode);
       localStorage.setItem(RADIUS_KEY, radius ? '1' : '0');
-      localStorage.setItem(QUOTE_KEY, quoteCategory);
+      localStorage.setItem(QUOTE_KIND_KEY, quoteKind);
     } catch { /* storage may be unavailable */ }
-  }, [preset, mode, scheme, radius, quoteCategory]);
+  }, [preset, mode, scheme, radius, quoteKind]);
 
   const value = useMemo(() => ({
-    preset, mode, scheme, systemDark, radius, quoteCategory,
+    preset, mode, scheme, systemDark, radius, quoteKind,
     // 当前预设的代码高亮主题（'light' | 'dark'），IDE 编辑器据此选择配色。
     codeTheme: THEME_PRESETS[preset][scheme]?.codeTheme || 'dark',
     setPreset: (name) => setSelection(s => ({ ...s, preset: normalizePreset(name) })),
     setMode: (m) => setSelection(s => ({ ...s, mode: normalizeMode(m) })),
     setRadius: (on) => setSelection(s => ({ ...s, radius: !!on })),
-    setQuoteCategory: (c) => setSelection(s => ({ ...s, quoteCategory: normalizeQuote(c) })),
+    setQuoteKind: (k) => setSelection(s => ({ ...s, quoteKind: normalizeQuoteKind(k) })),
     presets: THEME_PRESETS,
-  }), [preset, mode, scheme, systemDark, radius, quoteCategory]);
+  }), [preset, mode, scheme, systemDark, radius, quoteKind]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

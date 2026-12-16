@@ -50,7 +50,7 @@ function countdownText(startTime, nowMs) {
 
 export default function Home() {
   const { site, me, toast, setFieldIntensity, FIELD_INTENSITY } = useApp();
-  const { quoteCategory } = useTheme();
+  const { quoteKind } = useTheme();
   const navigate = useNavigate();
   const [contests, setContests] = useState([]);
   const [posts, setPosts] = useState([]);
@@ -58,17 +58,6 @@ export default function Home() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [checkin, setCheckin] = useState(null);
   const [checkinBusy, setCheckinBusy] = useState(false);
-  const [pickedQuote, setPickedQuote] = useState(null);
-
-  // The home one-liner follows the visitor's quote-category preference set in
-  // the theme panel. The /site quote stays as an immediate fallback.
-  useEffect(() => {
-    let cancelled = false;
-    get(`/quotes/random?category=${encodeURIComponent(quoteCategory || 'all')}`)
-      .then(r => { if (!cancelled) setPickedQuote(r.quote || null); })
-      .catch(() => { if (!cancelled) setPickedQuote(null); });
-    return () => { cancelled = true; };
-  }, [quoteCategory]);
 
   useEffect(() => {
     get('/contests?preview=1').then(r => setContests(r.contests || [])).catch(() => {});
@@ -107,6 +96,8 @@ export default function Home() {
     setQuery(v);
     setFieldIntensity(FIELD_INTENSITY[v ? 'typing' : 'focused']);
   };
+  // 名言按主题偏好取「金句」或「梗」，该类型未配置时回退到随机一条。
+  const heroQuote = site?.quotes_by_kind?.[quoteKind] || site?.quote || { text: '路漫漫其修远兮，吾将上下而求索。', author: '屈原' };
   return (
     <div>
       <div className="hero-grid">
@@ -161,8 +152,8 @@ export default function Home() {
           </motion.div>
 
           <motion.div className="hero-quote-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .4, delay: .08 }}>
-            <div className="hero-quote">“{pickedQuote?.text || site?.quote?.text || '路漫漫其修远兮，吾将上下而求索。'}”</div>
-            <div className="hero-quote-author meta">— {pickedQuote?.author || site?.quote?.author || '屈原'}</div>
+            <div className="hero-quote">“{heroQuote.text}”</div>
+            <div className="hero-quote-author meta">— {heroQuote.author || '佚名'}</div>
           </motion.div>
         </div>
       </div>
