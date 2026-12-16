@@ -5,6 +5,7 @@ import { useApp } from '../context.jsx';
 import { Card, Modal, Pager, Empty, Loading, LoadError, StatusTag, UserLink, UserTag, DifficultyTag } from '../components/Common.jsx';
 import { ticketKindLabel, ticketStatusInfo } from '../tickets.js';
 import PaintAdminTools from './PaintAdmin.jsx';
+import OwnerAdmin from './OwnerAdmin.jsx';
 import { appConfirm, appPrompt } from '../alert.js';
 
 const TABS = [
@@ -13,6 +14,7 @@ const TABS = [
   ['discuss', '讨论管理'], ['audits', '题解审核'], ['sandbox', '评测与沙箱'], ['security', '安全'],
   ['snapshots', '数据快照'], ['update', '更新服务'], ['paint', '冬日绘版'], ['links', '友情链接'],
   ['docs', '文档管理'], ['site', '站点文案'], ['sensitive', '敏感词过滤'], ['settings', '站点设置'],
+  ['owners', '所有者管理'],
 ];
 
 // Page size is fixed by the server for all paged lists.
@@ -158,7 +160,8 @@ export default function Admin() {
   return <div className="admin-layout">
     <Card className="admin-tabs" tight>
       {TABS.filter(([k]) => (k !== 'paint' || me?.perms?.paint || me?.level === 'super')
-        && (k !== 'docs' || me?.perms?.docs || me?.level === 'super'))
+        && (k !== 'docs' || me?.perms?.docs || me?.level === 'super')
+        && (k !== 'owners' || me?.level === 'super'))
         .map(([k, label]) => <button key={k} className={`btn ${tab === k ? 'primary' : 'ghost'}`} style={{ width: '100%', marginBottom: 5, textAlign: 'left' }} onClick={() => setTab(k)}>{label}</button>)}
     </Card>
 
@@ -688,6 +691,9 @@ export default function Admin() {
         </Card>
         <PaintAdminTools enabled={!!paintStatus?.enabled} />
       </>}
+      {tab === 'owners' && (me?.level === 'super'
+        ? <OwnerAdmin />
+        : <Card><div className="empty">只有超级管理员可以更改内容所有者。</div></Card>)}
       {tab === 'site' && <Card title="站点文案 · 名人名言"
         extra={<span className="meta">首页横幅每次随机取一条</span>}>
         <div className="table-wrap"><table className="tbl">

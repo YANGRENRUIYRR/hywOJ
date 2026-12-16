@@ -83,6 +83,9 @@ HYWOJ_NPM_REGISTRY=https://registry.npmmirror.com bash install.sh
 | `web/src/` | Vite + React 19 SPA、Framer Motion 转场 |
 | `web/src/pages/Paintboard.jsx` | ❄ 冬日绘版前端（Canvas + WebSocket + Access Key） |
 | `web/src/pages/PaintAdmin.jsx` | ❄ 绘版管理工具组件（嵌入管理面板绘版页签：无冷却绘制、批量获取 Key） |
+| `web/src/pages/OwnerAdmin.jsx` | 内容所有者管理组件（仅超管：改各类内容归属） |
+| `server/src/core/owners.js` | 内容所有者白名单配置与查询/改归属逻辑 |
+| `server/src/routes/owners.js` | 内容所有者管理接口（仅超管） |
 | `server/src/core/paintboard.js` | Node 画板实现（画布、PNG 编解码、Token、二进制 WS、快照） |
 | `server/src/core/png.js` | 无依赖的 PNG 编解码（画布快照转 PNG、初始图案解码） |
 | `server/assets/default-logo.png` | 画板初始图案（500 × 100，等比缩放铺满画布并居中） |
@@ -188,6 +191,7 @@ HYWOJ_NPM_REGISTRY=https://registry.npmmirror.com bash install.sh
 ### 4.6 管理与运维
 
 - 管理面板：概览、用户、提交与重测、讨论管理（置顶 / 改版 / 删除）、题解审核、沙箱、快照、更新、编号前移、站点设置
+- **内容所有者管理**（仅超级管理员）：管理面板「所有者管理」页签可把题目、比赛、提交记录、讨论、评论、题解、工单、工单回复、投票、题单、语录、Hack、队伍的所有者改为任意已注册用户；输入 UID 或用户名查找，改后同步内容里的作者名；队伍会校验新所有者是否已拥有其他队伍。表名与列名由后端白名单固定，不接受前端传入的任意表名；改所有者属于超管专属，持有其他权限位的管理员无法调用
 - 提交管理（独立权限）与重测解耦：结果页「删除此提交」、管理面板批量删提交，同时容错清理代码目录；「重测」只看重测权限，两者互不附带，提交管理无权干涉讨论区
 - 数据快照：后台打包 `data/` 为 `hywoj_data_YYYY-MM-DD.zip`；支持本地分片上传导入与服务器快照就地导入，导入前后校验 + 旧数据模块级替换
 - 在线更新：`git fetch` + `reset --hard`，强制对齐远端；同步后先跑冒烟检查（`node --check` 全部后端源码 + 核心模块导入），任一失败自动回滚到更新前提交且不重载，避免把站点拉死；通过后自动原地重载（无需 sudo / systemctl）
