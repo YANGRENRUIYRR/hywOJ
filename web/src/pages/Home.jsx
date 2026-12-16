@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { get, post } from '../api.js';
 import { useApp } from '../context.jsx';
+import { useTheme } from '../theme/ThemeContext.jsx';
 import { Card, UserLink, UserAvatar } from '../components/Common.jsx';
 
 const RULE_LABELS = {
@@ -49,6 +50,7 @@ function countdownText(startTime, nowMs) {
 
 export default function Home() {
   const { site, me, toast, setFieldIntensity, FIELD_INTENSITY } = useApp();
+  const { quoteKind } = useTheme();
   const navigate = useNavigate();
   const [contests, setContests] = useState([]);
   const [posts, setPosts] = useState([]);
@@ -94,6 +96,8 @@ export default function Home() {
     setQuery(v);
     setFieldIntensity(FIELD_INTENSITY[v ? 'typing' : 'focused']);
   };
+  // 名言按主题偏好取「金句」或「梗」，该类型未配置时回退到随机一条。
+  const heroQuote = site?.quotes_by_kind?.[quoteKind] || site?.quote || { text: '路漫漫其修远兮，吾将上下而求索。', author: '屈原' };
   return (
     <div>
       <div className="hero-grid">
@@ -148,8 +152,8 @@ export default function Home() {
           </motion.div>
 
           <motion.div className="hero-quote-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .4, delay: .08 }}>
-            <div className="hero-quote">“{site?.quote?.text || '路漫漫其修远兮，吾将上下而求索。'}”</div>
-            <div className="hero-quote-author meta">— {site?.quote?.author || '屈原'}</div>
+            <div className="hero-quote">“{heroQuote.text}”</div>
+            <div className="hero-quote-author meta">— {heroQuote.author || '佚名'}</div>
           </motion.div>
         </div>
       </div>
