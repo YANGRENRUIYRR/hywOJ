@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useTheme } from './ThemeContext.jsx';
+import { useTheme, QUOTE_FILTERS } from './ThemeContext.jsx';
 
 const MODES = [
   { value: 'auto', label: '跟随系统', icon: 'fa-solid fa-circle-half-stroke' },
@@ -9,7 +9,7 @@ const MODES = [
 ];
 
 export default function ThemeSwitcher() {
-  const { preset, mode, scheme, radius, setPreset, setMode, setRadius, presets } = useTheme();
+  const { preset, mode, scheme, radius, quoteCategory, setPreset, setMode, setRadius, setQuoteCategory, presets } = useTheme();
   const [open, setOpen] = useState(false);
   const previewScheme = scheme;
   // 顶栏只露图标，当前配色 / 显示模式通过 title 与弹层里的选中态呈现。
@@ -71,7 +71,16 @@ export default function ThemeSwitcher() {
                 <i className="fa-regular fa-square" /> 直角
               </button>
             </div>
-            <p className="muted theme-note">主题偏好会保存在本机浏览器中，下次访问自动生效。</p>
+
+            <div className="theme-section-title">一言类别</div>
+            <div className="theme-mode-row">
+              {QUOTE_FILTERS.map(f => (
+                <button key={f.value} className={`theme-mode-btn${quoteCategory === f.value ? ' active' : ''}`} onClick={() => setQuoteCategory(f.value)}>
+                  <i className={f.icon} /> {f.label}
+                </button>
+              ))}
+            </div>
+            <p className="muted theme-note">主题与一言偏好会保存在本机浏览器中，下次访问自动生效。</p>
           </div>
         </div>,
         document.body

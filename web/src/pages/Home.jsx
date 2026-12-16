@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { get, post } from '../api.js';
 import { useApp } from '../context.jsx';
+import { useTheme } from '../theme/ThemeContext.jsx';
 import { Card, UserLink, UserAvatar } from '../components/Common.jsx';
 
 const RULE_LABELS = {
@@ -49,6 +50,7 @@ function countdownText(startTime, nowMs) {
 
 export default function Home() {
   const { site, me, toast, setFieldIntensity, FIELD_INTENSITY } = useApp();
+  const { quoteCategory } = useTheme();
   const navigate = useNavigate();
   const [contests, setContests] = useState([]);
   const [posts, setPosts] = useState([]);
@@ -56,6 +58,17 @@ export default function Home() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [checkin, setCheckin] = useState(null);
   const [checkinBusy, setCheckinBusy] = useState(false);
+  const [pickedQuote, setPickedQuote] = useState(null);
+
+  // The home one-liner follows the visitor's quote-category preference set in
+  // the theme panel. The /site quote stays as an immediate fallback.
+  useEffect(() => {
+    let cancelled = false;
+    get(`/quotes/random?category=${encodeURIComponent(quoteCategory || 'all')}`)
+      .then(r => { if (!cancelled) setPickedQuote(r.quote || null); })
+      .catch(() => { if (!cancelled) setPickedQuote(null); });
+    return () => { cancelled = true; };
+  }, [quoteCategory]);
 
   useEffect(() => {
     get('/contests?preview=1').then(r => setContests(r.contests || [])).catch(() => {});
@@ -148,8 +161,8 @@ export default function Home() {
           </motion.div>
 
           <motion.div className="hero-quote-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .4, delay: .08 }}>
-            <div className="hero-quote">“{site?.quote?.text || '路漫漫其修远兮，吾将上下而求索。'}”</div>
-            <div className="hero-quote-author meta">— {site?.quote?.author || '屈原'}</div>
+            <div className="hero-quote">“{pickedQuote?.text || site?.quote?.text || '路漫漫其修远兮，吾将上下而求索。'}”</div>
+            <div className="hero-quote-author meta">— {pickedQuote?.author || site?.quote?.author || '屈原'}</div>
           </motion.div>
         </div>
       </div>

@@ -97,6 +97,7 @@ CREATE TABLE IF NOT EXISTS poll_votes (
 CREATE INDEX IF NOT EXISTS idx_poll_votes ON poll_votes(poll_id, opt_id);
 CREATE TABLE IF NOT EXISTS quotes (
   id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, author TEXT DEFAULT '',
+  category TEXT DEFAULT 'none',
   created_by INTEGER DEFAULT 0, created_at TEXT DEFAULT (datetime('now','localtime'))
 );
 CREATE TABLE IF NOT EXISTS links (
@@ -345,6 +346,7 @@ const MIGRATIONS = {
   tickets: [['perm_target', "TEXT DEFAULT ''"], ['perm_action', "TEXT DEFAULT ''"], ['perm_items', "TEXT DEFAULT ''"], ['improve_item', "TEXT DEFAULT ''"], ['article_id', 'INTEGER DEFAULT 0'], ['mute_days', 'INTEGER DEFAULT 0'], ['parent_id', 'INTEGER DEFAULT 0'], ['author_edited_at', "TEXT DEFAULT ''"]],
   discussions: [['pinned', 'INTEGER DEFAULT 0'], ['pinned_at', "TEXT DEFAULT ''"], ['kind', "TEXT DEFAULT 'text'"], ['poll_id', 'INTEGER DEFAULT 0']],
   sessions: [['expires_at', "TEXT DEFAULT ''"]],
+  quotes: [['category', "TEXT DEFAULT 'none'"]],
 };
 
 export function initDb() {

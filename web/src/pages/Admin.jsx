@@ -17,6 +17,13 @@ const TABS = [
   ['owners', '所有者管理'], ['cap', '人机验证'],
 ];
 
+// Quote categories must match server/src/core/quotes.js.
+const QUOTE_CATEGORIES = [
+  { value: 'none', label: '暂无分类' },
+  { value: 'meme', label: '梗' },
+  { value: 'golden', label: '金句' },
+];
+
 // Page size is fixed by the server for all paged lists.
 const PAGE_SIZE = 20;
 
@@ -54,7 +61,7 @@ export default function Admin() {
   const [uidBans, setUidBans] = useState([]);
   const [ipForm, setIpForm] = useState({ ip: '', reason: '' });
   const [uidBanForm, setUidBanForm] = useState({ start_uid: '', end_uid: '', reason: '' });
-  const [quoteForm, setQuoteForm] = useState({ text: '', author: '' });
+  const [quoteForm, setQuoteForm] = useState({ text: '', author: '', category: 'none' });
   const [pq, setPq] = useState({ q: '', page: 1, size: 20, domain: '', difficulty: '' });
   const [sandbox, setSandbox] = useState(null);
   const [snapshots, setSnapshots] = useState([]);
@@ -750,14 +757,18 @@ export default function Admin() {
         </Card>
         : <Card><div className="empty">只有超级管理员可以配置人机验证。</div></Card>)}
       {tab === 'site' && <Card title="站点文案 · 名人名言"
-        extra={<span className="meta">首页横幅每次随机取一条</span>}>
+        extra={<span className="meta">首页横幅按用户在主题中选择的类别随机取一条</span>}>
         <div className="table-wrap"><table className="tbl">
           <thead><tr><th style={{ width: 60 }}>编号</th><th>名言</th><th style={{ width: 130 }}>作者</th>
+            <th style={{ width: 130 }}>分类</th>
             <th style={{ width: 160 }}>添加时间</th><th style={{ width: 90 }}>操作</th></tr></thead>
           <tbody>{quotes.map(q => <tr key={q.id}>
             <td className="num meta">#{q.id}</td>
             <td>{q.text}</td>
             <td className="meta">{q.author || '—'}</td>
+            <td><select className="input" style={{ padding: '4px 8px', width: '100%' }} value={q.category || 'none'} onChange={e => call(() => put(`/quotes/${q.id}`, { category: e.target.value }), '分类已更新')}>
+              {QUOTE_CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+            </select></td>
             <td className="meta">{q.created_at || '—'}</td>
             <td><button className="btn sm danger" onClick={async () => {
               if (!(await appConfirm('删除这条名言？', { title: '删除名言', danger: true, confirmText: '删除' }))) return;
@@ -776,11 +787,15 @@ export default function Admin() {
           <label className="field" style={{ flex: 1, margin: 0 }}><span>作者</span>
             <input className="input" maxLength={100} placeholder="屈原"
               value={quoteForm.author} onChange={e => setQuoteForm(f => ({ ...f, author: e.target.value }))} /></label>
+          <label className="field" style={{ flex: 1, margin: 0 }}><span>分类</span>
+            <select className="input" value={quoteForm.category} onChange={e => setQuoteForm(f => ({ ...f, category: e.target.value }))}>
+              {QUOTE_CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+            </select></label>
           <div style={{ flex: '0 0 auto' }}>
             <button className="btn primary" disabled={!quoteForm.text.trim()} onClick={async () => {
               try {
                 await post('/quotes', quoteForm);
-                setQuoteForm({ text: '', author: '' });
+                setQuoteForm({ text: '', author: '', category: 'none' });
                 toast('已添加', 'success');
                 loadTab('site');
               } catch (e) { toast(e.message, 'error'); }

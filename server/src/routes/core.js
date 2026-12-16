@@ -1,5 +1,4 @@
 import { db, setting } from '../db.js';
-import { nowStr } from '../util.js';
 import { register, login as doLogin, publicUser, listUsers, updateProfile, changePassword, notifications, unreadNotifications, markNotificationsRead, registrationOpen, banUser, muteUser, punish, revokePunish, NOTIF_EXCLUDE_SQL } from '../core/users.js';
 import { createSession, deleteSession, cookieHeader, clientIp, ipBanned, currentUser, hasPerm, manageGuard, userLevel, userNameClass } from '../auth.js';
 import { listTags, listTagsWithCount, addTag, updateTag, deleteTag } from '../core/problems.js';
@@ -10,6 +9,7 @@ import { unreadCount, conversations, setPmOff } from '../core/messages.js';
 import { globalSearch } from '../core/search.js';
 import { resolveQuickLink } from '../core/links.js';
 import { getCheckin, doCheckin } from '../core/checkins.js';
+import { listQuotes, randomQuote, normalizeQuoteFilter, createQuote, updateQuote, deleteQuote, QUOTE_CATEGORIES } from '../core/quotes.js';
 
 export function registerCoreRoutes(r) {
   r.get('/api/search', ctx => ok(globalSearch(ctx.user, ctx.query.q)));
@@ -20,8 +20,7 @@ export function registerCoreRoutes(r) {
       submissions: db.prepare('SELECT COUNT(*) n FROM submissions').get().n,
       contests: db.prepare('SELECT COUNT(*) n FROM contests').get().n,
     };
-    const quotes = db.prepare('SELECT text,author FROM quotes').all();
-    const quote = quotes.length ? quotes[Math.floor(Math.random() * quotes.length)] : { text: '路漫漫其修远兮，吾将上下而求索。', author: '屈原' };
+    const quote = randomQuote('all') || { text: '路漫漫其修远兮，吾将上下而求索。', author: '屈原' };
     const links = db.prepare('SELECT title,url FROM links ORDER BY sort_order,id').all();
     let announcements = [];
     try { announcements = JSON.parse(setting('site_announcements', '[]') || '[]'); } catch { announcements = []; }
@@ -96,13 +95,27 @@ export function registerCoreRoutes(r) {
   r.del('/api/tags/:id', ctx => { needPerm(ctx, 'problem'); deleteTag(parseId(ctx)); return ok({ ok: true }); });
 
   r.get('/api/rating', ctx => ok({ rows: ratingRanking(parseInt(ctx.query.limit || '100', 10)) }));
-  r.get('/api/quotes', ctx => ok({ quotes: db.prepare('SELECT id,text,author,created_at FROM quotes ORDER BY id').all() }));
+  r.get('/api/quotes', ctx => ok({ quotes: listQuotes(), categories: QUOTE_CATEGORIES }));
+  // Public random quote filtered by the visitor's theme preference.
+  r.get('/api/quotes/random', ctx => {
+    const fallback = { text: '路漫漫其修远兮，吾将上下而求索。', author: '屈原' };
+    return ok({ quote: randomQuote(normalizeQuoteFilter(ctx.query.category)) || fallback });
+  });
   r.post('/api/quotes', ctx => {
     needPerm(ctx, 'problem');
-    const info = db.prepare('INSERT INTO quotes(text,author,created_by,created_at) VALUES(?,?,?,?)').run(String(ctx.body.text || '').slice(0, 1000), String(ctx.body.author || '').slice(0, 100), ctx.user.uid, nowStr());
-    return ok({ id: Number(info.lastInsertRowid) }, { status: 201 });
+    try {
+      const id = createQuote(ctx.body || {}, ctx.user.uid);
+      return ok({ id }, { status: 201 });
+    } catch (e) { fail(e.message || '添加失败', 400); }
   });
-  r.del('/api/quotes/:id', ctx => { needPerm(ctx, 'problem'); db.prepare('DELETE FROM quotes WHERE id=?').run(parseId(ctx)); return ok({ ok: true }); });
+  r.put('/api/quotes/:id', ctx => {
+    needPerm(ctx, 'problem');
+    try {
+      updateQuote(parseId(ctx), ctx.body || {});
+      return ok({ ok: true });
+    } catch (e) { fail(e.message || '修改失败', 400); }
+  });
+  r.del('/api/quotes/:id', ctx => { needPerm(ctx, 'problem'); deleteQuote(parseId(ctx)); return ok({ ok: true }); });
 
   // Inline site links ?[type](id): resolve a target's display title for the Markdown renderer.
   r.get('/api/quicklink', ctx => {
