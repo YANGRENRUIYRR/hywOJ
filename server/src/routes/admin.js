@@ -10,6 +10,7 @@ import { listUsers, publicUser, banUser, muteUser, punish, revokePunish } from '
 import { autoSettleRatings } from '../core/contests.js';
 import { ipStats } from '../core/extra.js';
 import { listSensitiveWords, addSensitiveWords, removeSensitiveWord } from '../core/sensitive.js';
+import { listOwnedContent, transferOwnership } from '../core/ownership.js';
 
 // 敏感词管理：任何管理成员（含仅持单项权限的管理员）可用。
 function needAdminUser(ctx) {
@@ -318,6 +319,20 @@ export function registerAdminRoutes(r) {
     needAdminUser(ctx);
     removeSensitiveWord(ctx.params.word);
     return ok({ words: listSensitiveWords() });
+  });
+
+  // 内容归属：仅超级管理员可查看并转移任意内容的所属者。
+  r.get('/api/admin/ownership', ctx => {
+    const u = needLogin(ctx);
+    if (!isSuperUser(u)) fail('只有超级管理员可以查看内容归属', 403);
+    return ok(listOwnedContent(u, ctx.query.kind || 'problem', {
+      q: ctx.query.q || '', page: ctx.query.page, size: ctx.query.size || 20,
+    }));
+  });
+  r.post('/api/admin/ownership/transfer', ctx => {
+    const u = needLogin(ctx);
+    if (!isSuperUser(u)) fail('只有超级管理员可以修改内容所属者', 403);
+    return ok(transferOwnership(u, ctx.body?.kind, ctx.body?.id, ctx.body?.target));
   });
 
   r.get('/api/admin/system', ctx => {

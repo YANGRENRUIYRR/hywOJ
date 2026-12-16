@@ -9,7 +9,7 @@ import { appConfirm, appPrompt } from '../alert.js';
 
 const TABS = [
   ['overview', '概览'], ['problems', '题目管理'], ['lists', '题单管理'], ['contests', '比赛管理'],
-  ['tickets', '工单管理'], ['users', '用户管理'], ['ip', '登录 IP'], ['perms', '权限分配'], ['submissions', '提交与重测'],
+  ['tickets', '工单管理'], ['users', '用户管理'], ['owner', '内容归属'], ['ip', '登录 IP'], ['perms', '权限分配'], ['submissions', '提交与重测'],
   ['discuss', '讨论管理'], ['audits', '题解审核'], ['sandbox', '评测与沙箱'], ['security', '安全'],
   ['snapshots', '数据快照'], ['update', '更新服务'], ['paint', '冬日绘版'], ['links', '友情链接'],
   ['docs', '文档管理'], ['site', '站点文案'], ['sensitive', '敏感词过滤'], ['settings', '站点设置'],
@@ -53,6 +53,9 @@ export default function Admin() {
   const [ipForm, setIpForm] = useState({ ip: '', reason: '' });
   const [uidBanForm, setUidBanForm] = useState({ start_uid: '', end_uid: '', reason: '' });
   const [quoteForm, setQuoteForm] = useState({ text: '', author: '', kind: 'saying' });
+  const [ownerData, setOwnerData] = useState({ kinds: [], items: [], total: 0, page: 1, size: 20, label: '' });
+  const [ownerQuery, setOwnerQuery] = useState({ kind: 'problem', q: '', page: 1 });
+  const [ownerTarget, setOwnerTarget] = useState('');
   const [pq, setPq] = useState({ q: '', page: 1, size: 20, domain: '', difficulty: '' });
   const [sandbox, setSandbox] = useState(null);
   const [snapshots, setSnapshots] = useState([]);
@@ -88,6 +91,7 @@ export default function Admin() {
     try {
       if (t === 'overview') setOverview(await get('/admin/overview'));
       if (t === 'users') setUsers(await get(`/admin/users?q=${encodeURIComponent(uq.q)}&page=${uq.page}`));
+      if (t === 'owner') setOwnerData(await get(`/admin/ownership?kind=${encodeURIComponent(ownerQuery.kind)}&q=${encodeURIComponent(ownerQuery.q)}&page=${ownerQuery.page}&size=20`));
       if (t === 'submissions') { setSubs(await get(`/submissions?page=${sq.page}&vp=all`)); setJob(null); }
       if (t === 'discuss') setDiscuss(await get(`/discussions?page=${dq.page}`));
       if (t === 'audits') setAudits((await get('/admin/audits')).articles || []);
@@ -117,6 +121,20 @@ export default function Admin() {
     } catch (e) {
       setLoadErrors(prev => ({ ...prev, [t]: e }));
       toast(e.message, 'error');
+    }
+  }
+
+  async function loadOwner(patch = {}) {
+    const next = { ...ownerQuery, ...patch };
+    setOwnerQuery(next);
+    setLoadErrors(prev => { if (!prev.owner) return prev; const n = { ...prev }; delete n.owner; return n; });
+    try {
+      const p = new URLSearchParams({ kind: next.kind, q: next.q, page: String(next.page), size: '20' });
+      setOwnerData(await get(`/admin/ownership?${p}`));
+      setLoaded(prev => ({ ...prev, owner: true }));
+    } catch (e) {
+      toast(e.message, 'error');
+      setLoadErrors(prev => ({ ...prev, owner: e }));
     }
   }
 
@@ -158,6 +176,7 @@ export default function Admin() {
   return <div className="admin-layout">
     <Card className="admin-tabs" tight>
       {TABS.filter(([k]) => (k !== 'paint' || me?.perms?.paint || me?.level === 'super')
+        && (k !== 'owner' || me?.level === 'super')
         && (k !== 'docs' || me?.perms?.docs || me?.level === 'super'))
         .map(([k, label]) => <button key={k} className={`btn ${tab === k ? 'primary' : 'ghost'}`} style={{ width: '100%', marginBottom: 5, textAlign: 'left' }} onClick={() => setTab(k)}>{label}</button>)}
     </Card>
@@ -309,6 +328,44 @@ export default function Admin() {
         </table></div>
         {!tkList.tickets?.length && <div className="empty">没有工单</div>}
         <Pager page={tkPage} size={30} total={tkList.total} onChange={page => { setTkPage(page); setTimeout(() => loadTab('tickets'), 0); }} />
+      </Card>}
+
+      {tab === 'owner' && <Card title="内容归属" extra={<button className="btn sm" onClick={() => loadOwner()}>刷新</button>}>
+        <p className="meta" style={{ marginTop: 0 }}>仅超级管理员可用：可将任意内容的所属者转给其他用户（目标用户填写 UID 或用户名）。转移后旧所属者将失去该内容的所有权。</p>
+        <div className="row wrap" style={{ gap: 10, marginBottom: 14, alignItems: 'flex-end' }}>
+          <label className="field" style={{ flex: '0 0 150px', margin: 0 }}><span>内容类型</span>
+            <select className="input" value={ownerQuery.kind} onChange={e => loadOwner({ kind: e.target.value, page: 1 })}>
+              {(ownerData.kinds || []).map(k => <option key={k.key} value={k.key}>{k.label}</option>)}
+            </select></label>
+          <label className="field" style={{ flex: 1, minWidth: 180, margin: 0 }}><span>搜索（编号 / 标题 / 内容）</span>
+            <input className="input" value={ownerQuery.q} placeholder="留空列出全部"
+              onChange={e => setOwnerQuery(o => ({ ...o, q: e.target.value }))}
+              onKeyDown={e => { if (e.key === 'Enter') loadOwner({ page: 1 }); }} /></label>
+          <button className="btn sm" onClick={() => loadOwner({ page: 1 })}>搜索</button>
+          <label className="field" style={{ flex: '0 0 210px', margin: 0 }}><span>目标用户（UID / 用户名）</span>
+            <input className="input" value={ownerTarget} placeholder="例如 5 或 rusin"
+              onChange={e => setOwnerTarget(e.target.value)} /></label>
+        </div>
+        {!loaded.owner ? <Loading /> : !ownerData.items?.length ? <Empty text="没有匹配的内容" /> : <>
+          <div className="table-wrap"><table className="tbl">
+            <thead><tr><th style={{ width: 70 }}>编号</th><th>内容</th><th style={{ width: 200 }}>当前所属者</th><th style={{ width: 90 }}>操作</th></tr></thead>
+            <tbody>{ownerData.items.map(it => <tr key={it.id}>
+              <td className="num meta">#{it.id}</td>
+              <td style={{ overflowWrap: 'anywhere' }}>{it.title}</td>
+              <td><UserLink uid={it.owner_uid} name={it.owner_name || `UID ${it.owner_uid}`} plain /> <span className="meta">UID {it.owner_uid}</span></td>
+              <td><button className="btn sm danger" disabled={!ownerTarget.trim()} onClick={async () => {
+                const target = ownerTarget.trim();
+                if (!(await appConfirm(`确定把${ownerData.label || '该内容'} #${it.id} 的所属者从 UID ${it.owner_uid} 转给「${target}」？`, { title: '转移归属', danger: true, confirmText: '确认转移' }))) return;
+                try {
+                  const r = await post('/admin/ownership/transfer', { kind: ownerQuery.kind, id: it.id, target });
+                  toast(`已转给 ${r.owner_name}（UID ${r.owner_uid}）`, 'success');
+                  loadOwner();
+                } catch (e) { toast(e.message, 'error'); }
+              }}>转移</button></td>
+            </tr>)}</tbody>
+          </table></div>
+          <Pager page={ownerQuery.page} size={20} total={ownerData.total || 0} onChange={page => loadOwner({ page })} />
+        </>}
       </Card>}
 
       {tab === 'perms' && <Card title="权限分配" extra={<input className="input" style={{ width: 220 }} placeholder="搜索用户名 / UID"
